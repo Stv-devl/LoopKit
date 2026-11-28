@@ -1,0 +1,18 @@
+{
+  "findings": [
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2207,
+      "problem": "assets_range_ok accepts any added path, mode and depth under <branch>/ and never ties the message sha7 to the path; kit-pr-assets.py only writes <branch>/<sha7>/<name>.png (mode 100644)"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2214,
+      "problem": "diff-tree runs through process substitution, so its failure reads as an empty commit and passes; rev-list and show fail closed with || return 1"
+    }
+  ]
+}
