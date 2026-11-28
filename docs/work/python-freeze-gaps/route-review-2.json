@@ -1,0 +1,84 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "R5",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "addons/fastapi/hooks/tdd_py_lib.py",
+      "line": 779,
+      "problem": "the dangling-decorator refusal walks only the module body: a decorator left at the end of a block appended inside a test class attaches to the next frozen method, and the new docstring claims the refusal without a module-level limit",
+      "scenario": "PF30's file, anchor '        assert g(0) == 0', new = anchor + '\\n\\n    def test_b3_x(self):\\n        assert g(3) == 3\\n\\n    @property': allowed, TestB.test_b4_y becomes a property and is no longer collected",
+      "regression": false,
+      "status": "new",
+      "closure": "a PF case with that class-level @property edit is denied with 'would decorate'; the decorator check also reads the bodies of classes the inserted lines fall in"
+    },
+    {
+      "id": "M10",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "addons/fastapi/hooks/tdd_py_lib.py",
+      "line": 812,
+      "problem": "an `except … as e` name is collected; short names like e/exc almost always appear in current, so a legit module-level try/except is refused 'binds `e`'",
+      "scenario": "appended try/except ImportError as e around a fresh import is denied",
+      "regression": false,
+      "status": "new",
+      "closure": null
+    },
+    {
+      "id": "M11",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "addons/fastapi/hooks/tdd_py_lib.py",
+      "line": 756,
+      "problem": "match capture patterns (case g:) bind at module level but are not read, and the docstring does not name the limit",
+      "scenario": "an appended match statement with a capture pattern g rebinds g",
+      "regression": false,
+      "status": "new",
+      "closure": null
+    },
+    {
+      "id": "M12",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "addons/fastapi/hooks/tdd-freeze-tests-py.py",
+      "line": 165,
+      "problem": "deeper_next_line and split_case count an indented trailing comment as a case line: a column-0 append after it is refused with a wrong reason",
+      "scenario": "a case ending with '    # end of case' then an appended column-0 case is denied 'indented deeper'",
+      "regression": false,
+      "status": "new",
+      "closure": null
+    },
+    {
+      "id": "M13",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "correctness",
+      "path": "addons/fastapi/hooks/tdd-freeze-tests-py.py",
+      "line": 150,
+      "problem": "an all-blank anchor now skips the before-anchor split check; deeper_next_line still covers it when the next line is indented",
+      "scenario": "a blank anchor found first inside a case with text prepended",
+      "regression": false,
+      "status": "new",
+      "closure": null
+    },
+    {
+      "id": "M14",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-hooks.sh",
+      "line": 7461,
+      "problem": "no PF case pins an `except … as` binding",
+      "scenario": "a regression in the handler-name read goes unseen",
+      "regression": false,
+      "status": "new",
+      "closure": null
+    }
+  ]
+}

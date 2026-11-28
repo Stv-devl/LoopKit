@@ -1,0 +1,58 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "R6",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "addons/fastapi/hooks/tdd-freeze-tests-py.py",
+      "line": 163,
+      "problem": "dangling_decorator is a text rule: a legitimate case whose last line starts with the `@` matrix-multiply operator (black breaks before binary operators) or a string line starting with `@` is refused with a false 'would decorate' reason",
+      "scenario": "PF4 file, append 'def test_b3_x():\\n    assert (g(3)\\n            @ g(3)) == 9' after B2's last line: passes at f30ea06, now denied",
+      "regression": true,
+      "status": "new",
+      "closure": "a PF case with that matrix-multiply append passes while PF34 and PF35 still deny; the dangling-decorator decision is taken on the parsed result (a decorator node with inserted lines whose def line is not inserted, at any depth)"
+    },
+    {
+      "id": "R7",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "addons/fastapi/hooks/tdd_py_lib.py",
+      "line": 779,
+      "problem": "a multi-line decorator left dangling at class level passes: the text rule sees only its closing `)`, the ast rule walks module-level nodes only",
+      "scenario": "PF34 file, anchor '        assert g(0) == 0', new = anchor + '\\n\\n    def test_b3_x(self):\\n        assert g(3) == 3\\n\\n    @unittest.skip(\\n        \"x\"\\n    )': allowed, frozen test_b4_y skipped",
+      "regression": false,
+      "status": "new",
+      "closure": "a PF case with that multi-line class-level dangling decorator is denied with 'would decorate'"
+    },
+    {
+      "id": "M15",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "addons/fastapi/hooks/tdd-freeze-tests-py.py",
+      "line": 28,
+      "problem": "a module docstring line runs to ~130 columns, past the surrounding wrap",
+      "scenario": "readability only",
+      "regression": false,
+      "status": "new",
+      "closure": null
+    },
+    {
+      "id": "M16",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-hooks.sh",
+      "line": 7481,
+      "problem": "no PF case pins a legitimate block whose last line starts with `@` and is not a decorator",
+      "scenario": "the R6 over-refusal went unseen by the suite",
+      "regression": false,
+      "status": "new",
+      "closure": null
+    }
+  ]
+}

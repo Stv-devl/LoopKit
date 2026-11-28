@@ -1,0 +1,110 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "The plain-path star-import refusal introduced by inserted_bindings has no PF case and no reason string in Contracts.",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "Contracts names the star-import reason text, and a PF case (plain, append `from x import *` + an asserting case) is denied with that needle, observed red on 6aea93a and green after step 2.",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Major",
+      "claim": "The F1 contract makes PF20 unpassable: the enclosing module-level ClassDef TestB meets the inserted lines, so TestB is collected as a binding and the method append is denied.",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "inserted_bindings counts only module-level statements lying wholly inside the inserted whole lines (not one that opens before them, such as the enclosing ClassDef or the anchor's own def), and PF20 passes after step 2 while PF1/PF7-PF12 still deny.",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Major",
+      "claim": "PF17's needle `binds `g`` can never appear: old_string is not in new_string, so the plain path denies 'replaces the anchor' and the head-path reason is dropped.",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "The plan specifies that main() denies with the head-path insertion_refusal reason when without_head_imports returned a bare text whose insertion is refused, and PF17 shows `binds `g`` after step 2, red on 6aea93a.",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Minor",
+      "claim": "AC3's blank-line anchor branch has no dedicated case.",
+      "p1_class": null,
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "claim": "AnnAssign, AugAssign, starred unpacking and async def have no case.",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "claim": "The inserted text of an append starts with the newline ending the anchor's line; counting that line collects the previous case's def.",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "claim": "F2(b) via enclosing_case_indent puts a line-start offset on the previous line and blank lines do not close a case: over-refusal with a wrong reason.",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F8",
+      "severity": "Minor",
+      "claim": "pi_proj and pw_plain are local to other groups; run_pf_cases must define its own helpers.",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}
