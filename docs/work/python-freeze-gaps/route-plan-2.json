@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F9",
+      "severity": "Minor",
+      "claim": "The Contracts signature of inserted_bindings returned a 2-tuple while step 2 returns (names, imported, problem).",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

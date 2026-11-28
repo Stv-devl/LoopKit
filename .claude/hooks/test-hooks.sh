@@ -7365,6 +7365,125 @@ run_py_import_head_cases() {
     rm -rf "$tmp"
 }
 
+# PF1-PF26 (python-freeze-gaps): an inserted block that rebinds a name the frozen cases use, imports a
+# `test_*` name, star-imports or breaks the parse is denied; a case inserted at a point inside a frozen
+# case is denied; a head import anchored on the blank/comment lines just below the imports passes (auto).
+run_pf_cases() {
+    local tmp p t='tests/services/test_b.py' addon last='    assert g(0) == 0' case3 own
+    tmp="$(mktemp -d)"
+    addon="${CWK_ADDON_HOOKS:-$HOOKS_DIR/../../addons/fastapi/hooks}"
+    case3=$'def test_b3_x():\n    assert g(3) == 3'
+    own="[$(day_v "$t" B2 unfreeze)]"
+    local -a wrapped=('from app.services.b import g' '' '' 'async def test_b1_restores_all(' '    db: object,' \
+        ') -> None:' '    full = 12.5' '    assert g(full) == 1' '' '' 'def test_b2_returns_err():' '    assert g(0) == 0')
+    local -a helpers=('from app.services.b import g' '' '# helpers' '' '' 'def test_b1_returns_ok():' \
+        '    assert g(1) == 1' '' '' 'def test_b2_returns_err():' '    assert g(0) == 0')
+    # pf_plain <name> [file lines...]: frozen whole, no record, no list: the insertion rules alone.
+    pf_plain() {
+        p="$tmp/$1"
+        shift
+        lp_py_project "$p"
+        rm -f "$p/.claude/.loop-record.json" "$p/.claude/.tdd-unfrozen"
+        [[ $# -eq 0 ]] || printf '%s\n' "$@" >"$p/$t"
+    }
+    # pf_auto <name> <on|off|moi> [file lines...]: auto record with an `unfreeze` verdict for the path
+    # (moi: a moi record), `.tdd-unfrozen` kept (on) or emptied (off, moi).
+    pf_auto() {
+        p="$tmp/$1"
+        local state="$2"
+        shift 2
+        lp_py_project "$p"
+        if [[ "$state" == moi ]]; then am_freeze_rec "$p" moi "$own"; else am_freeze_rec "$p" auto "$own"; fi
+        [[ "$state" == on ]] || : >"$p/.claude/.tdd-unfrozen"
+        [[ $# -eq 0 ]] || printf '%s\n' "$@" >"$p/$t"
+    }
+    # pf_edit <id> <want> <old> <new> [needle]: tdd-freeze-tests-py.py on one Edit of the file of $p.
+    pf_edit() {
+        pv_expect "$1" "$2" "$(rv2_pair "$addon" tdd-freeze-tests-py.py "$p" "$(jq -cn --arg f "$p/$t" --arg c "$p" \
+            --arg o "$3" --arg n "$4" '{tool_name:"Edit", cwd:$c, tool_input:{file_path:$f, old_string:$o, new_string:$n}}')")" "${5:-}"
+    }
+    # pf_app <id> <want> <block> [needle]: <block> appended after the last line of B2.
+    pf_app() { pf_edit "$1" "$2" "$last" "$last"$'\n\n\n'"$3" "${4:-}"; }
+
+    pf_plain pf1
+    pf_app PF1 deny $'from app.services.c import g\n\n\n'"$case3" 'binds `g`'
+    pf_plain pf2 "${wrapped[@]}"
+    pf_edit PF2 deny '    full = 12.5' $'    full = 12.5\n\n\ndef test_b3_new():\n    assert g(3) == 3' 'inside the case'
+    pf_auto pf3 on "${helpers[@]}"
+    pf_edit PF3 pass '# helpers' $'# helpers\nimport os'
+
+    pf_plain pf4
+    pf_app PF4 pass $'def test_b3_new():\n    assert g(3) == 3'
+    pf_plain pf5 "${wrapped[@]}"
+    pf_edit PF5 pass '    assert g(full) == 1' $'    assert g(full) == 1\n\n\ndef test_b3_new():\n    assert g(3) == 3'
+    pf_auto pf6 on "${helpers[@]}"
+    pf_edit PF6 pass '# helpers' $'import os\n# helpers'
+
+    pf_plain pf7
+    pf_app PF7 deny $'g = lambda x: x\n\n\n'"$case3" 'binds `g`'
+    pf_app PF8 deny $'def g(x):\n    return x\n\n\n'"$case3" 'binds `g`'
+    pf_app PF9 deny $'class g:\n    pass\n\n\n'"$case3" 'binds `g`'
+    pf_app PF10 deny $'g, h = 1, 2\n\n\n'"$case3" 'binds `g`'
+    pf_plain pf11 'import pytest' 'from app.services.b import g' '' '' 'def test_b1_returns_ok(db):' '    assert g(db) == 1' \
+        '' '' 'def test_b2_returns_err():' '    assert g(0) == 0'
+    pf_app PF11 deny $'@pytest.fixture\ndef db():\n    return 1\n\n\n'"$case3" 'binds `db`'
+    pf_plain pf12
+    pf_app PF12 deny $'def test_b1_returns_ok():\n    assert g(5) == 5' 'binds `test_b1_returns_ok`'
+    pf_app PF13 pass $'def _three():\n    return 3\n\n\ndef test_b3_x():\n    assert g(_three()) == 3'
+    pf_app PF14 pass $'from app.services.c import h\n\n\ndef test_b3_x():\n    assert h(3) == 3'
+    pf_app PF15 deny $'from h import test_x\n\n\n'"$case3" 'imports `test_x`'
+    pf_auto pf16 on
+    pf_edit PF16 deny 'from app.services.b import g' $'from app.services.b import g\nfrom h import test_x'
+    pf_auto pf17 off
+    local body
+    body="$(<"$p/$t")"
+    pf_edit PF17 deny "$body" 'from app.services.b import g'$'\n''from datetime import UTC'"${body#from app.services.b import g}"$'\n\n\n''g = 1'$'\n\n\n'"$case3" 'binds `g`'
+    pf_plain pf18
+    pf_app PF18 deny $'def test_b3_x(:\n    assert g(3) == 3' 'does not parse'
+    pf_app PF25 deny $'from app.services.c import *\n\n\n'"$case3" 'star-imports'
+
+    local -a klass=('from app.services.b import g' '' '' 'class TestB:' '    def test_b2_returns_err(self):' \
+        '        v = 0' '        assert g(v) == 0')
+    pf_plain pf19 "${klass[@]}"
+    pf_edit PF19 deny '        v = 0' $'        v = 0\n\n    def test_b3_x(self):\n        assert g(3) == 3' 'inside the case'
+    pf_edit PF20 pass '        assert g(v) == 0' $'        assert g(v) == 0\n\n    def test_b3_x(self):\n        assert g(3) == 3'
+    pf_plain pf21 "${wrapped[@]}"
+    pf_edit PF21 deny '    assert g(full) == 1' $'def test_b3_new():\n    assert g(3) == 3\n    assert g(full) == 1' 'inside the case'
+
+    pf_auto pf22 on "${helpers[@]}"
+    pf_edit PF22 deny '# helpers' $'# helpers\nfrom x import g'
+    pf_auto pf23 moi "${helpers[@]}"
+    pf_edit PF23 deny '# helpers' $'# helpers\nimport os'
+    pf_auto pf24 on "${helpers[@]}"
+    pf_edit PF24 deny '# helpers' $'# helpers\nX = 1'
+    pf_auto pf26 on "${helpers[@]}"
+    pf_edit PF26 pass $'\n# helpers' $'\nimport os\n# helpers'
+
+    local sect=$'\n# section two'
+    pf_plain pf27 'from app.services.b import g' '' '' 'def test_b1_returns_ok():' '    assert g(1) == 1' '' '' \
+        '# section two' 'def test_b2_returns_err():' '    assert g(0) == 0'
+    pf_edit PF27 pass "$sect" $'\ndef test_b3_x():\n    assert g(3) == 3\n\n'"$sect"
+    local -a deco=('import pytest' 'from app.services.b import g' '' '' '@pytest.mark.asyncio' \
+        'async def test_b1_returns_ok():' '    assert g(1) == 1')
+    pf_plain pf28 "${deco[@]}"
+    pf_edit PF28 deny '@pytest.mark.asyncio' $'@pytest.mark.asyncio\nasync def test_b3_new():\n    assert g(3) == 3\n' 'inside the case'
+    pf_plain pf29 "${deco[@]}"
+    pf_edit PF29 pass '    assert g(1) == 1' $'    assert g(1) == 1\n\n\nasync def test_b3_new():\n    assert g(3) == 3\n'
+    pf_plain pf30 'from app.services.b import g' '' '' 'class TestB:' '    def test_b2_returns_err(self):' \
+        '        assert g(0) == 0' '' '    def test_b4_y(self):' '        assert g(4) == 4'
+    pf_edit PF30 deny '        assert g(0) == 0' $'        assert g(0) == 0\n\n\ndef test_b3_x():\n    assert g(3) == 3' 'indented deeper'
+    pf_plain pf31
+    pf_edit PF31 deny '    assert g(1) == 1' $'    assert g(1) == 1\n\n\ndef _kill(f):\n    return None\n\n\ndef test_b3_x():\n    assert g(3) == 3\n\n\n@_kill' 'would decorate'
+    pf_plain pf32
+    pf_app PF32 deny $'try:\n    from app.services.c import g\nexcept ImportError:\n    pass\n\n\n'"$case3" 'binds `g`'
+    pf_plain pf33
+    pf_app PF33 deny $'if True:\n    g = lambda x: x\n\n\n'"$case3" 'binds `g`'
+    pf_plain pf35
+    pf_edit PF35 deny '    assert g(1) == 1' $'    assert g(1) == 1\n\n\ndef test_b3_x():\n    assert g(3) == 3\n\n\n@pytest.mark.parametrize(\n    "v", [1],\n)' 'would decorate'
+    unset -f pf_plain pf_auto pf_edit pf_app
+    rm -rf "$tmp"
+}
+
 # G22.001-G22.009 (auto-mode step 5): in auto, the pass's PR is allowed only when its body carries,
 # byte for byte, the Guarded files touched block the hook recomputes; moi is unchanged.
 run_auto_mode_step5_cases() {
@@ -7870,6 +7989,12 @@ if [[ "${1:-}" == --lp3-only ]]; then
     printf 'Hook fixtures (loop-to-pr review 3 only): %d case(s), all green.\n' "$CASES"
     exit 0
 fi
+if [[ "${1:-}" == --pf-only ]]; then
+    run_pf_cases
+    [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
+    printf 'Hook fixtures (python freeze gaps only): %d case(s), all green.\n' "$CASES"
+    exit 0
+fi
 if [[ "${1:-}" == --day-only ]]; then
     run_stash_guard_cases
     run_day_ids_cases
@@ -7982,6 +8107,7 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_stash_guard_cases
     run_day_ids_cases
     run_py_import_head_cases
+    run_pf_cases
     run_git_add_lock_case
     run_git_add_long_reason_case
     run_git_wt_foreign_fsmonitor_case

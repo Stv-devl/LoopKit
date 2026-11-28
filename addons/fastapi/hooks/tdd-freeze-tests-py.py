@@ -20,12 +20,19 @@
 """Freezes the pytest files of a test-first layer: a pure new case passes, every other edit is refused.
 
 In auto mode, with an arbiter `unfreeze` verdict for the file and no `refuse` verdict, whole import
-statements added to the import head (docstring, `from __future__`, comments, imports) pass too, rows
-mode or not, alone or with a pure new case. Refused even then: a Write, a changed or removed head
-line, a star import, a `pytestmark`-like binding, a name already used in the file. Known limit: an
-imported fixture (autouse, or one that shadows a conftest fixture by name) is not detected.
+statements added to the import head (docstring, `from __future__`, comments, imports, and the blank
+and comment lines just below them) pass too, rows mode or not, alone or with a pure new case. Refused
+even then: a Write, a changed or removed head line, a star import, a `pytestmark`-like or `test_*`
+binding, a name already used in the file. A pure new case is refused when it binds at module level a
+name the file already uses (import, assignment, def, class, fixture, also inside a module-level
+`if`/`try`/`with`/`for`/`while`/`match`), when it ends at module level on a decorator that would
+decorate the frozen def below it, or when the line after it is indented deeper than the block. Known
+limits: an imported fixture (autouse, or one that shadows a conftest fixture by name) is not
+detected; bindings inside a class body, a decorator left dangling at the end of a block inside a
+class body, and walrus/`global` targets are not read.
 """
 
+import ast
 import json
 import os
 import re
@@ -99,6 +106,66 @@ def enclosing_case_indent(current: str, offset: int):
             return case_indent
         pos = end + 1
     return case_indent
+
+
+def _cases_with_decorators(current: str) -> list:
+    """`lib._py_cases(current)` with each case starting at its first decorator line, a decorator
+    call wrapped over several lines included. Unchanged when `current` does not parse."""
+    cases = lib._py_cases(current)
+    try:
+        tree = ast.parse(current)
+    except (SyntaxError, ValueError):
+        return cases
+    firsts = {node.lineno: min(d.lineno for d in node.decorator_list) for node in ast.walk(tree)
+              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.decorator_list}
+    offsets, pos = [], 0
+    for line in current.split("\n"):
+        offsets.append(pos)
+        pos += len(line) + 1
+    adjusted = []
+    for case in cases:
+        first = firsts.get(current.count("\n", 0, case["start"]) + 1)
+        adjusted.append({**case, "start": offsets[first - 1]} if first else case)
+    return adjusted
+
+
+def split_case(current: str, anchor_at: int, anchor_end: int, new_string: str, old_string: str) -> str:
+    """The name of the frozen case the insertion point cuts in two, or "".
+
+    A case starts at its first decorator line. Text added after the anchor cuts the case holding
+    the anchor's last character when lines of that case follow the anchor; text added before the
+    anchor cuts the case holding the anchor's first non-blank character when the anchor does not
+    open it (an all-blank anchor cuts nothing). Either way the frozen case's remaining lines would
+    run under the inserted block.
+    """
+    at = new_string.find(old_string)
+    cases = _cases_with_decorators(current)
+
+    def holding(offset: int):
+        return next((c for c in cases if c["start"] <= offset < c["end"]), None)
+
+    if new_string[at + len(old_string):].strip() and anchor_end > anchor_at:
+        case = holding(anchor_end - 1)
+        if case and current[anchor_end:case["end"]].strip():
+            return case["title"]
+    first = re.search(r"\S", current[anchor_at:anchor_end])
+    if new_string[:at].strip() and first:
+        offset = anchor_at + first.start()
+        case = holding(offset)
+        if case and offset > case["start"]:
+            return case["title"]
+    return ""
+
+
+def deeper_next_line(current: str, anchor_end: int, new_string: str, old_string: str) -> bool:
+    """The text added after the anchor is followed by a line of `current` indented deeper than the
+    block's own base column, so that line would move into the block."""
+    at = new_string.find(old_string)
+    after = new_string[at + len(old_string):]
+    if not after.strip():
+        return False
+    following = next((ln for ln in current[anchor_end:].split("\n") if ln.strip()), "")
+    return bool(following) and _indent(following) > added_base_indent(after)
 
 
 def top_level_control_flow(added: str) -> bool:
@@ -202,12 +269,28 @@ def insertion_refusal(current: str, old_string: str, new_string: str, impl_rel: 
 
     if not refused:
         added = new_string.replace(old_string, "", 1)
-        case_indent = enclosing_case_indent(current, anchor_at + len(old_string))
+        anchor_end = anchor_at + len(old_string)
+        case_indent = enclosing_case_indent(current, anchor_end)
+        split = split_case(current, anchor_at, anchor_end, new_string, old_string)
+        names, imported, problem = lib.inserted_bindings(current, old_string, new_string)
+        used = lib.identifiers(current)
+        rebound = [n for n in names if n in used]
+        collected = [n for n in imported if n.startswith("test_")]
         if case_indent is not None and added_base_indent(added) > case_indent:
             refused = (
                 "the inserted block is indented into the body of the `def test_…` it "
                 "follows, so it lands INSIDE a case that already runs. A new case "
                 "dedents back to column %d" % case_indent
+            )
+        elif split:
+            refused = (
+                "the insertion point lies inside the case `%s`: its remaining lines would "
+                "move into the inserted block. Anchor on the whole last line of the case" % split
+            )
+        elif deeper_next_line(current, anchor_end, new_string, old_string):
+            refused = (
+                "the next line of the file is indented deeper than the inserted block, so it would "
+                "move into the block. Anchor on the whole last line of the enclosing case instead"
             )
         elif CASE_HEAD_RE.search(old_string.rsplit("\n", 1)[-1] if with_head else old_string):
             refused = (
@@ -227,6 +310,19 @@ def insertion_refusal(current: str, old_string: str, new_string: str, impl_rel: 
                 "the inserted block skips or xfails a case. Nothing else catches this "
                 "on Python — ruff has no equivalent of `no-disabled-tests` — so a "
                 "skipped case would ship green and unnoticed"
+            )
+        elif problem:
+            refused = problem
+        elif rebound:
+            refused = (
+                "the inserted block binds %s at module level, a name the frozen cases already "
+                "use: it would rebind it for them. Give the new name a fresh spelling"
+                % ", ".join("`%s`" % n for n in rebound)
+            )
+        elif collected:
+            refused = (
+                "the inserted block imports %s, which pytest would collect as a case with no "
+                "assertion of this file" % ", ".join("`%s`" % n for n in collected)
             )
         elif PATCH_RE.search(added):
             patched, kind = patched_module_names(added, dotted, impl_rel)
@@ -339,16 +435,19 @@ def main() -> None:
     old_string = tool_input.get("old_string") or ""
     new_string = tool_input.get("new_string") or ""
 
+    head_refused = ""
     if auto and granted and not refused_ids and old_string:
         bare = lib.without_head_imports(current, old_string, new_string)
-        if bare is not None and (bare == old_string or not insertion_refusal(current, old_string, bare, impl_rel, dotted, True)):
+        if bare is not None and bare != old_string:
+            head_refused = insertion_refusal(current, old_string, bare, impl_rel, dotted, True)
+        if bare is not None and not head_refused:
             lib.notice(
                 "TDD: import statement(s) added to the head of the frozen test %s, backed by an arbiter "
                 "`unfreeze` verdict (auto mode). Say which case needs them in the PR body (Frozen cases)."
                 % file_path
             )
 
-    refused = insertion_refusal(current, old_string, new_string, impl_rel, dotted)
+    refused = head_refused or insertion_refusal(current, old_string, new_string, impl_rel, dotted)
 
     if refused and rows_mode:
         rows_verdict()
@@ -360,7 +459,8 @@ def main() -> None:
             "keep it verbatim, and let the added block dedent back to the column of "
             "`def test_…` and carry its own `assert` (or `pytest.raises`). No "
             "return/raise at its own top level, no skip/xfail, no patch of the module "
-            "under test.\n\n"
+            "under test, no module-level name the file already uses, no `test_*` or "
+            "star import.\n\n"
             "Denied: rewriting an assertion, renaming or deleting a case, anchoring on "
             "part of a line. That is a plan-level correction — a subagent stops and "
             "reports the case id and why; the main thread queues it in "

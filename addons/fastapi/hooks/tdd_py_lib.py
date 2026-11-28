@@ -727,11 +727,116 @@ def _bindings(node) -> list:
     return names
 
 
+def _past_comments(lines: list, end: int) -> int:
+    """`end` moved past the blank and `#`-comment lines that follow line `end`."""
+    while end < len(lines) and (not lines[end].strip() or lines[end].lstrip().startswith("#")):
+        end += 1
+    return end
+
+
+def _target_names(node) -> list:
+    """The plain names an assignment target binds, unpacking tuples, lists and starred targets."""
+    if isinstance(node, ast.Name):
+        return [node.id]
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return [name for elt in node.elts for name in _target_names(elt)]
+    if isinstance(node, ast.Starred):
+        return _target_names(node.value)
+    return []
+
+
+STAR_REASON = ("the inserted block star-imports a module at module level: any name it brings may "
+               "rebind one the frozen cases use")
+
+
+def inserted_bindings(current: str, old: str, new: str) -> tuple:
+    """(names, imported, problem) of the Edit replacing `old` with `new` in `current`: the names bound by
+    the module-level statements lying wholly on lines inserted around the single copy of `old` in
+    `new` (imports, `Name` assignment targets, `def`, `async def`, `class`; decorators count as the
+    statement's lines; the bodies, `else`/`finally` parts, `except … as` and `case` bodies of a
+    module-level `if`/`try`/`with`/`for`/`while`/`match` are read too, with `for` and `with … as`
+    targets, but never a def or class body), `imported` the subset bound by imports, `problem` a
+    reason when the result does not parse, such an import is a star import, or a decorator on an
+    inserted line would decorate a def that is not inserted. A statement opening on the anchor's
+    lines (the enclosing class, the anchor's own def) is never collected. Known limits: bindings
+    inside a class body, walrus/`global` targets."""
+    start, at = current.find(old), new.find(old)
+    if start < 0 or at < 0:
+        return [], [], ""
+    result = current[:start] + new + current[start + len(old):]
+    try:
+        body = ast.parse(result).body
+    except (SyntaxError, ValueError):
+        return [], [], "the file does not parse after the edit"
+    spans = ((start, start + at), (start + at + len(old), start + len(new)))
+    inserted, pos = set(), 0
+    for number, line in enumerate(result.split("\n"), 1):
+        lo, hi = pos, pos + len(line)
+        pos = hi + 1
+        if any(a <= lo and hi <= b for a, b in spans):
+            inserted.add(number)
+    names, imported = [], []
+    for node in body:
+        decorators = getattr(node, "decorator_list", [])
+        first = min([node.lineno] + [d.lineno for d in decorators])
+        if any(d.lineno in inserted for d in decorators) and node.lineno not in inserted:
+            return names, imported, ("the inserted block ends on a decorator that would decorate the "
+                                     "frozen `%s` below it" % node.name)
+        if not all(number in inserted for number in range(first, node.end_lineno + 1)):
+            continue
+        if not _statement_bindings(node, names, imported):
+            return names, imported, STAR_REASON
+    return names, imported, ""
+
+
+_CLAUSES = ("body", "orelse", "finalbody", "handlers", "cases")
+
+
+def _statement_bindings(node, names: list, imported: list) -> bool:
+    """Append to `names` (and `imported`, for imports) what the statement `node` binds, descending
+    into the bodies of compound statements but never into a def or class. False on a star import."""
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        bound = _bindings(node)
+        if bound is None:
+            return False
+        imported.extend(bound)
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        bound = [node.name]
+    elif isinstance(node, ast.Assign):
+        bound = [name for target in node.targets for name in _target_names(target)]
+    elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+        bound = _target_names(node.target)
+    elif isinstance(node, (ast.For, ast.AsyncFor)):
+        bound = _target_names(node.target)
+    elif isinstance(node, (ast.With, ast.AsyncWith)):
+        bound = [name for item in node.items if item.optional_vars for name in _target_names(item.optional_vars)]
+    elif isinstance(node, ast.ExceptHandler):
+        bound = [node.name] if node.name else []
+    else:
+        bound = []
+    names.extend(name for name in bound if name not in names)
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return True
+    for clause in _CLAUSES:
+        children = getattr(node, clause, None)
+        for child in children if isinstance(children, list) else []:
+            if not _statement_bindings(child, names, imported):
+                return False
+    return True
+
+
+def identifiers(text: str) -> set:
+    """Every identifier-shaped word of `text`, comments and strings included (over-matching is the safe side)."""
+    return set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", text))
+
+
 def without_head_imports(current: str, old: str, new: str):
     """`new` with the whole import statements it adds to the import head of `current` taken out, or None
-    when the Edit is not that: every existing head line must stay in order and unchanged, each added
-    line must be a blank or part of a whole import statement, no star import, no `pytestmark`-like
-    binding, no binding that is already an identifier of the file, and at least one statement."""
+    when the Edit is not that: every existing head line must stay in order and unchanged (the head
+    runs on over the blank and `#`-comment lines below the last import, so an anchor there works),
+    each added line must be a blank or part of a whole import statement, no star import, no
+    `pytestmark`-like or `test_*` binding, no binding that is already an identifier of the file, and
+    at least one statement."""
     start = current.find(old)
     if start < 0:
         return None
@@ -741,8 +846,8 @@ def without_head_imports(current: str, old: str, new: str):
         return None
     cur_lines, res_lines = current.split("\n"), result.split("\n")
     kept, index = [], 0
-    head_cur = cur_lines[:before[1]]
-    for line in res_lines[:after[1]]:
+    head_cur = cur_lines[:_past_comments(cur_lines, before[1])]
+    for line in res_lines[:_past_comments(res_lines, after[1])]:
         if index < len(head_cur) and line == head_cur[index]:
             index += 1
             kept.append(True)
@@ -763,14 +868,13 @@ def without_head_imports(current: str, old: str, new: str):
         if names is None:
             return None
         for name in names:
-            if name in HEAD_BANNED_NAMES or name.startswith("pytest_") or name in bound:
+            if name in HEAD_BANNED_NAMES or name.startswith(("pytest_", "test_")) or name in bound:
                 return None
             bound.add(name)
         added_statement = True
     if not added_statement:
         return None
-    present = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", current))
-    if bound & present:
+    if bound & identifiers(current):
         return None
     end = start + len(new)
     runs, pos = [], 0
