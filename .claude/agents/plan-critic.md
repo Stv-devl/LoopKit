@@ -71,6 +71,16 @@ Anything else is reported with `kind: vigilance`, never above Minor: an implemen
 mechanism, a layout value, an edge the code will reveal. The main thread appends it to the
 plan's `## Vigilance`, and `/loop:review` checks it against the code.
 
+**Out-of-view additions, in `auto` only** (the entry spec has `## Pour toi`). Read
+the spec's `## Pour toi` and research's `## Écarts avec la vue` (`docs/work/<slug>/research.md`):
+together they are the view the user validated at the Contract gate. Each `majeur`
+addition the plan makes (table/column, route, dependency, destructive migration,
+rights) that this view does not hold is reported `kind: vigilance`, Minor, its claim
+opening `Hors vue :`, then the addition and the acceptance criterion that would
+require it, or `aucun`. Never a class (a)-(d) finding: the route would rewrite it
+and block, and only the `arbiter` decides it (`/loop:plan` step 7, auto). In `moi`
+the plan carries its own view and the user reads it at the gate: report nothing.
+
 Every Critical and Major carries `Closure:`, the observable state that closes it: a named case
 that passes, a criterion mapped to a write and a case, a step that now runs. A Major with no
 closure is recorded as Minor.

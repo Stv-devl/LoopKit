@@ -1,0 +1,58 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "AC6 clause 'plan in moi, spec in auto' for the PR Pour toi line has no test case",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a PK71 case asserts github.md's Pour toi line holds the plan-in-moi / spec-in-auto mapping string, observed red before github.md is edited",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Minor",
+      "claim": "PR line literal differs from AC6 'Pour toi : <path>'",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "claim": "no needle for plan-critic's auto-only restriction nor for the rewrite-inside-the-view consequence of a refusal",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "PK71.12 bans '- ' lines in Pour toi sections for a leak that cannot happen",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

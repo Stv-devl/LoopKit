@@ -1,0 +1,10 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {"id": "T8", "severity": "Minor", "dimension": "tests", "class": "maintainability", "path": ".claude/hooks/test-workflow-contracts.sh", "line": 1974,
+     "problem": "`|| true` on the scoped section() calls hides a missing end anchor: the span runs to end of file",
+     "scenario": "deleting the end anchor keeps PK71.13/7g/7h green, no longer scoped (harmless while needles are unique)",
+     "regression": false, "status": "new", "closure": null}
+  ]
+}

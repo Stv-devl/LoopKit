@@ -69,6 +69,12 @@ You **do not write code here**.
    handed — `/loop:research` already recorded it by creating that folder, so reading it
    off the path cannot disagree with it. Deriving it again from the entry artifact
    would.
+
+   **`## Pour toi`, written in `moi` only** (`python3 .claude/hooks/loop-record.py --mode`
+   is not `auto`): the user's 3-minute view, in French, first after the header, so it
+   is read before anything else. Write it last, once `## Files` is settled: its tree lists exactly the paths of `## Files`,
+   no more, no less. Business language, one short note per line, no line starting
+   `Base:`. In `auto` the view lives in the spec (`/loop:spec`) and the plan has none.
 5. **If the entry artifact is a story**, fill its `## Plan` section with a
    condensed version (files, contracts, pitfalls) and a link to the full plan.
    This is where the architecture context finally lands on the story — the reason
@@ -151,7 +157,12 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    Phase 0 step 2) nobody is asked: one fresh
    `arbiter` takes the whole gate — the test plan against the spec's Acceptance criteria
    and Business logic, the expected values' sources and the order, the open questions
-   with their proposed answers, and `Plan critic, open`. Its `go` or numbered corrections;
+   with their proposed answers, and `Plan critic, open`. Before it, one fresh `arbiter` per `Hors vue :` line
+   of `## Vigilance` (plan-critic's out-of-view additions, `auto` only), each handed
+   the line, the spec's `## Pour toi` and research's `## Écarts avec la vue`: its
+   `kind: decision` verdict is `accept` (an acceptance criterion requires the
+   addition) or `refuse` (none does: the plan is rewritten inside the view before
+   the test-plan `arbiter` runs — that rewrite is this gate's first round). Its `go` or numbered corrections;
    **2 rounds** at most (rewrite, a second fresh `arbiter`), then a blocked stop.
    `## Gate` records `arbiter go`, never a user go: the record keeps no plan rows from it,
    and each frozen case the plan amends needs its own `kind: frozen-case` verdict
@@ -187,6 +198,11 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    in a Python file where several `def test_` share an id, the full function name the guarded
    block reports (`test_s27_ac5_a`); the hash is that of the new title.
    Such a row writes no `.tdd-unfrozen` line: the file is not frozen.
+
+   **The user's view comes first.** The question prints `## Pour toi` verbatim after the parsed block and a blank line,
+   above everything else it prints (contract, open questions, test plan): the
+   parsed lines stay first for `loop-record.py`, the view is the first thing the
+   user reads. The view is the plan's own `## Pour toi`, written in `moi` only.
 
    **First, clear research's `Open questions`.** That section holds what no probe
    could settle, and this gate is the last moment it is free to settle them: after
@@ -265,6 +281,35 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
 # Plan: <feature>   (entry: <path> · research: <path> · design: <path|n/a>)
 Token profile: economy | standard | critical
 Base: <sha>   <the merge-base of the branch: `kit-gate-route.py` diffs the feature from it>
+
+## Pour toi (lecture 3 min)
+<`moi` only — omit the whole section in `auto`>
+Taille : petite | moyenne | grosse · Migration destructive : oui | non | aucune migration
+
+### Objectif
+<2 phrases, langage métier>
+
+### Ce que ça touche
+~~~
+<repo>/
+└── <dossier>/
+    ├── <fichier>     (+) <ce qu'il fait>
+    └── <fichier>     (~) <ce qui change>
+~~~
+Légende : (+) nouveau · (~) modifié · (-) supprimé
+
+### Tables
+| Table | Colonne | Statut |
+| --- | --- | --- |
+| <table> | <PK, FK, colonne changée ou lue> | + ajout · ~ modif (avant : …) · - suppression · lu |
+<une ligne : ce qui arrive aux données existantes — or « Aucune modification, tables lues : … »>
+
+### Pourquoi chaque ajout
+- <table, colonne, route, dépendance ou composant nouveau> : <le critère d'acceptation qui l'exige>
+- Alternative écartée : <l'option plus lourde, et pourquoi> <only when one was tempting>
+
+### Comment tu testes
+1. <action dans l'appli> → <résultat attendu>
 
 ## Skips
 - <step> : SKIP — <why>

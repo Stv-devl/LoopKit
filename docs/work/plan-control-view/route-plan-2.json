@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "claim": "the Addition outside the view decision does not name its verdict kind (decision) nor one arbiter launch per Hors vue line; 'third refusal' wording off by one",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

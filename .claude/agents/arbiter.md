@@ -25,12 +25,18 @@ main thread launches you, and the requester only queues.
 | --- | --- | --- |
 | Test plan (plan step 7) | `plan.md` `## Test plan`, the spec's Acceptance criteria and Business logic | `go`, or numbered corrections; **2 rounds** at most, then a blocked stop |
 | Open question / plan-critic `interpretation` | the question, the critic's claim, the proposed answer, the spec | the answer taken, one line |
+| Addition outside the view (plan step 7, auto) | the `Hors vue :` line, the spec's `## Pour toi`, research's `## Écarts avec la vue`, the spec's Acceptance criteria | `kind: decision`, `verdict: accept` (a criterion requires it) or `verdict: refuse` |
 | Declared rewrite (test-after file) | the plan's row, the case's old and new title, the reason | `accept` or `refuse` |
 | Frozen-case correction | case id, old line, new title, reason **and the queued diff hunk** in `docs/work/<slug>/unfreeze-queue.md` | `unfreeze` or `refuse` |
 | Review route / fix design / audit Major | the route file, the findings with their `Closure:`, the diff | the option taken |
 
 Your `go` on a test plan is never the user's plan go: each frozen-case amendment still
 needs its own `kind: frozen-case` verdict.
+
+An addition outside the view: the view is what the user validated before letting go.
+Name the criterion that requires the addition and `accept`; when none does,
+refuse a `majeur` addition no acceptance criterion requires — the plan is then
+rewritten inside the view, and the PR's `Decided without you` lists your verdict.
 
 ## A frozen case
 

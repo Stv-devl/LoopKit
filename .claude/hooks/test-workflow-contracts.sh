@@ -1911,4 +1911,71 @@ pk HF4 has_in "$pk_hf_tpl" '- Next:'
 pk HF4.2 has "$REVIEW" 'on the `## In progress` `Next:` line'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK70, WT25, CW7, HF4: failing, see above' >&2; exit 1; }
 
+# PK71 (plan-control-view): the user's 3-minute view — plan in moi, spec in auto, small spec, PR link.
+view_of() { awk '/^## Pour toi \(lecture 3 min\)/ { on = 1; next } on && /^## / { exit } on' <<<"$1"; }
+next_line_is() { [[ "$(grep -F -A1 -- "$2" <<<"$1" | sed -n 2p)" == "$3" ]]; }
+no_base_line() { ! grep -q '^Base:' <<<"$1"; }
+pk_plan_tpl="$(section "$PLAN" '## Template `docs/work/<slug>/plan.md`' '## Rules' || true)"
+pk_spec_tpl="$(section "$SPEC_CMD" '## Template `docs/specs/<slug>.md`' '## Rules' || true)"
+pk_res_tpl="$(section "$RESEARCH" '## Template `docs/work/<slug>/research.md`' '## Rules' || true)"
+pk_small_tpl="$(section "$SMALL_CMD" '## Template' '## Rules' || true)"
+pk_plan7="$(section "$PLAN" '7. **TEST PLAN GATE' '8. **Stop.**' || true)"
+pk_cg="$(section "$ORCH" '**End of Phase 1 in `auto`' '## Phase 2' || true)"
+pk_amend="$(section "$ORCH" '**Contract amendment.**' '## Phase 4' || true)"
+pk_gh_tpl="$(section "$GITHUB_AGENT" '## PR title and body' 'The test plan is linked by path' || true)"
+pk_arb_row="$(grep -F 'Addition outside the view' "$ARBITER" | head -n1 || true)"
+pk_small5="$(grep -F '5. Ask exactly one' "$SMALL_CMD" || true)"
+pk PK71 in_order "$pk_plan_tpl" 'Base: <sha>' '## Pour toi (lecture 3 min)' '## Skips'
+pk PK71.2 has "$PLAN" 'written in `moi` only'
+pk PK71.2b has "$PLAN" 'its tree lists exactly the paths of `## Files`'
+pk PK71.3 has_in "$pk_plan7" 'prints `## Pour toi` verbatim after the parsed block and a blank line'
+pk PK71.3b in_order "$pk_plan7" 'Plan go — docs/work/<slug>/plan.md' 'prints `## Pour toi` verbatim' 'Contract (validated by this go)'
+pk PK71.4 has_in "$pk_spec_tpl" '## Pour toi (lecture 3 min)'
+pk PK71.4b has "$SPEC_CMD" 'written on `Validation: auto` only'
+pk PK71.4c has_in "$(view_of "$pk_spec_tpl")" 'vérifié'
+pk PK71.4d has_in "$(view_of "$pk_spec_tpl")" 'hypothèse'
+pk PK71.4e has "$SPEC_CMD" 'not every file'
+pk PK71.5 has_in "$pk_res_tpl" '## Écarts avec la vue'
+pk PK71.5b has_in "$pk_res_tpl" 'majeur'
+pk PK71.5c has_in "$pk_res_tpl" 'mineur'
+pk PK71.5d has_in "$pk_res_tpl" 'table/column, route, dependency, destructive migration, rights'
+pk PK71.6 in_order "$pk_cg" 'Validation: auto' '`## Pour toi`' 'Contract (validated by this go)'
+pk PK71.6b next_line_is "$pk_cg" 'Contract go — docs/work/<slug>/research.md' 'Validation: auto'
+pk PK71.15 in_order "$pk_small_tpl" 'Base: <branch> <sha>' '## Pour toi (lecture 3 min)' '### Objectif' '### Ce que ça touche' '### Comment tu testes' '## Objective'
+pk PK71.15b lacks_in "$(view_of "$pk_small_tpl")" '### Tables'
+pk PK71.7 has "$CRITIC" 'Hors vue :'
+pk PK71.7b has "$CRITIC" 'in `auto` only'
+pk PK71.7c has "$CRITIC" "the spec's \`## Pour toi\`"
+pk PK71.7d has "$CRITIC" "research's \`## Écarts avec la vue\`"
+pk PK71.7e has "$CRITIC" 'Critical or Major only for a contract gap, one of four classes:'
+pk PK71.7f has "$CRITIC" '- **(d)** a violated architecture rule or product invariant.'
+pk PK71.8 has_in "$pk_arb_row" '`kind: decision`'
+pk PK71.8b has_in "$pk_arb_row" '`verdict: accept`'
+pk PK71.8c has_in "$pk_arb_row" '`verdict: refuse`'
+pk PK71.8d has "$ARBITER" 'refuse a `majeur` addition no acceptance criterion requires'
+pk PK71.8e has_in "$pk_plan7" 'one fresh `arbiter` per `Hors vue :` line'
+pk PK71.8f has_in "$pk_plan7" 'rewritten inside the view'
+for pk_t in plan spec; do
+    pk_v="pk_${pk_t}_tpl"
+    pk "PK71.14 $pk_t" in_order "$(view_of "${!pk_v}")" '### Objectif' '### Ce que ça touche' '### Tables' '### Pourquoi chaque ajout' '### Comment tu testes'
+done
+pk PK71.9 in_order "$pk_gh_tpl" '**Where to look**' '**Pour toi :**' '**Uncertain**'
+pk PK71.9b has_in "$pk_pr" 'the `**Pour toi :**` line'
+pk PK71.17 has_in "$pk_gh_tpl" 'docs/work/<slug>/plan.md in `moi`'
+pk PK71.17b has_in "$pk_gh_tpl" 'docs/specs/<slug>.md in `auto`'
+pk PK71.10 has_in "$pk_amend" '`Pour toi` → Phase 1'
+pk PK71.16 has_in "$pk_small5" 'shows the `## Pour toi` section first'
+pk PK71.16b has "$SMALL_CMD" 'its tree lists exactly the `## Files` paths'
+for pk_t in plan spec small; do
+    pk_v="pk_${pk_t}_tpl"
+    pk "PK71.11 $pk_t" has_in "$(view_of "${!pk_v}")" 'Légende : (+) nouveau · (~) modifié · (-) supprimé'
+    pk "PK71.12 $pk_t" no_base_line "$(view_of "${!pk_v}")"
+done
+pk_light="$(section "$SPEC_CMD" '> This is the **light entry**' '> **Why this path has no adversarial gate' || true)"
+pk PK71.13 has_in "$pk_light" 'the one read this command does, and research'
+pk_oov="$(section "$CRITIC" '**Out-of-view additions' 'Every Critical and Major carries' || true)"
+pk PK71.7g has_in "$pk_oov" 'reported `kind: vigilance`, Minor'
+pk PK71.7h has_in "$pk_oov" 'Never a class (a)-(d) finding'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'PK71: failing, see above' >&2; exit 1; }
+
 echo 'workflow contract fixtures: green.'
