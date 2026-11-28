@@ -32,3 +32,5 @@
 - [tests] .claude/hooks/test-hooks.sh:2045 — PV5w reuses one id for two assertions (minor)
 - [correctness] .claude/hooks/kit-doctor.py:738 — kit_ignore_state docstring, .claude/commands/kit/doctor.md:64 and plan step 8 still say ignored-loop-paths leaves the whole worktree-kit line to it; since N1 only the .claude/ probes under that line are handed over (minor)
 - [tests] .claude/hooks/test-hooks.sh:4795 — the lp_assets_setup header comment names only lpassets, lpassetsblk, lpassetsff, lpassetsdiv; lpassetsbare and seven other variants are undocumented (minor)
+- [audit:authz] .claude/hooks/enforce-git-workflow.sh:2207 — assets_range_ok accepts any added path, mode and depth under <branch>/ and never ties the message sha7 to the path; kit-pr-assets.py only writes <branch>/<sha7>/<name>.png (mode 100644) (minor)
+- [audit:authz] .claude/hooks/enforce-git-workflow.sh:2214 — diff-tree runs through process substitution, so its failure reads as an empty commit and passes; rev-list and show fail closed with || return 1 (minor)
