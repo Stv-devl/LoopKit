@@ -52,7 +52,7 @@ project: change them through `/kit:init`'s proposal and `kit-apply.sh`).
   explaining the bug, the fix and the tests underneath it, however tempting
   the diff makes that. Add a body only if the user explicitly asks for one on
   that commit.
-- **PR descriptions: a one-line summary, where to look, then one line per commit.**
+- **PR descriptions: a one-line summary, where to look, then the changed-files tree.**
   No prose padding, no restating what the diff already shows. See the template below.
 - Replies to the user follow the project's user language; the artifacts you
   write into Git/GitHub stay in **English**.
@@ -67,22 +67,23 @@ soup, no colon chains.
 ```markdown
 <One line: what this does. No preamble, no framing, no "this PR".>
 
+**Where to look**: <1-3 lines: the file or decision a reviewer should open first; then, only when something is, what you are not sure of, one line each>
+
 **Decided without you**: <auto mode or a released record only: one line per arbiter verdict from the record's ledger — question → verdict>
 
-**Contract contradiction**: <auto mode only, when any: where the contract as written and the work disagreed, and what was built>
+### Changed files  ← the output of `python3 .claude/hooks/kit-pr-body.py --base origin/<recorded base>` (after `git fetch origin <base>`), verbatim, starting with this tree
 
-**Where to look**: <1-3 lines: the file or decision a reviewer should open first>
-
-**Pour toi :** <the path of the user's 3-minute view, real, never this placeholder: docs/work/<slug>/plan.md in `moi`, docs/specs/<slug>.md in `auto`; `/loop:small`: docs/specs/small/<name>.md>
-
-**Uncertain**: <only when something is: what you are not sure of, one line each>
-
-- `<sha>` <what it changes, one line>
-- `<sha>` <what it changes, one line>
+### Database  ← printed by the same script, right after the tree, only when a migration is in the diff
 
 **Screenshots** — <flow>  ← the section output as is, its own header; nothing added around it; only when the caller hands you a `Screenshots run:` dir
 
-**Guarded files touched**: <auto mode or a released record only: the block `python3 .claude/hooks/loop-record.py --guarded-block` prints, verbatim — the git hook checks it byte for byte>
+**Gates**: <one line: the gates run and their result>
+
+**Plan**: <the path of the user's 3-minute view, real, never this placeholder: docs/work/<slug>/plan.md in `moi`, docs/specs/<slug>.md in `auto`; `/loop:small`: docs/specs/small/<name>.md>
+
+<details><summary>Review details</summary>
+
+**Contract contradiction**: <auto mode only, when any: where the contract as written and the work disagreed, and what was built>
 
 **Frozen cases**: <each `amended` line of plan.md's `## Gate`, with its test hunk; an arbiter's amendment marked as such>
 
@@ -90,7 +91,9 @@ soup, no colon chains.
 
 **Review**: <the surviving findings, or "none">
 
-**Gates**: <one line: the gates run and their result>
+### Guarded files touched  ← auto mode or a released record only: the block `python3 .claude/hooks/loop-record.py --guarded-block` prints, verbatim, never indented — the git hook checks it byte for byte
+
+</details>
 ```
 
 The test plan is linked by path (`docs/work/<slug>/plan.md`), never copied. The
@@ -99,8 +102,10 @@ commit; on a PR with a recorded run you publish (steps 1-5 below) and return the
 `section` text; the main thread then writes that file with Write (you have no
 Write tool), `Screenshots` block included; and you are called again to send it with
 `gh pr create --repo <owner/repo> --base <recorded base> --head <branch> --title "<title>" --body-file docs/work/<slug>/pr-body.md`,
-never an inline `--body`. Drop `Uncertain`, `Frozen cases` or `Open questions` when
-empty, and `Screenshots` when no run is recorded. `Decided without you`,
+never an inline `--body`. Drop `Frozen cases` or `Open questions` when
+empty, `Screenshots` when no run is recorded, and `### Changed files` when the script
+prints nothing. `<details>` holds the blocks a reviewer opens on demand; it is written
+only when one of them is, with a blank line after `</summary>` and before `</details>`. `Decided without you`,
 `Contract contradiction` and `Guarded files touched` exist in auto mode or a released record only, the last
 always (its `- none` included): a released record is a blocked auto pass the user lifted with
 `python3 .claude/hooks/loop-record.py --release`, which keeps the ledger;
@@ -110,11 +115,9 @@ always (its `- none` included): a released record is a blocked auto pass the use
 
 - **No opening paragraph.** The first line is the summary. There is no sentence
   before it explaining what kind of change this is.
-- **One line per commit, not three.** If a commit needs three lines here, its
-  own message already holds them — the reviewer clicks through. Length follows
-  the commit count: a PR with fifteen commits gets fifteen lines, that is the
-  map, not padding.
-- **No section headers** unless the body genuinely has two unrelated parts. `##`
+- **No commit list.** The tree is the map; the commits are one click away, and
+  each one's message already says what it changes.
+- **No section headers** beyond the script's `###` and the guarded block's. `##`
   on a short body is noise.
 - **No closing line.** No "safe to merge", no "next up", no recap. Merge state is
   a button, not prose.

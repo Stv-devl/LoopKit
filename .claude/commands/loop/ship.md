@@ -198,16 +198,21 @@ merges. Via the `github` agent, in this order:
 
 1. `git push -u origin <branch>` — the pass's `feat/<slug>`.
 2. The main thread writes `docs/work/<slug>/pr-body.md` with Write, on `github.md`'s
-   PR template: the `**Pour toi :**` line (the real path of the user's view — the plan
-   in `moi`, the spec in `auto`), `Frozen cases` (every `amended` line with its test hunk), `Open
-   questions` (answers taken), `Review` (surviving findings), `Gates`, and
-   `Screenshots` when a run is recorded (step 4's order). The block comes only after the `github` agent
-   reported the commit and the push (never in parallel with them: it is computed on the
-   shipped HEAD and ends on a `head:` line naming it): run `git fetch origin <base>`, then
-   `python3 .claude/hooks/loop-record.py --guarded-block`: in `auto` or on a released record (it prints a
-   non-empty block) the body also carries `Decided without you` (the record's arbiter verdicts) and
-   `Contract contradiction` (when any) after the summary, and `Guarded files touched`: paste that output
-   verbatim — the git hook recomputes it and denies `gh pr create` unless the body holds it byte for byte.
+   PR template and in its order. Both outputs below come
+   only after the `github` agent reported the commit and the push
+   (never in parallel with them: both are computed on the shipped HEAD). Run
+   `git fetch origin <base>`, then `python3 .claude/hooks/kit-pr-body.py --base origin/<base>` and paste
+   its output verbatim after `Where to look` / `Decided without you` (the `### Changed files` tree, and
+   `### Database` when a migration is in the diff). Then `Screenshots` when a run is recorded (step 4's
+   order), `Gates`, and the `**Plan**:` line (the real path of the user's view — the plan in `moi`, the
+   spec in `auto`). Folded inside `<details>`, a blank line after `</summary>`: `Contract contradiction`
+   (when any), `Frozen cases` (every `amended` line with its test hunk), `Open questions` (answers
+   taken), `Review` (surviving findings). Then run `python3 .claude/hooks/loop-record.py --guarded-block`:
+   in `auto` or on a released record (it prints a non-empty block, ending on a `head:` line naming the
+   shipped HEAD) the body also carries `Decided without you` (the record's arbiter verdicts) after
+   `Where to look`, and the `### Guarded files touched` block last inside `<details>`: paste that output
+   verbatim, never indented — the git hook recomputes it and denies `gh pr create` unless the body holds
+   it byte for byte.
 3. `gh pr create --repo <owner/repo> --base <recorded base> --head <branch> --title "<title>" --body-file docs/work/<slug>/pr-body.md`.
 4. After `gh pr create` returns its URL, and only when a `Screenshots run:` is recorded in `plan.md`'s
    `## Gate`: the main thread runs `python3 .claude/hooks/kit-pr-assets.py prune-local --slug <slug> --keep <the

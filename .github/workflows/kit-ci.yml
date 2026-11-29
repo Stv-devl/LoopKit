@@ -72,6 +72,8 @@ jobs:
         run: .claude/hooks/test-kit-lint.sh
       - name: Test PR screenshot assets
         run: .claude/hooks/test-pr-assets.sh
+      - name: Test PR body tree and database table
+        run: .claude/hooks/test-pr-body.sh
       - name: Pin workflow contracts
         run: .claude/hooks/test-workflow-contracts.sh
       - name: Enforce hot rules floor

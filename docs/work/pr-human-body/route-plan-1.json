@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F5",
+      "severity": "Major",
+      "claim": "kit-pr-body.py stays off the allow list while ship step 2 runs it before gh pr create, so an auto ship prompts and blocked-stops",
+      "p1_class": "d",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the plan adds Bash(python3 .claude/hooks/kit-pr-body.py *) to .claude/settings.json and install.sh PROMPT_ALLOWS, updates HP_WANT and its count in test-workflow-contracts.sh, with a case pinning it; or records with sign-off that an auto ship blocked-stops on this call",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

@@ -7506,6 +7506,12 @@ run_auto_mode_step5_cases() {
     am_pr G22.002 deny "$t" '--guarded-block'
     printf 'Summary.\n\n%s\n' "${block/${as:0:12}/${bs:0:12}}" >"$t/docs/work/s1/pr-body.md"
     am_pr G22.003 deny "$t" '--guarded-block'
+    printf 'Summary.\n\n<details><summary>Review details</summary>\n\n%s\n\n</details>\n' "$block" \
+        >"$t/docs/work/s1/pr-body.md"
+    am_pr G22.021 allow "$t"
+    printf 'Summary.\n\n<details><summary>Review details</summary>\n\n%s\n\n</details>\n' \
+        "$(sed 's/^/  /' <<<"$block")" >"$t/docs/work/s1/pr-body.md"
+    am_pr G22.022 deny "$t" '--guarded-block'
 
     t="$tmp/revert"; am_git "$t" auto "$tmp/o2.git"
     am_row "$t" package.json "$bs" "$as" Write

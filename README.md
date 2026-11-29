@@ -90,7 +90,7 @@ A pass whose diff touches UI gets PR screenshots: `/loop:review` has
 `e2e-tester` capture the key steps (light/dark × desktop/mobile, test data only,
 plus a "before" image on a bugfix) into the git-ignored `.pr-shots/`. The
 `github` agent publishes them as blobs on the orphan branch `pr-assets`, embeds
-them in the PR body (summary, `Where to look`, `Uncertain`, one line per commit,
+them in the PR body (summary, `Where to look`, the changed-files tree,
 `Screenshots`), and removes them once the PR is `MERGED`, from the tip of
 `pr-assets` only: they stay in its git history. Every push to `pr-assets` asks first.
 
