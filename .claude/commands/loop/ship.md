@@ -207,7 +207,8 @@ merges. Via the `github` agent, in this order:
    order), `Gates`, and the `**Plan**:` line (the real path of the user's view — the plan in `moi`, the
    spec in `auto`). Folded inside `<details>`, a blank line after `</summary>`: `Contract contradiction`
    (when any), `Frozen cases` (every `amended` line with its test hunk), `Open questions` (answers
-   taken), `Review` (surviving findings). Then run `python3 .claude/hooks/loop-record.py --guarded-block`:
+   taken), `Review` (surviving findings). `Where to look` names each permission widening by its exact entry: they come from
+   `plan.md`'s `Permission widening:` line under `## Files` in every mode, except each entry with a `widening <entry> → refuse` line in `## Gate`. Then run `python3 .claude/hooks/loop-record.py --guarded-block`:
    in `auto` or on a released record (it prints a non-empty block, ending on a `head:` line naming the
    shipped HEAD) the body also carries `Decided without you` (the record's arbiter verdicts) after
    `Where to look`, and the `### Guarded files touched` block last inside `<details>`: paste that output
@@ -222,7 +223,7 @@ merges. Via the `github` agent, in this order:
 
 In `auto`, a red gate after its fix budget, or any other blocked-stop cause
 (`/loop:orchestrate`, "Validation mode"), ends here: a blocked stop pushes nothing and
-opens no PR; the commits stay local and the record is kept, marked by `python3 .claude/hooks/loop-record.py --block` (`/loop:orchestrate`, "Blocked stop"). The record allow does not hold on a blocked record; only the user's `python3 .claude/hooks/loop-record.py --release` lifts it (the pass resumes in `moi`); `--clear` deletes the record and its ledger.
+opens no PR; the commits stay local and the record is kept, marked by `python3 .claude/hooks/loop-record.py --block` (`/loop:orchestrate`, "Blocked stop"). The record allow does not hold on a blocked record; the user lifts it, by the `Release` yes or by the user's own `python3 .claude/hooks/loop-record.py --release` (the pass resumes in `moi`); `--clear` deletes the record and its ledger.
 
 With the tree's valid loop record (the user's plan-gate go) and the server barrier,
 and unless the record is released (then each asks), 1 and 3 run without a prompt and **without a chat confirmation**; otherwise each asks

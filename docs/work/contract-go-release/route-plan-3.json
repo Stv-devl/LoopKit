@@ -1,0 +1,16 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {"id": "F2", "severity": "Minor", "claim": "'refuses to launch' survives in README:120, auto-mode.md:36, orchestrate.md:84", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F9", "severity": "Minor", "claim": "the Pour toi tree under-describes the workflow.py change", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q1", "severity": "Minor", "claim": "WF-B6 cannot tell the new branch from a fall-through without the exit code", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q2", "severity": "Minor", "claim": "Phase 0 steps 0-1 run before the Release check", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q3", "severity": "Minor", "claim": "the no-slug refusal message points at a resume that is refused again", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q4", "severity": "Minor", "claim": "the launcher should match the record slug against loop-record's slug pattern", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q5", "severity": "Minor", "claim": "WF-B rewordings abort the suite until workflow.py changes", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q6", "severity": "Minor", "claim": "the Blocked stop text must carry both AMC20.3 and AMC23.3 phrases", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q7", "severity": "Minor", "claim": "the launcher-opened session has no saturation restart after the Release yes", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q8", "severity": "Minor", "claim": "AMC26.8's auto-mode.md check has no section boundary", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

@@ -67,7 +67,7 @@ soup, no colon chains.
 ```markdown
 <One line: what this does. No preamble, no framing, no "this PR".>
 
-**Where to look**: <1-3 lines: the file or decision a reviewer should open first; then, only when something is, what you are not sure of, one line each>
+**Where to look**: <1-3 lines: the file or decision a reviewer should open first; then, only when something is, what you are not sure of, one line each; every permission widening, by its exact entry, from plan.md's `Permission widening:` line under `## Files` in every mode, except each entry with a `widening <entry> → refuse` line in `## Gate`>
 
 **Decided without you**: <auto mode or a released record only: one line per arbiter verdict from the record's ledger — question → verdict>
 
@@ -107,8 +107,8 @@ empty, `Screenshots` when no run is recorded, and `### Changed files` when the s
 prints nothing. `<details>` holds the blocks a reviewer opens on demand; it is written
 only when one of them is, with a blank line after `</summary>` and before `</details>`. `Decided without you`,
 `Contract contradiction` and `Guarded files touched` exist in auto mode or a released record only, the last
-always (its `- none` included): a released record is a blocked auto pass the user lifted with
-`python3 .claude/hooks/loop-record.py --release`, which keeps the ledger;
+always (its `- none` included): a released record is an auto pass the user lifted with the `Release` yes
+(a blocked stop), with `python3 .claude/hooks/loop-record.py --release`, or with the contract go on a V8 stop; each keeps the ledger;
 `--clear` deletes the record and its ledger, and the blocks with it. No harness attribution: the hook denies it.
 
 ### The rules that make it short

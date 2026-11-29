@@ -1,0 +1,7 @@
+{
+  "review": {
+    "count": 3,
+    "last": "2026-11-29T15:22:33.670658Z",
+    "reason": "T1: WF-B6 exit status depends on when the supervisor's interrupt lands (timing race)"
+  }
+}

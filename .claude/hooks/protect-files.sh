@@ -246,7 +246,27 @@ if [[ "$TOOL_NAME" == Write || "$TOOL_NAME" == Edit ]] && PF_TREE="$(pf_tree)" \
     PF_AUTO=1
     PF_CLASS="$(cwk_auto_class "$REL")"
     if [[ "$PF_CLASS" == denied ]]; then
-        deny "auto mode — blocked stop: $REL is not written in auto mode (docs/specs/auto-mode.md V8); a pass that needs it ends in a blocked stop."
+        if jq -e '(.v8_release | type) == "object" and (has("blocked") | not)' "$PF_TREE/.claude/.loop-record.json" >/dev/null 2>&1; then
+            PF_ASKS_IN_MOI=1
+            if cwk_installed; then
+                PF_REAL=$(cwk_real_rel "$FILE_PATH" "$CWD" 2>/dev/null) || PF_REAL=""
+                if cwk_is_kit_code "$REL" || { [[ -n "$PF_REAL" ]] && cwk_is_kit_code "$PF_REAL"; }; then
+                    PF_ASKS_IN_MOI=0
+                fi
+            fi
+            if [[ "$PF_ASKS_IN_MOI" == 1 ]] \
+                && jq -c --arg rel "$REL" --arg abs "$PF_ABS" '{loop_record_op: "v8_release", path: $rel, abs: $abs}' <<<"$INPUT" \
+                    | python3 -I "$(dirname "${BASH_SOURCE[0]}")/loop-record.py" >/dev/null 2>&1; then
+                deny "auto mode — released by your contract go: $REL is not written in auto mode (docs/specs/auto-mode.md V8). The loop record is now a released moi record, its ledger kept: retry this same write, it asks you once as in moi."
+            fi
+        fi
+        if cwk_installed; then
+            PF_REAL=$(cwk_real_rel "$FILE_PATH" "$CWD" 2>/dev/null) || PF_REAL=""
+            if cwk_is_kit_code "$REL" || { [[ -n "$PF_REAL" ]] && cwk_is_kit_code "$PF_REAL"; }; then
+                deny "auto mode — blocked stop: $REL is not written in auto mode (docs/specs/auto-mode.md V8); installed kit code is never released here: $CWK_KIT_DENY."
+            fi
+        fi
+        deny "auto mode — blocked stop: $REL is not written in auto mode (docs/specs/auto-mode.md V8); a pass that needs it ends in a blocked stop, which the user lifts with one yes/no (Release) in a new session."
     fi
     if [[ "$PF_CLASS" == ledgered && "$REL" != .claude/.tdd-unfrozen ]]; then
         pf_ledger
