@@ -1,0 +1,11 @@
+{
+  "findings": [
+    {"surface": "authz", "severity": "Minor", "path": "workflow.py", "line": 478, "problem": "the first ./workflow.sh on a blocked record opens a session whose hooks still read auto until the Release answer (S1, now reached by the default launcher); ledgered writes pass, and an agent-run --clear would drop the ledger (prompt-only)"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/protect-files.sh", "line": 249, "problem": "the release can be spent on a V8 path that is not guarded in moi (nested <app_root>/.claude/settings.json, .claude/INSTALL_PROFILE), so the retried write gets no kit ask"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/loop-record.py", "line": 401, "problem": "the Kit release go is bound to no path or widening; the first V8 write by any agent spends it"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/loop-record.py", "line": 49, "problem": "a Plan gate go on a blocked record restores unblocked auto (KEPT_ON_PLAN_GO keeps mode, drops blocked); pre-existing third lift path"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/protect-files.sh", "line": 245, "problem": "two parallel V8 denies: the second gets the blocked-stop text on a released record and leads to a needless --block"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/prevent-destructive-commands.sh", "line": 981, "problem": "LOOP_RECORD_RUN_RE misses python3 -X / --, and a renamed copy of loop-record.py; the new op and Release lift inherit the pre-existing gap"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/loop-record.py", "line": 120, "problem": "the EXECUTE Widening question is not in pre_ask's headers, and the PR's widening list is model-written; the settings write itself still asks"}
+  ]
+}

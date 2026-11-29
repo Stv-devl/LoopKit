@@ -425,22 +425,60 @@ def blocked_record() -> str | None:
     return at if isinstance(at, str) else "unknown time"
 
 
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9.-]*$")
+
+
+def blocked_handoff() -> Path | None:
+    """The handoff of the blocked record's own pass, or None: no safe slug, or no handoff file.
+    The slug is the record's string `slug`, restricted to a plain folder name."""
+    try:
+        record = json.loads(LOOP_RECORD.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    slug = record.get("slug") if isinstance(record, dict) else None
+    if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
+        return None
+    return next((PROJECT / "docs" / "work" / slug / name
+                 for name in HANDOFF_NAMES if (PROJECT / "docs" / "work" / slug / name).is_file()), None)
+
+
 def refuse_if_blocked() -> bool:
-    """Prints the refusal and returns True when the loop record is blocked: no session may start on it."""
+    """Prints the refusal and returns True when the loop record is blocked: no session may start on it.
+    Used once a session already ran: the next `./workflow.sh` opens the one that asks `Release`."""
     at = blocked_record()
     if at is None:
         return False
     print(
         f"\n[workflow] loop record blocked ({at}): an auto pass ended in a blocked stop. "
-        "Run python3 .claude/hooks/loop-record.py --release to resume in moi.\n",
+        "Run ./workflow.sh again: the new session asks you one yes/no (Release).\n",
         file=sys.stderr,
     )
     return True
 
 
-def main() -> int:
-    if refuse_if_blocked():
+def open_release_session(at: str, arguments: list[str]) -> int:
+    """First launch on a blocked record: one session on its handoff, which asks `Release`; no restart, no relay."""
+    handoff = blocked_handoff()
+    if handoff is None:
+        print(
+            f"\n[workflow] loop record blocked ({at}): an auto pass ended in a blocked stop. "
+            "No handoff to open, so no session can ask you one yes/no (Release): lift it yourself with python3 .claude/hooks/loop-record.py --release.\n",
+            file=sys.stderr,
+        )
         return BLOCKED_EXIT
+    relative = handoff.relative_to(PROJECT)
+    print(
+        f"\n[workflow] loop record blocked ({at}): the session opens on {relative} "
+        "and asks you one yes/no (Release).\n",
+        file=sys.stderr,
+    )
+    return run_claude(restart_arguments(arguments, handoff))[0]
+
+
+def main() -> int:
+    at = blocked_record()
+    if at is not None:
+        return open_release_session(at, session_arguments(sys.argv[1:]))
     arguments = session_arguments(sys.argv[1:])
     status, threshold, quota, error = run_claude(arguments)
     while threshold and not (quota or error):

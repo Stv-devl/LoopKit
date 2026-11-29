@@ -137,7 +137,11 @@ Il a **deux modes**, détectés automatiquement (`--new` / `--extract` pour forc
 **Validation : `moi` ou `auto`**, demandé une fois au cadrage. En `auto`, tu valides le
 contrat après la recherche (`Contract gate`), puis des agents `arbiter` tranchent chaque
 arrêt jusqu'à la PR ; tu ne fais que merger. Le tableau des arrêts par mode est dans
-`/loop:orchestrate`, « Validation mode ».
+`/loop:orchestrate`, « Validation mode ». Si la passe touche du code du kit (refusé en `auto`),
+le `Contract gate` pose une 2e question, `Kit release` : ton `go` lève le premier refus une
+seule fois et la passe continue en `moi` (chaque écriture du kit demande alors un clic). Un arrêt
+bloqué se lève dans une nouvelle session : `./workflow.sh` l'ouvre sur le handoff et te pose
+`Release`, un oui/non, sans commande à taper.
 
 `/loop:spec` pose 3-4 questions, écrit le contrat, puis **enchaîne la boucle** sans
 redemander. Tu valides le contrat (objectif, périmètre, critères d'acceptation) au

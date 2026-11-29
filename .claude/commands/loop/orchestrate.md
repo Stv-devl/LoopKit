@@ -44,7 +44,7 @@ the contract go on, `python3 .claude/hooks/loop-record.py --mode` alone decides:
 restart in phase `research` re-reads the spec line;
 a restart after `research` reads `--mode`, and `moi` there (no record, cleared, released,
 mismatched) continues in `moi`. A blocked record stops a resume (Phase 0 step 2): the user's
-`loop-record.py --release`, run in their own terminal, is the only lift, and the pass resumes in `moi`.
+`Release` yes (or the user's own `loop-record.py --release`) is the only lift, and the pass resumes in `moi`.
 
 | Gate after the contract | `moi` | `auto` |
 | --- | --- | --- |
@@ -81,9 +81,14 @@ board line `BLOCKED` (main tree), local commits kept, **no push, no PR**, the re
 and marked: the agent runs `python3 .claude/hooks/loop-record.py --block` (auto stays, the
 record's own push and PR allow turns off) and never runs `loop-record.py --clear` to get past a
 blocked stop (every later gate would become an ask nobody is there to answer). The run ends with
-the turn. `./workflow.sh` never resumes a blocked record in `auto` (it refuses to launch):
-only the user's `loop-record.py --release` lifts it, keeping the verdicts and the guarded ledger for the
+the turn, and the run that blocked never asks `Release` itself: the next `./workflow.sh` opens the
+session that asks it. `./workflow.sh` never resumes a blocked record in `auto`:
+only the user lifts it: only the user's `Release` yes or own `loop-record.py --release` does, keeping the verdicts and the guarded ledger for the
 PR, and the pass resumes in `moi`. `--clear` deletes the record and its ledger: it ends a pass, never lifts a stop.
+A V8 deny that says `released by your contract go` is not a blocked stop: the user's `Kit release` go
+lifted it once, so `retry the same write` (it asks the user one click, as in `moi`). After it,
+`loop-record.py --mode` prints `moi`, and every later gate is the user's. Never relay the shell guard's
+`--release` deny text and never tell the user to type a command.
 
 ## Automatic checkpoints
 
@@ -208,9 +213,13 @@ Shell discipline for the whole pass:
 
    **A `docs/work/<slug>/handoff.md`**
    (outside the small pipeline above; or `handoff-codex.md`, its name before 0.2) is a resume: first run
-   `python3 .claude/hooks/loop-record.py --mode` alone; `blocked` → stop before any phase, write nothing,
-   and tell the user to run `python3 .claude/hooks/loop-record.py --release` in their own terminal (the pass
-   then resumes in `moi`). Otherwise read its frontmatter, then the artifacts it links, and
+   `python3 .claude/hooks/loop-record.py --mode` alone, before step 0 (the closing check) and before the
+   small pipeline's step 1, whenever it prints `blocked`; `blocked` → stop before any phase and write nothing.
+   Ask one question, header `Release`, options `yes` / `no`, whose text opens with exactly
+   `Release — docs/work/<slug>/handoff.md`. The user's `yes` releases the record as
+   `loop-record.py --release` would (a hook reads the answer), and the pass resumes in `moi`; a `no` ends the
+   turn. Never tell the user to type a command, and never relay the shell guard's `--release` deny text.
+   Otherwise read its frontmatter, then the artifacts it links, and
    branch on `phase:`. `research` → Phase 1, keeping whatever `research.md`
    already holds (after a contract amendment the stale one was already deleted,
    "Contract amendment" below); `interface` → Phase 2;
@@ -299,6 +308,13 @@ prompts, auto mode included; `kit-attempts.py pass` and the record check are sep
 (the start point named: the record reads its base from it) before Phase 2 (main tree; a worktree pass already stands on it): auto mode holds only
 on the record's own branch, never on its base. Then check the record: without `barrier: true` (`.claude/.loop-record.json`,
 read-only) auto mode does not start — blocked stop before Phase 2.
+
+**A second question when the run will need a V8 `denied` path.** When research names a path of the V8 `denied`
+class (`cwk_auto_class`: every `CWK_AUTO_DENIED` path and, in the LoopKit repo, all kit code; in an installed project installed kit code does not trigger the question, it is never released), or the spec
+or research names a permission widening, the same `AskUserQuestion` carries a second question, header `Kit release`,
+options `go` / `no`, never pre-filled. Its text opens with exactly `Kit release — docs/work/<slug>/research.md`, then
+each widening the spec or research names, one exact entry per line, then one line saying the go lifts the first V8
+stop once and the pass then continues in `moi`, each later kit write asking one click. Only the user's `go` counts.
 
 ## Phase 2 — INTERFACE (skippable)
 
@@ -415,7 +431,7 @@ never through `implementer` or `test-writer`, whose contracts forbid rewriting a
 frozen case — then rewrite each plan line with the same id and append
 `amended <date> U2: <old> → <new>` to `## Gate` (create it if absent). The amended
 cases are listed in the PR body (`Frozen cases`, `/loop:ship`). (Small: no correction, the ticket ejects.)
-In `auto` nobody answers the prompt: each queued case carries its fenced `diff` hunk
+In `auto` (check it fresh with `python3 .claude/hooks/loop-record.py --mode`; `moi` → the user's queue gate above) nobody answers the prompt: each queued case carries its fenced `diff` hunk
 against the current test file, and you launch one fresh `arbiter` per queued case id
 with it; then one `.tdd-unfrozen` Edit for the `unfreeze` verdicts only (the hook lets
 in a line only on a ledgered `unfreeze` verdict); a `refuse` keeps the case frozen and
@@ -424,6 +440,10 @@ play the same roles (`.claude/rules/07-backend.md`); hand the `test-writer` the
 `.py` path.
 
 Load what you need from `.claude/skills/patterns/` and `templates/`.
+
+**A planned permission widening** is written as the exact entry the plan gate recorded (`widening <entry> → go`),
+citing it. If Claude Code refuses the edit, ask one yes/no (`AskUserQuestion`, header `Widening`); on yes, make the
+same Edit again: never a shell command handed back.
 
 Impeccable applies only on a UI feature: its review stage 0 findings are advisory
 input when fixing the screen, never a replacement for `design.md` or

@@ -137,8 +137,10 @@ printf '%s\n' "\$*" >> "$WS/codex-calls"
 FAKE
 cat > "$WS/bin/claude" <<FAKE
 #!/usr/bin/env bash
+[[ -e "$WS/docs/b6-int" ]] && trap 'exit 7' INT
 printf '%s\n' "\$*" >> "$WS/claude-calls"
 [[ -e "$WS/block-on-run" ]] && printf '{"version":1,"blocked":true,"blocked_at":"2026-11-23T00:00:00Z"}\n' > "$WS/.claude/.loop-record.json"
+[[ -e "$WS/unblock-on-run" ]] && printf '{"version":1,"slug":"feat"}\n' > "$WS/.claude/.loop-record.json"
 [[ -e "$WS/say-limit" ]] && { echo "usage: 95%"; sleep 1; echo "usage limit reached"; touch "$WS/.claude/.restart-ready"; read -r -t 5 _ || true; exit 0; }
 if [[ ! -e "$WS/saturated-once" || -e "$WS/always-saturate" ]]; then
     touch "$WS/saturated-once" "$WS/.claude/.restart-ready"
@@ -148,7 +150,7 @@ exit 0
 FAKE
 chmod +x "$WS/bin/codex" "$WS/bin/claude"
 reset_ws() { rm -rf -- "$WS/docs" "$WS/codex-calls" "$WS/claude-calls" "$WS/saturated-once" "$WS/always-saturate" "$WS/say-limit" \
-    "$WS/block-on-run" "$WS/stderr" "$WS/.claude/.loop-record.json"; mkdir -p "$WS/docs/work/feat"; }
+    "$WS/block-on-run" "$WS/unblock-on-run" "$WS/stderr" "$WS/.claude/.loop-record.json"; mkdir -p "$WS/docs/work/feat"; }
 cx() { rm -f "$WS/codex-calls"; PATH="$WS/bin:$PATH" "$WS/codex-handoff.sh" "$@" </dev/null >/dev/null 2>&1; }
 sup() { rm -f "$WS/claude-calls" "$WS/saturated-once"; PATH="$WS/bin:$PATH" CLAUDE_WORKFLOW_CLAUDE_BIN="$WS/bin/claude" python3 "$WS/workflow.py" </dev/null >/dev/null 2>&1; }
 H="$WS/docs/work/feat/handoff.md"
@@ -231,7 +233,7 @@ printf '# plan\n' > "$WS/docs/work/feat/plan.md"
 printf '{"version":1,"blocked":true,"blocked_at":"2026-11-23T00:00:00Z"}\n' > "$REC"
 sup_err
 [[ "$WF_RC" -eq 2 && ! -e "$WS/claude-calls" ]]
-grep -q 'loop-record.py --release' "$WS/stderr"
+grep -q 'one yes/no (Release)' "$WS/stderr"
 # WF-B3 (guard) an unreadable record refuses nothing (WF-B2, no record: every sup case above).
 printf '{"version":1,' > "$REC"
 sup
@@ -244,7 +246,7 @@ touch "$WS/block-on-run"
 sup_err
 [[ "$WF_RC" -eq 2 && "$(wc -l < "$WS/claude-calls")" -eq 1 ]]
 grep -q '^restarts: 0$' "$H"
-grep -q 'loop-record.py --release' "$WS/stderr"
+grep -q 'one yes/no (Release)' "$WS/stderr"
 # WF-B5 marked blocked, then a usage limit: no Codex relay.
 reset_ws
 printf '# plan\n' > "$WS/docs/work/feat/plan.md"; touch -d '1 hour ago' "$WS/docs/work/feat/plan.md"
@@ -252,7 +254,42 @@ printf -- '---\nphase: execute\ncodex_safe: yes\n---\n# Handoff\n' > "$H"
 touch "$WS/block-on-run" "$WS/say-limit"
 sup_err
 [[ "$WF_RC" -eq 2 && ! -e "$WS/codex-calls" ]]
+grep -q 'one yes/no (Release)' "$WS/stderr"
+# WF-B6 a blocked record with its slug and handoff: exactly one session, on that handoff (it asks `Release`),
+# its status returned (0), no Codex relay after it. WF-B7 no handoff: refused, naming the user's own --release.
+# WF-B7b a slug that is not a plain folder name never reaches a path.
+b6_ws() {
+    reset_ws
+    printf '# plan\n' > "$WS/docs/work/feat/plan.md"; touch -d '1 hour ago' "$WS/docs/work/feat/plan.md"
+    printf -- '---\nphase: execute\ncodex_safe: yes\n---\n# Handoff\n' > "$H"
+    printf '{"version":1,"slug":"feat","blocked":true,"blocked_at":"2026-11-23T00:00:00Z"}\n' > "$REC"
+    touch "$WS/unblock-on-run" "$WS/docs/b6-int"
+}
+b6_ws
+touch "$WS/say-limit"
+sup_err
+# the supervisor interrupts the fake session (restart-ready / usage limit) while it blocks in `read`; the fake traps INT
+# (marker docs/b6-int) and exits 7, so the status never depends on whether the ^C hit its `touch` child
+[[ "$WF_RC" -eq 7 && "$(wc -l < "$WS/claude-calls")" -eq 1 && ! -e "$WS/codex-calls" ]]
+grep -q -- '/loop:orchestrate docs/work/feat/handoff.md$' "$WS/claude-calls"
+grep -q 'one yes/no (Release)' "$WS/stderr"
+b6_ws
+sup_err
+[[ "$WF_RC" -eq 7 && "$(wc -l < "$WS/claude-calls")" -eq 1 && ! -e "$WS/codex-calls" ]]
+grep -q -- '/loop:orchestrate docs/work/feat/handoff.md$' "$WS/claude-calls"
+grep -q 'one yes/no (Release)' "$WS/stderr"
+reset_ws
+printf '{"version":1,"slug":"feat","blocked":true,"blocked_at":"2026-11-23T00:00:00Z"}\n' > "$REC"
+sup_err
+[[ "$WF_RC" -eq 2 && ! -e "$WS/claude-calls" ]]
 grep -q 'loop-record.py --release' "$WS/stderr"
+if grep -Fq './workflow.sh "' "$WS/stderr"; then exit 1; fi
+reset_ws
+mkdir -p "$WS/docs/x"
+printf -- '---\nphase: execute\n---\n# Handoff\n' > "$WS/docs/x/handoff.md"
+printf '{"version":1,"slug":"../x","blocked":true,"blocked_at":"2026-11-23T00:00:00Z"}\n' > "$REC"
+sup_err
+[[ "$WF_RC" -eq 2 && ! -e "$WS/claude-calls" ]]
 reset_ws
 
 # Phase 0 resumes a handoff on every phase the template can write.
@@ -1608,7 +1645,7 @@ amc_blocked="$(section "$ORCH" '**Blocked stop** (`auto` only).' '## Automatic c
 pk AMC2.inv lacks_in "$amc_blocked" 'python3 .claude/hooks/loop-record.py --clear'
 pk AMC20 has_in "$amc_blocked" 'the record kept'
 pk AMC20.2 has_in "$amc_blocked" 'never runs `loop-record.py --clear`'
-pk AMC20.3 has_in "$amc_blocked" 'only the user'"'"'s `loop-record.py --release` lifts it'
+pk AMC20.3 has_in "$amc_blocked" 'only the user lifts it'
 pk AMC20.4 has "$SHIP" 'opens no PR; the commits stay local and the record is kept'
 pk AMC23 has "$ORCH" 'A blocked record stops a resume'
 pk AMC23.2 has "$ORCH" 'the only lift'
@@ -1619,7 +1656,7 @@ for f in "$ORCH" "$SHIP" "$ROOT/docs/specs/auto-mode.md" "$ROOT/README.md"; do
     pk "AMC24 no gate-go lift $f" lacks "$f" 'gate go lifts the mark'
     pk "AMC24.2 no new-gate-go lift $f" lacks "$f" 'a new gate go'
 done
-pk AMC24.3 has "$ROOT/README.md" 'you take over by running `python3 .claude/hooks/loop-record.py --release`'
+pk AMC24.3 has "$ROOT/README.md" 'you take over by answering yes to the `Release` question'
 # AMC25 (docs/specs/blocked-record-lifecycle.md): `--mode` prints `blocked`, Phase 0 step 2 stops on it, the user's
 # `--release` is the one lift and `--clear` deletes the ledger, a released record keeps its PR blocks.
 AUTO_SPEC="$ROOT/docs/specs/auto-mode.md"
@@ -1651,6 +1688,53 @@ pk AMC25.11 has "$AUTO_SPEC" 'except a blocked record'
 pk AMC25.11b lacks "$AUTO_SPEC" 'resumes in the recorded mode.'
 pk AMC22 has_in "$amc_blocked" 'python3 .claude/hooks/loop-record.py --block'
 pk AMC22.2 has "$SHIP" 'python3 .claude/hooks/loop-record.py --block'
+# AMC26 (docs/specs/contract-go-release.md): the contract go can pre-authorise one V8 release (`Kit release`), a blocked
+# stop is lifted by the user's `Release` yes in a fresh session, a planned permission widening is asked once.
+amc_gate="$(section "$ORCH" '**End of Phase 1 in `auto`' '## Phase 2 —' || true)"
+pk AMC26.1 in_order "$amc_gate" 'Contract (validated by this go)' 'header `Kit release`' 'Kit release — docs/work/<slug>/research.md'
+pk AMC26.1b has_in "$amc_gate" '`go` / `no`'
+pk AMC26.1c has_in "$amc_gate" 'each widening'
+pk AMC26.2 has_in "$amc_blocked" 'released by your contract go'
+pk AMC26.2b has_in "$amc_blocked" 'retry the same write'
+pk AMC26.2c has_in "$amc_blocked" 'every later gate is the user'"'"'s'
+pk AMC26.2d has_in "$amc_blocked" 'only the user lifts it'
+pk AMC26.3 has_in "$p0s2" 'header `Release`'
+pk AMC26.3b has_in "$p0s2" 'Release — docs/work/<slug>/handoff.md'
+pk AMC26.3c has_in "$p0s2" 'before step 0'
+pk AMC26.3d lacks "$ORCH" 'in their own terminal'
+amc_p4="$(section "$ORCH" '## Phase 4 —' '## Phase 5 —' || true)"
+pk AMC26.4 has_in "$amc_p4" 'header `Widening`'
+pk AMC26.4b has_in "$amc_p4" 'never a shell command handed back'
+amc_ptpl="$(section "$PLAN" '## Template `docs/work/<slug>/plan.md`' '## Test plan (gate' || true)"
+pk AMC26.5 in_order "$amc_ptpl" '## Files' 'Permission widening:' '## Contracts'
+amc_p7="$(section "$PLAN" '7. **TEST PLAN GATE' '8. **Stop' || true)"
+pk AMC26.5b in_order "$amc_p7" 'Frozen cases to amend:' 'Permission widening:'
+for n in 'header `Widening`' '`go` / `refuse`' 'widening <entry> → go|refuse' 'not listed there asks the user once in moi after a `Kit release` go, and is a blocked stop without one'; do
+    pk "AMC26.5c $n" has_in "$amc_p7" "$n"
+done
+amc_gh_where="$(grep -F '**Where to look**' "$GITHUB_AGENT" | head -1)"
+pk AMC26.6 has_in "$amc_gh_where" 'permission widening'
+amc_ship2="$(section "$SHIP" '2. The main thread writes `docs/work/<slug>/pr-body.md`' '3. `gh pr create --repo' | tr -s ' \n' ' ' || true)"
+pk AMC26.6b has_in "$amc_ship2" 'permission widening'
+pk AMC26.6c has "$GITHUB_AGENT" '`Release` yes'
+pk AMC26.9 has_in "$amc_gh_where" 'from plan.md'"'"'s `Permission widening:` line under `## Files` in every mode'
+pk AMC26.9b has_in "$amc_ship2" 'from `plan.md`'"'"'s `Permission widening:` line under `## Files` in every mode'
+amc_p4_auto="$(section "$ORCH" 'In `auto` (check it fresh' 'play the same roles' || true)"
+pk AMC26.11 has_in "$amc_gh_where" 'except each entry with a `widening <entry> → refuse` line in `## Gate`'
+pk AMC26.11b has_in "$amc_ship2" 'except each entry with a `widening <entry> → refuse` line in `## Gate`'
+pk AMC26.10 has_in "$amc_p4_auto" 'python3 .claude/hooks/loop-record.py --mode'
+pk AMC26.7 lacks "$ROOT/README.md" 'in your own terminal'
+pk AMC26.7b has "$ROOT/README.md" 'one yes/no'
+pk AMC26.7c has "$AUTO_SPEC" 'released by your contract go'
+pk AMC26.7d has "$ROOT/docs/Claude_Workflows.md" 'Kit release'
+pk AMC26.8 lacks "$SHIP" 'only the user'"'"'s `python3 .claude/hooks/loop-record.py --release` lifts it'
+amc_f8b="$(section "$AUTO_SPEC" 'F8b' '- F15' || true)"
+pk AMC26.8b has_in "$amc_f8b" '`Release`'
+amc_readme_blocked="$(grep -F 'blocked' "$ROOT/README.md" | tr '\n' ' ')"
+pk AMC26.8c has_in "$amc_readme_blocked" './workflow.sh'
+for f in "$ROOT/README.md" "$AUTO_SPEC" "$ORCH"; do
+    pk "AMC26.8d no refuses-to-launch $f" lacks "$f" 'refuses to launch'
+done
 for n in 'whole static import declarations' 'top import block' 'side-effect' 'dynamic `import(`' \
          'text after the specifier' 'test global' 'import-first' 'remove no assertion'; do
     pk "AMC21 $n" has "$ARBITER" "$n"

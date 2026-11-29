@@ -1,0 +1,11 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {"id": "T1", "severity": "Major", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-workflow-contracts.sh", "line": 271, "problem": "WF-B6's say-limit leg asserts rc 254, which depends on when the supervisor's ^C lands relative to the fake's touch child", "scenario": "on a loaded runner the SIGINT lands after touch exited, the fake exits 0 and the leg fails with no output", "regression": false, "status": "not-fixed", "closure": "the fake traps INT to a fixed exit status and both WF-B6 legs assert it; a mutant returning 0, 1 or 2 fails; 50 runs under 8-way parallel load are green"},
+    {"id": "T2", "severity": "Major", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-workflow-contracts.sh", "line": 276, "problem": "WF-B6's saturating leg asserts rc 0 although the fake is interrupted too: the mirror of the T1 race", "scenario": "touch still alive when SIGINT lands: rc 254 and the leg fails with no output", "regression": false, "status": "new", "closure": "same as T1: a trapped INT status asserted in both legs"},
+    {"id": "U1", "severity": "Minor", "dimension": "tests", "class": "maintainability", "path": ".claude/hooks/test-workflow-contracts.sh", "line": 270, "problem": "the comment credits 254 to run_claude; it is the fake's SIGINT death through SystemExit(-2)", "scenario": "misleading comment", "regression": false, "status": "new", "closure": null},
+    {"id": "U2", "severity": "Minor", "dimension": "correctness", "class": "correctness", "path": ".claude/commands/loop/orchestrate.md", "line": 445, "problem": "a widening refused at the EXECUTE yes/no or the moi ask is not written to ## Gate, so the PR still names it", "scenario": "pre-existing gap outside N1", "regression": false, "status": "new", "closure": null},
+    {"id": "U3", "severity": "Minor", "dimension": "correctness", "class": "maintainability", "path": ".claude/commands/loop/plan.md", "line": 194, "problem": "listed vs unlisted widenings are not told apart by the hook", "scenario": "both go through the same release and one moi ask", "regression": false, "status": "new", "closure": null}
+  ]
+}

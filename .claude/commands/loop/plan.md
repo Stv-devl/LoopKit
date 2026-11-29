@@ -182,9 +182,17 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    Plan go — docs/work/<slug>/plan.md
    Frozen cases to amend:
    <test path> | <case id> | <sha256 of the new title>
+
+   Permission widening:
+   <none | one exact allow entry per line>
    ```
 
-   or `Frozen cases to amend:` then `none`. A row is a frozen case this plan
+   or `Frozen cases to amend:` then `none`. The `Permission widening:` lines come after a blank line, from the
+   plan's own `Permission widening:` line under `## Files`; `loop-record.py` reads only the lines above it. When
+   that block is not `none`, the same call carries a second question, header `Widening`, options `go` / `refuse`,
+   never pre-filled; its answer is recorded in `## Gate` as `widening <entry> → go|refuse`. In `auto`, a widening
+   is never the arbiter's: one listed in the Contract gate's `Kit release` text is covered by that go;
+   one not listed there asks the user once in moi after a `Kit release` go, and is a blocked stop without one. A row is a frozen case this plan
    corrects; print first its old line, its new title and the reason, so the user
    reads the title the hash stands for, then compute the digest with
    `.claude/scripts/case-hash.sh '<new case title>'` (single quotes; a title holding
@@ -343,6 +351,8 @@ Légende : (+) nouveau · (~) modifié · (-) supprimé
 ## Files
 | Path | Create/Edit | Role |
 | --- | --- | --- |
+
+Permission widening: <none | one exact allow entry per line>
 
 ## Contracts
 <repository signatures returning Result<T>, query keys, routes, Zod types,

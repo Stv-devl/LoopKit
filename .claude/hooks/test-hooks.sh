@@ -4989,6 +4989,21 @@ lp_ask() {
            end)'
 }
 
+# lp_ask2 <cwd> <h1> <q1> <a1> <h2> <q2> <a2> [event]: an AskUserQuestion input with two questions, both
+# answers in tool_input.answers and tool_response.answers, keyed by question text.
+lp_ask2() {
+    jq -cn --arg cwd "$1" --arg h1 "$2" --arg q1 "$3" --arg a1 "$4" --arg h2 "$5" --arg q2 "$6" --arg a2 "$7" \
+        --arg ev "${8:-PostToolUse}" '
+        def opts: [{label: "go", description: "run"}, {label: "no", description: "stop"}];
+        {questions: [{question: $q1, header: $h1, multiSelect: false, options: opts},
+                     {question: $q2, header: $h2, multiSelect: false, options: opts}]} as $in
+        | {answers: {($q1): $a1, ($q2): $a2}} as $ans
+        | {session_id: "s", hook_event_name: $ev, tool_name: "AskUserQuestion", cwd: $cwd,
+           tool_use_id: "toolu_lp", permission_mode: "auto"}
+        + (if $ev == "PreToolUse" then {tool_input: ($in + $ans)}
+           else {tool_input: ($in + $ans), tool_response: ($in + $ans + {annotations: {}})} end)'
+}
+
 # lp_bash <cwd> <command> <stdout>: a PostToolUse Bash hook input.
 lp_bash() {
     jq -cn --arg cwd "$1" --arg c "$2" --arg o "$3" '
@@ -6274,7 +6289,9 @@ run_loop_to_pr_review6_cases() {
 # am_tree <dir> <variant>: make_app_tree `approots` (app_roots ["frontend"]) made a git repo on
 # `feat/s1` (from `audit/x`), with a loop record written by the test, never by a hook under test:
 # auto (mode auto + contract_go) | moi (no mode) | noc (mode auto, no contract_go) | other (auto,
-# branch feat/s2) | link (auto, the record a symlink) | none (no record).
+# branch feat/s2) | link (auto, the record a symlink) | none (no record) | kitlike (auto, in a tree
+# shaped like the kit repo: install.sh and addons/ present, so the hooks run with CLAUDE_PROJECT_DIR
+# on a not-installed project).
 am_tree() {
     local d="$1" v="$2" branch=feat/s1 extra
     make_app_tree "$d" approots
@@ -6287,8 +6304,12 @@ am_tree() {
     git -C "$d" switch -q -c feat/s1 audit/x
     mkdir -p "$d/.claude" "$d/docs/work/s1"
     printf 'r\n' >"$d/docs/work/s1/research.md"
+    if [[ "$v" == kitlike ]]; then
+        printf '#!/usr/bin/env bash\n' >"$d/install.sh"
+        mkdir -p "$d/addons"
+    fi
     case "$v" in
-        auto | link) extra='{mode: "auto", contract_go: {at: "2026-11-20T00:00:00Z", tool_use_id: "toolu_c"}}' ;;
+        auto | link | kitlike) extra='{mode: "auto", contract_go: {at: "2026-11-20T00:00:00Z", tool_use_id: "toolu_c"}}' ;;
         moi) extra='{}' ;;
         noc) extra='{mode: "auto"}' ;;
         other) extra='{mode: "auto", contract_go: {at: "2026-11-20T00:00:00Z", tool_use_id: "toolu_c"}}'; branch=feat/s2 ;;
@@ -7601,6 +7622,203 @@ run_auto_mode_step5_cases() {
     rm -rf "$tmp"
 }
 
+# am_v8rel <tree>: seeds a `v8_release` object in the tree's record (the test writes it, no hook).
+am_v8rel() {
+    jq '.v8_release = {at: "2026-11-29T00:00:00Z", tool_use_id: "toolu_k"}' "$1/.claude/.loop-record.json" >"$1/.claude/r.x"
+    mv "$1/.claude/r.x" "$1/.claude/.loop-record.json"
+}
+
+# am_mark_blocked <tree>: seeds the `blocked` mark in the tree's record.
+am_mark_blocked() {
+    jq '.blocked = true | .blocked_at = "2026-11-29T00:00:00Z"' "$1/.claude/.loop-record.json" >"$1/.claude/r.x"
+    mv "$1/.claude/r.x" "$1/.claude/.loop-record.json"
+}
+
+# am_seed_ledger <tree>: a row, a verdict and a guarded entry in the tree's record (as AM63 seeds them).
+am_seed_ledger() {
+    jq --arg h "$AM_SHA" '.rows += [{path: "src/a/x.utils.test.ts", id: "U2", sha256: $h}]
+        | .verdicts += [{kind: "frozen-case", path: "src/a/y.utils.test.ts", id: "U7", sha256: $h,
+            verdict: "unfreeze", at: "2026-11-21T00:00:00Z"}]
+        | .guarded += [{path: "package.json", before: $h, after: $h, tool: "Write", at: "2026-11-21T00:00:00Z"}]' \
+        "$1/.claude/.loop-record.json" >"$1/.claude/r.x"
+    mv "$1/.claude/r.x" "$1/.claude/.loop-record.json"
+}
+
+# am_op <tree> <rel>: the `v8_release` stdin op as protect-files.sh pipes it; sets AM_OPCODE.
+am_op() {
+    set +e
+    jq -cn --arg p "$2" --arg a "$1/$2" '{loop_record_op: "v8_release", path: $p, abs: $a}' \
+        | (cd "$1" && CWK_HOOK_TIMING=0 python3 -I "$LP_HOOK" >/dev/null 2>&1)
+    AM_OPCODE=$?
+    set -e
+}
+
+# am_same <id> <label> <record> <sha256 before>: the record is byte-identical (the hook's own exit is not read).
+am_same() {
+    CASES=$((CASES + 1))
+    [[ -f "$3" && "$(sha256sum <"$3")" == "$4" ]] || fail loop-record.py "$1 $2" "the record changed or went"
+}
+
+# AM75-AM90 (contract-go-release step 1): the `Kit release` go records `v8_release`; the first V8 deny of a
+# pre-authorised auto record releases it once; the `Release` yes lifts a blocked record.
+run_contract_release_cases() {
+    local tmp r rec t out before sha q q2 ql a c
+    tmp="$(mktemp -d)"
+    q=$'Contract go — docs/work/s1/research.md\nValidation: auto\n\nObjective …'
+    q2=$'Kit release — docs/work/s1/research.md\n.claude/settings.json\nThe go lifts the first V8 stop once; the pass then continues in moi.'
+    ql=$'Release — docs/work/s1/handoff.md\nThe pass is blocked: lift it and resume in moi?'
+    lp_shim "$tmp/sh"
+
+    # AM75 the contract go with a `Kit release` go records a v8_release object.
+    r="$tmp/r75"; lp_repo "$r"; rec="$r/.claude/.loop-record.json"
+    printf 'r\n' >"$r/docs/work/s1/research.md"
+    lp_run "$(lp_ask2 "$r" 'Contract gate' "$q" 'as written' 'Kit release' "$q2" go)" "$tmp/sh"
+    lp_rec AM75 'kit release go' "$rec" '{mode, k: (.v8_release | keys), at: (.v8_release.at | type), t: .v8_release.tool_use_id}' \
+        '{"mode":"auto","k":["at","tool_use_id"],"at":"string","t":"toolu_lp"}'
+    # AM76 any answer other than exactly `go`: the auto record, no v8_release.
+    for a in no 'go ' Go 'go ahead'; do
+        rm -f "$rec"
+        lp_run "$(lp_ask2 "$r" 'Contract gate' "$q" 'as written' 'Kit release' "$q2" "$a")" "$tmp/sh"
+        lp_rec AM76 "answer '$a'" "$rec" '{mode, v: .v8_release}' '{"mode":"auto","v":null}'
+    done
+    # AM77 another slug on line 1, a missing or misspelt line 1, no Kit release question at all.
+    for c in $'Kit release — docs/work/s2/research.md\nx' $'Kit release\nx' $'Release — docs/work/s1/research.md\nx' \
+             $'Kit release — docs/work/s1/research.md '; do
+        rm -f "$rec"
+        lp_run "$(lp_ask2 "$r" 'Contract gate' "$q" 'as written' 'Kit release' "$c" go)" "$tmp/sh"
+        lp_rec AM77 "line 1 '${c%%$'\n'*}'" "$rec" '{mode, v: .v8_release}' '{"mode":"auto","v":null}'
+    done
+    rm -f "$rec"
+    lp_run "$(lp_ask "$r" 'Contract gate' "$q" 'as written')" "$tmp/sh"
+    lp_rec AM77 'no Kit release question' "$rec" '{mode, v: .v8_release}' '{"mode":"auto","v":null}'
+    # AM78 the AM75 input from a subagent: no record, no v8_release.
+    rm -f "$rec"
+    lp_run "$(lp_ask2 "$r" 'Contract gate' "$q" 'as written' 'Kit release' "$q2" go | jq -c '. + {agent_id: "a1"}')" "$tmp/sh"
+    lp_none AM78 'agent_id' "$rec"
+    # AM79 a pre-filled Kit release or Release question is denied.
+    lp_run "$(lp_ask "$r" 'Kit release' "$q2" go PreToolUse)" "$tmp/sh"
+    lp_verdict AM79 'pre-filled Kit release' deny 'never pre-filled'
+    lp_run "$(lp_ask "$r" 'Release' "$ql" yes PreToolUse)" "$tmp/sh"
+    lp_verdict AM79 'pre-filled Release' deny 'never pre-filled'
+
+    # AM80 a V8 deny on a pre-authorised auto record of a kit-like tree releases it once.
+    t="$tmp/k80"; am_tree "$t" kitlike; am_v8rel "$t"; am_seed_ledger "$t"; rec="$t/.claude/.loop-record.json"
+    before="$(jq -S '{contract_go, verdicts, guarded, rows, branch, base, base_sha}' "$rec")"
+    out="$(pf_probe "$t" Write .claude/hooks/x.sh)"
+    g15_expect AM80 deny "$out" "released by your contract go" "retry this same write"
+    CASES=$((CASES + 1)); out="$(am_mode_cli "$t")"
+    [[ "$out" == moi ]] || fail loop-record.py "AM80 --mode after the release" "expected moi, got '$out'"
+    CASES=$((CASES + 1))
+    [[ "$(jq -c '{r: (.released_at | type), v: .v8_release, b: .blocked}' "$rec")" == '{"r":"string","v":null,"b":null}' ]] \
+        || fail loop-record.py AM80 "released record: $(jq -c '{released_at, v8_release, blocked}' "$rec")"
+    CASES=$((CASES + 1))
+    [[ "$(jq -S '{contract_go, verdicts, guarded, rows, branch, base, base_sha}' "$rec")" == "$before" ]] \
+        || fail loop-record.py AM80 "the release changed contract_go, verdicts, guarded, rows, branch, base or base_sha"
+    # AM81 the next write of kit code asks as in moi: no auto deny.
+    out="$(pf_probe "$t" Write .claude/hooks/x.sh)"
+    g15_expect AM81 ask "$out" "guarded path"
+    CASES=$((CASES + 1))
+    [[ "$out" != *"auto mode"* ]] || fail protect-files.sh AM81 "the second write is still an auto deny: ${out:0:200}"
+
+    # AM80.2 the V8 release handles .tdd-unfrozen as AM63.2 does.
+    t="$tmp/k80b"; am_tree "$t" kitlike; am_v8rel "$t"; am_seed_ledger "$t"; rec="$t/.claude/.loop-record.json"
+    printf 'src/a/x.utils.test.ts  # U2: kept by the release\nsrc/a/y.utils.test.ts  # U7: verdict only\n' >"$t/.claude/.tdd-unfrozen"
+    out="$(pf_probe "$t" Write .claude/hooks/x.sh)"
+    g15_expect AM80.2 deny "$out" "released by your contract go"
+    CASES=$((CASES + 1))
+    [[ "$(<"$t/.claude/.tdd-unfrozen")" == $'src/a/x.utils.test.ts  # U2: kept by the release\n# src/a/y.utils.test.ts  # U7: verdict only' ]] \
+        || fail loop-record.py AM80.2 ".tdd-unfrozen after the V8 release: $(<"$t/.claude/.tdd-unfrozen")"
+
+    # AM82 no v8_release: the new non-released deny, no command to type, the record untouched.
+    t="$tmp/k82"; am_tree "$t" kitlike; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    out="$(pf_probe "$t" Write .claude/hooks/x.sh)"
+    g15_expect AM82 deny "$out" "one yes/no (Release) in a new session"
+    CASES=$((CASES + 1))
+    [[ "$out" != *python3* ]] || fail protect-files.sh AM82 "the deny names python3: ${out:0:300}"
+    am_same AM82 'record untouched' "$rec" "$sha"
+    # AM83 a blocked record is never released by V8, whatever v8_release says.
+    t="$tmp/k83"; am_tree "$t" kitlike; am_v8rel "$t"; am_mark_blocked "$t"; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    out="$(pf_probe "$t" Write .claude/hooks/x.sh)"
+    g15_expect AM83 deny "$out" "auto mode — blocked stop:"
+    CASES=$((CASES + 1))
+    [[ "$out" != *"released by your contract go"* ]] || fail protect-files.sh AM83 "a blocked record was released: ${out:0:200}"
+    am_same AM83 'record untouched' "$rec" "$sha"
+    # AM85 the release is V8 only: an unbacked .tdd-unfrozen line keeps today's deny, the record untouched.
+    t="$tmp/k85"; am_tree "$t" kitlike; am_v8rel "$t"; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    out="$(am_unfrozen_edit "$t" 'src/a/x.utils.test.ts  # U2: reason')"
+    g15_expect AM85 deny "$out" "auto mode — blocked stop:"
+    am_same AM85 'record untouched' "$rec" "$sha"
+    # AM89 an installed-shaped tree keeps its kit code denied: no release.
+    t="$tmp/i89"; am_tree "$t" auto; am_v8rel "$t"; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    out="$(pf_probe "$t" Write .claude/hooks/x.sh)"
+    g15_expect AM89 deny "$out" "auto mode — blocked stop:"
+    CASES=$((CASES + 1))
+    [[ "$out" != *"released by your contract go"* ]] || fail protect-files.sh AM89 "an installed tree was released: ${out:0:200}"
+    am_same AM89 'record untouched' "$rec" "$sha"
+    # AM89.2 installed kit code: the deny promises no Release lift, it ends on the kit route.
+    CASES=$((CASES + 1))
+    [[ "$out" != *"(Release)"* && "$out" == *'then `install.sh`'* ]] || fail protect-files.sh AM89.2 "an installed kit deny promises a Release or lacks the kit route: ${out:0:300}"
+
+    # AM84 the stdin op on a record without v8_release writes nothing.
+    t="$tmp/o84"; am_tree "$t" kitlike; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    am_op "$t" .claude/hooks/x.sh
+    am_same AM84 'no v8_release' "$rec" "$sha"
+    # AM84.2 the op exits 1 and writes nothing on each forged record.
+    t="$tmp/o84a"; am_tree "$t" kitlike; rec="$t/.claude/.loop-record.json"
+    jq '.v8_release = true' "$rec" >"$t/.claude/r.x" && mv "$t/.claude/r.x" "$rec"; sha="$(sha256sum <"$rec")"
+    am_op "$t" .claude/hooks/x.sh
+    CASES=$((CASES + 1)); [[ "$AM_OPCODE" -eq 1 ]] || fail loop-record.py AM84.2 "v8_release true: op exit $AM_OPCODE, expected 1"
+    am_same AM84.2 'v8_release true' "$rec" "$sha"
+    t="$tmp/o84b"; am_tree "$t" moi; am_v8rel "$t"; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    am_op "$t" .claude/hooks/x.sh
+    CASES=$((CASES + 1)); [[ "$AM_OPCODE" -eq 1 ]] || fail loop-record.py AM84.2 "moi record: op exit $AM_OPCODE, expected 1"
+    am_same AM84.2 'moi record' "$rec" "$sha"
+    t="$tmp/o84c"; am_tree "$t" other; am_v8rel "$t"; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    am_op "$t" .claude/hooks/x.sh
+    CASES=$((CASES + 1)); [[ "$AM_OPCODE" -eq 1 ]] || fail loop-record.py AM84.2 "other branch: op exit $AM_OPCODE, expected 1"
+    am_same AM84.2 'other branch' "$rec" "$sha"
+
+    # AM86 the Release yes lifts a blocked record of the same slug.
+    t="$tmp/b86"; am_tree "$t" auto; am_v8rel "$t"; am_mark_blocked "$t"; rec="$t/.claude/.loop-record.json"
+    before="$(jq -S 'del(.mode, .blocked, .blocked_at, .released_at, .v8_release)' "$rec")"
+    lp_run "$(lp_ask "$t" 'Release' "$ql" yes)" "$tmp/sh"
+    lp_rec AM86 'Release yes' "$rec" '{mode, blocked, blocked_at, v8_release, r: (.released_at | type)}' \
+        '{"mode":"moi","blocked":null,"blocked_at":null,"v8_release":null,"r":"string"}'
+    CASES=$((CASES + 1)); out="$(am_mode_cli "$t")"
+    [[ "$out" == moi ]] || fail loop-record.py "AM86 --mode after the Release yes" "expected moi, got '$out'"
+    CASES=$((CASES + 1))
+    [[ "$(jq -S 'del(.mode, .blocked, .blocked_at, .released_at, .v8_release)' "$rec")" == "$before" ]] \
+        || fail loop-record.py AM86 "the Release yes changed a key other than the lift's"
+    # AM87 (pin) every refused Release leaves the record byte-identical, the blocked one still blocked.
+    t="$tmp/b87"; am_tree "$t" auto; am_v8rel "$t"; am_mark_blocked "$t"; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    lp_run "$(lp_ask "$t" 'Release' "$ql" no)" "$tmp/sh"
+    lp_same AM87 'answer no' "$rec" "$sha"
+    lp_run "$(lp_ask "$t" 'Release' $'Release — docs/work/s2/handoff.md\nx' yes)" "$tmp/sh"
+    lp_same AM87 'another slug' "$rec" "$sha"
+    lp_run "$(lp_ask "$t" 'Release' "$ql" yes | jq -c '. + {agent_id: "a1"}')" "$tmp/sh"
+    lp_same AM87 'agent_id' "$rec" "$sha"
+    CASES=$((CASES + 1)); out="$(am_mode_cli "$t")"
+    [[ "$out" == blocked ]] || fail loop-record.py "AM87 --mode after the refusals" "expected blocked, got '$out'"
+    t="$tmp/b87b"; am_tree "$t" auto; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    lp_run "$(lp_ask "$t" 'Release' "$ql" yes)" "$tmp/sh"
+    lp_same AM87 'unblocked record' "$rec" "$sha"
+
+    # AM88 every hand-run form of the release stays denied for the agent in a blocked tree.
+    t="$tmp/a88"; am_tree "$t" auto
+    (cd "$t" && CWK_HOOK_TIMING=0 python3 -I "$LP_HOOK" --block)
+    for c in 'python3 .claude/hooks/loop-record.py --release; git push' 'python3 -I .claude/hooks/loop-record.py --release' \
+             'env python3 .claude/hooks/loop-record.py --release' "python3 $t/.claude/hooks/loop-record.py --release"; do
+        out="$(pd_probe "$t" "$c")"
+        g15_expect AM88 deny "$out"
+    done
+    # AM90 a hand-run stdin feed of the op is denied like AM18's, the record untouched.
+    t="$tmp/s90"; am_tree "$t" auto; am_v8rel "$t"; rec="$t/.claude/.loop-record.json"; sha="$(sha256sum <"$rec")"
+    out="$(pd_probe "$t" 'python3 .claude/hooks/loop-record.py < op.json')"
+    g15_expect AM90 deny "$out"
+    am_same AM90 'record untouched' "$rec" "$sha"
+    rm -rf "$tmp"
+}
+
 # am_released <dir>: turns the tree's auto record into a released one (what `--release` writes on a
 # blocked record): mode moi, released_at, no mark.
 am_released() {
@@ -7964,6 +8182,7 @@ if [[ "${1:-}" == --am-only ]]; then
     run_auto_mode_import_cases
     run_auto_mode_step5_cases
     run_released_record_cases
+    run_contract_release_cases
     run_guarded_block_cases
     run_auto_mode_review1_cases
     run_auto_mode_review2_cases
@@ -8092,6 +8311,7 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_auto_mode_import_cases
     run_auto_mode_step5_cases
     run_released_record_cases
+    run_contract_release_cases
     run_guarded_block_cases
     run_auto_mode_review1_cases
     run_auto_mode_review2_cases

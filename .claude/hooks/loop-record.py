@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Hook loop-record: `<tree>/.claude/.loop-record.json` from the user's own answers.
 
-PreToolUse AskUserQuestion: a pre-filled `Plan gate` or `Contract gate` is denied.
+PreToolUse AskUserQuestion: a pre-filled `Plan gate`, `Contract gate`, `Kit release` or `Release` is denied.
 PostToolUse AskUserQuestion: a main-thread `Plan gate` answered exactly `go` writes the record
 (docs/specs/loop-to-pr.md); a main-thread `Contract gate` showing `Validation: auto`, answered
-exactly `as written`, writes it in auto mode (docs/specs/auto-mode.md). SubagentStop of the
+exactly `as written`, writes it in auto mode (docs/specs/auto-mode.md); a `Kit release` question of the
+same call answered exactly `go` adds `v8_release` to it. A main-thread `Release` question answered
+exactly `yes` lifts the blocked record of its slug, as `--release` does. The stdin op `v8_release`
+(protect-files.sh, never a model-run CLI) spends `v8_release` once: an auto record without `blocked`
+becomes a released moi record. SubagentStop of the
 `arbiter` agent: its verdict block is ledgered in an auto record. PostToolUse Bash: the pass's
 exact `gh pr create` printing its PR URL deletes it. `--clear` deletes it and its ledger, `--block` marks it
 blocked (kept, no push/PR allow), `--release` (the user's lift) turns a blocked record into a released moi
@@ -31,6 +35,9 @@ RECORD = os.path.join(".claude", ".loop-record.json")
 LOCK = os.path.join(".claude", ".loop-record.lock")
 GATE_HEADER = "Plan gate"
 CONTRACT_HEADER = "Contract gate"
+RELEASE_HEADER = "Kit release"
+LIFT_HEADER = "Release"
+LIFT_LINE_RE = re.compile(r"^Release — docs/work/([a-z0-9][a-z0-9.-]*)/handoff\.md$")
 FIRST_LINE_RE = re.compile(r"^Plan go — (docs/work/([a-z0-9][a-z0-9.-]*)/plan\.md)$")
 CONTRACT_LINE_RE = re.compile(r"^Contract go — (docs/work/([a-z0-9][a-z0-9.-]*)/research\.md)$")
 VALIDATION_AUTO = "Validation: auto"
@@ -108,8 +115,9 @@ def deny(reason: str) -> None:
 
 
 def pre_ask(raw: str) -> None:
-    """Denies a pre-filled Plan gate or Contract gate, and an unreadable input naming one."""
-    headers = (GATE_HEADER, CONTRACT_HEADER)
+    """Denies a pre-filled Plan gate, Contract gate, Kit release or Release question, and an unreadable
+    input naming one."""
+    headers = (GATE_HEADER, CONTRACT_HEADER, RELEASE_HEADER, LIFT_HEADER)
     try:
         data = json.loads(raw)
         tool_input = data["tool_input"]
@@ -119,11 +127,12 @@ def pre_ask(raw: str) -> None:
     except Exception:
         if any(h in raw for h in headers):
             deny("BLOCKED: this AskUserQuestion input could not be read and it names a loop gate.\n\n"
-                 "The plan gate and the contract gate are answered by the user, never pre-filled: "
-                 "ask it plainly.")
+                 "The plan gate, the contract gate, the kit release and the release question are answered by "
+                 "the user, never pre-filled: ask it plainly.")
         return
     if gate and answers:
-        deny("BLOCKED: the plan gate and the contract gate are answered by the user, never pre-filled.\n\n"
+        deny("BLOCKED: the plan gate, the contract gate, the kit release and the release question are "
+             "answered by the user, never pre-filled.\n\n"
              "Ask the gate question without `answers`; the user's own answer is what opens "
              "the loop record.")
 
@@ -389,14 +398,40 @@ def post_contract_go(data: dict[str, object]) -> None:
     tool_use_id = tool_use_id if isinstance(tool_use_id, str) else ""
     record.update({"rows": [], "mode": "auto", "contract_go": {"at": now(), "tool_use_id": tool_use_id},
                    "verdicts": [], "guarded": [], "at": now(), "tool_use_id": tool_use_id})
+    release = gate_answer(data, RELEASE_HEADER)
+    if release is not None and release[1] == "go" \
+            and release[0].split("\n", 1)[0] == f"{RELEASE_HEADER} — {research}":
+        record["v8_release"] = {"at": now(), "tool_use_id": tool_use_id}
     with locked(tree):
         write_record(tree, record)
 
 
+def post_release_go(data: dict[str, object]) -> None:
+    """Lifts the blocked record of the slug named by a main-thread `Release` question answered
+    exactly `yes`, as `--release` does."""
+    asked = gate_answer(data, LIFT_HEADER)
+    if asked is None or asked[1] != "yes":
+        return
+    first = LIFT_LINE_RE.match(asked[0].split("\n", 1)[0])
+    if not first:
+        return
+    tree = toplevel(data.get("cwd"))
+    if tree is None:
+        return
+    with locked(tree):
+        record = read_record(tree)
+        if record is None or record.get("version") != 1 or record.get("blocked") is not True \
+                or record.get("slug") != first.group(1):
+            return
+        release_in_place(tree, record)
+        write_record(tree, record)
+
+
 def post_ask(data: dict[str, object]) -> None:
-    """Writes the record from a main-thread Plan gate or Contract gate."""
+    """Writes the record from a main-thread Plan gate or Contract gate, or lifts a blocked one."""
     post_plan_go(data)
     post_contract_go(data)
+    post_release_go(data)
 
 
 def verdict_blocks(text: object) -> list[dict[str, str]]:
@@ -684,12 +719,31 @@ def mark_blocked() -> None:
         write_record(tree, record)
 
 
+def release_in_place(tree: str, record: dict[str, object]) -> None:
+    """Turns `record` into a released moi record, to be written by the caller under `locked`: mode `moi`, the
+    `blocked` mark and `v8_release` dropped, `released_at` set, every other key (verdicts, guarded, rows)
+    kept so the pass's PR still shows what the auto segment decided. The `.tdd-unfrozen` lines backed only by
+    a frozen-case verdict are commented out, as `--clear` does, so a moi record does not read them as an
+    exemption; a line a plan row also backs stays."""
+    rows = record.get("rows")
+    row_pairs = {(r.get("path"), r.get("id")) for r in rows if isinstance(r, dict)} if isinstance(rows, list) else set()
+    verdicts = record.get("verdicts")
+    only = [v for v in verdicts if isinstance(v, dict) and (v.get("path"), v.get("id")) not in row_pairs] \
+        if isinstance(verdicts, list) else []
+    try:
+        comment_row_lines(tree, [], only)
+    except OSError:
+        pass
+    record.pop("blocked", None)
+    record.pop("blocked_at", None)
+    record.pop("v8_release", None)
+    record["mode"] = "moi"
+    record["released_at"] = now()
+
+
 def release_record() -> None:
-    """The user's lift of a blocked record: mode `moi`, the mark dropped, `released_at` set, every other key
-    (verdicts, guarded, rows) kept so the pass's PR still shows what the auto segment decided. The
-    `.tdd-unfrozen` lines backed only by a frozen-case verdict are commented out, as `--clear` does, so a
-    moi record does not read them as an exemption; a line a plan row also backs stays. Unblocked, absent or
-    non-v1 record: no-op."""
+    """The user's lift of a blocked record, by `--release`: `release_in_place` under the record lock.
+    Unblocked, absent or non-v1 record: no-op."""
     tree = toplevel(os.getcwd())
     if tree is None:
         return
@@ -697,20 +751,31 @@ def release_record() -> None:
         record = read_record(tree)
         if record is None or record.get("version") != 1 or record.get("blocked") is not True:
             return
-        rows = record.get("rows")
-        row_pairs = {(r.get("path"), r.get("id")) for r in rows if isinstance(r, dict)} if isinstance(rows, list) else set()
-        verdicts = record.get("verdicts")
-        only = [v for v in verdicts if isinstance(v, dict) and (v.get("path"), v.get("id")) not in row_pairs] \
-            if isinstance(verdicts, list) else []
-        try:
-            comment_row_lines(tree, [], only)
-        except OSError:
-            pass
-        record.pop("blocked", None)
-        record.pop("blocked_at", None)
-        record["mode"] = "moi"
-        record["released_at"] = now()
+        release_in_place(tree, record)
         write_record(tree, record)
+
+
+def v8_release_op(data: dict[str, object]) -> bool:
+    """Spends the `v8_release` of the auto record of the tree holding `abs`, for protect-files.sh only: a v1
+    auto record without `blocked` and with a `v8_release` object becomes a released moi record. True once
+    released; anything else writes nothing."""
+    rel, absolute = data.get("path"), data.get("abs")
+    if not (isinstance(rel, str) and rel and isinstance(absolute, str) and os.path.isabs(absolute)):
+        return False
+    probe = os.path.dirname(absolute)
+    while probe != "/" and not os.path.isdir(probe):
+        probe = os.path.dirname(probe)
+    tree = toplevel(probe)
+    if tree is None:
+        return False
+    with locked(tree):
+        record = read_record(tree)
+        if record is None or record.get("version") != 1 or not auto_mode(tree, record) \
+                or "blocked" in record or not isinstance(record.get("v8_release"), dict):
+            return False
+        release_in_place(tree, record)
+        write_record(tree, record)
+    return True
 
 
 TEST_PATH_RE = re.compile(r"\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|/)test_[^/]*\.py$|_test\.py$")
@@ -893,6 +958,11 @@ def main() -> int:
     if data.get("loop_record_op") == "guarded":
         try:
             return 0 if guarded_op(data) else 1
+        except Exception:
+            return 1
+    if data.get("loop_record_op") == "v8_release":
+        try:
+            return 0 if v8_release_op(data) else 1
         except Exception:
             return 1
     event, tool = data.get("hook_event_name"), data.get("tool_name")

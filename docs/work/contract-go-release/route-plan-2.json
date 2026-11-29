@@ -1,0 +1,12 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "N1", "severity": "Major", "claim": "no write makes a fresh session reach the Release question: a plain claude session asks nothing and workflow.sh refuses the blocked record", "p1_class": "b", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "the workflow.py message, README and Comment tu testes name exactly how the fresh session reaches the Release question, and that path exists in a write, pinned by WF-B1/B4/B5 and an AMC26.7 check", "hook": null, "leg": "claude", "test_path": ".claude/hooks/test-workflow-contracts.sh"},
+    {"id": "M1", "severity": "Minor", "claim": "ship.md:225 and auto-mode.md:64 keep --release as the only lift", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "V1", "severity": "Minor", "claim": "the unchanged shell --release deny text still hands the command to the user", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "V2", "severity": "Minor", "claim": "the run that blocked must never ask Release itself", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "V3", "severity": "Minor", "claim": "AM87 is a pin, not red", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "V4", "severity": "Minor", "claim": "release_in_place does not pop v8_release, contradicting the released-record contract", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

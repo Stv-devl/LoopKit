@@ -117,9 +117,10 @@ denied. The other guarded configs (`package.json`, `vite.config.*`, `tsconfig*`â
 without a prompt but recorded, and the PR carries a `Guarded files touched` block that the git
 hook recomputes and checks byte for byte. Anything that would still ask becomes a **blocked
 stop**: commits stay local, no push, no PR, and you take over. The record is kept but marked
-`blocked`: `./workflow.sh` refuses to launch on it and its push and PR allow is off;
-you take over by running `python3 .claude/hooks/loop-record.py --release` in your own terminal, then the pass resumes in `moi` and its
-PR still shows what the auto segment decided. `--clear` deletes the record and its ledger: it ends a pass.
+`blocked`: its push and PR allow is off, and the next `./workflow.sh` opens one session on the pass's handoff;
+you take over by answering yes to the `Release` question that session asks first (one yes/no, nothing to type), then the pass resumes in `moi` and its
+PR still shows what the auto segment decided. A kit-code write that auto mode would deny can be lifted once by your `go` to the
+`Kit release` question of the Contract gate: the pass continues in `moi`. Your own `python3 .claude/hooks/loop-record.py --release` also lifts it. `--clear` deletes the record and its ledger: it ends a pass.
 
 `/loop:spec` chains straight into the loop; its contract is validated at the
 first gate and its acceptance cases carry ids that frozen tests cite. After
