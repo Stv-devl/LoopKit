@@ -350,7 +350,9 @@ en blobs sur la branche orpheline `pr-assets` (`<branche>/<sha7>/`), puis les
 retire quand la PR est `MERGED`, de la pointe de `pr-assets` seulement : elles
 restent dans son historique git. Chaque push et chaque appel `gh` passent par
 une demande d'autorisation. Le corps de PR suit cet ordre : résumé,
-`Where to look`, `Uncertain`, une ligne par commit, `Screenshots`.
+`Where to look`, l'arbre des fichiers modifiés (et le tableau `Database` quand une
+migration est dans le diff), `Screenshots`, `Gates`, `Plan`, puis le détail de revue
+replié dans `<details>`.
 
 Deux commandes bornées vivent autour de cette boucle : `/loop:spike` tranche une
 question fermée (ou retourne `indeterminate` avec la preuve manquante), et

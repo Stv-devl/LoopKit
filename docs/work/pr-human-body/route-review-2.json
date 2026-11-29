@@ -1,0 +1,10 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {"id": "r2m1", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-pr-body.sh", "line": 302, "problem": "PB16 (--base -p) is rejected by argparse before resolve() runs, so it also passed before the fix", "scenario": "removing resolve() leaves PB16 green; --base=-p would test it", "regression": false, "status": "new", "closure": null},
+    {"id": "r2m2", "severity": "Minor", "dimension": "correctness", "class": "maintainability", "path": ".claude/hooks/kit-pr-body.py", "line": 69, "problem": "a later git diff failure reports <sha>...HEAD instead of the user's <base>...HEAD", "scenario": "the two refusal messages differ and no case pins the second", "regression": false, "status": "new", "closure": null},
+    {"id": "r2m3", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-workflow-contracts.sh", "line": 1998, "problem": "PK72.10 passes vacuously when git ls-files lists nothing", "scenario": "ROOT not a checkout, or the glob matches zero files, and the case is green", "regression": false, "status": "new", "closure": null},
+    {"id": "r2m4", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-pr-body.sh", "line": 293, "problem": "PB15 uses a single --base=--output=, not the reported --base HEAD --base=--output= form", "scenario": "same behaviour today, the exact reported input has no case", "regression": false, "status": "new", "closure": null}
+  ]
+}

@@ -764,13 +764,14 @@ HP_WANT='["Bash(pnpm exec tsc --noEmit)",
   "Bash(python3 .claude/hooks/loop-record.py --block)", "Bash(python3 .claude/hooks/loop-record.py --mode)", "Bash(python3 .claude/hooks/loop-record.py --guarded-block)",
   "Bash(.claude/scripts/loop-pr-state.sh *)", "Bash(.claude/scripts/case-hash.sh *)",
   "Bash(python3 .claude/hooks/kit-health.py *)", "Bash(python3 .claude/scripts/kit-track.py fork *)",
+  "Bash(python3 .claude/hooks/kit-pr-body.py --base *)",
   "Bash(python3 -I .claude/hooks/project_config.py detect-server-roots .)"]'
 for hp_suite in attempts audit-surface gate-route hooks kit-doctor measure rules-floor small-lane; do
     HP_WANT="$(jq -c --arg s "$hp_suite" \
         '. + ["Bash(bash .claude/hooks/test-\($s).sh)", "Bash(bash .claude/hooks/test-\($s).sh *)"]' <<<"$HP_WANT")"
 done
 HP_KIT="$(sed -n "/^PROMPT_ALLOWS='/,/]'\$/p" "$ROOT/install.sh" | sed "s/^PROMPT_ALLOWS='//; s/'\$//")"
-jq -en --argjson kit "$HP_KIT" --argjson want "$HP_WANT" '($kit | sort) == ($want | sort) and ($want | length) == 38' >/dev/null
+jq -en --argjson kit "$HP_KIT" --argjson want "$HP_WANT" '($kit | sort) == ($want | sort) and ($want | length) == 39' >/dev/null
 jq -e --argjson want "$HP_WANT" '.permissions.allow as $a | all($want[]; . as $w | $a | index($w))' "$SETTINGS" >/dev/null
 # Ship audit C2: the kit-development suites run root files (install.sh, workflow.py,
 # codex-handoff.sh); their allows stay in the kit and never ride to a target.
@@ -962,13 +963,16 @@ done
 # pr-screenshots: the PR body order, the pr-assets publishing and cleanup, the
 # capture contract, and no other image host.
 pr_template=$(section "$GITHUB_AGENT" '**Body**: in this order' '### The rules that make it short')
+pr_order=('<One line: what this does' '**Where to look**' '**Decided without you**' '### Changed files' '### Database'
+    '**Screenshots** —' '**Gates**' '**Plan**:' '<details><summary>Review details</summary>' '**Contract contradiction**'
+    '**Frozen cases**' '**Open questions**' '**Review**' '### Guarded files touched' '</details>')
 pr_last=0
-for pr_needle in '<One line: what this does' '**Where to look**' '**Uncertain**' '- `<sha>`' '**Screenshots** —'; do
+for pr_needle in "${pr_order[@]}"; do
     pr_line=$(grep -Fn -- "$pr_needle" <<<"$pr_template" | head -n 1 | cut -d: -f1)
     [[ -n "$pr_line" && "$pr_line" -gt "$pr_last" ]] || { echo "PR body order broken at: $pr_needle" >&2; exit 1; }
     pr_last=$pr_line
 done
-for pr_needle in 'one line per commit' '--body-file' 'kit-pr-assets.py commit' 'kit-pr-assets.py drop' 'pr-assets'; do
+for pr_needle in 'kit-pr-body.py' '--body-file' 'kit-pr-assets.py commit' 'kit-pr-assets.py drop' 'pr-assets'; do
     grep -Fq -- "$pr_needle" "$GITHUB_AGENT"
 done
 for pr_needle in PR_SHOTS PR_SHOTS_DIR .pr-shots/ emulateMedia PW_BASE_URL; do
@@ -1440,7 +1444,7 @@ pk PK30 has "$ROOT/docs/Claude_Workflows.md" 'git push'
 pk PK30.2 has "$ROOT/docs/Claude_Workflows.md" 'gh pr'
 pk PK31 test -n "$pk_local"
 for n in 'Rebase' 'go-ahead' 'python3 .claude/hooks/loop-record.py --clear'; do pk "PK31 $n" has_in "$pk_local" "$n"; done
-pk PK32 in_order "$(cat "$GITHUB_AGENT")" '**Contract contradiction**' '**Screenshots**' '**Guarded files touched**' '**Frozen cases**' '**Open questions**' '**Review**' '**Gates**'
+pk PK32 in_order "$pr_template" "${pr_order[@]}"
 pk PK32.2 has "$GITHUB_AGENT" '--body-file'
 for f in "$TRACKS" "$SMALL_CMD" "$ORCH"; do pk "PK33 $(basename "$f")" grep -Eq -- '-b feat/[^ `]+ <base>' "$f"; done
 pk PK33.2 lacks "$ROOT/.claude/agents/implementer.md" 'confirms it at the merge'
@@ -1564,7 +1568,7 @@ pk AMC7 has "$SPEC_CMD" '`Validation : moi | auto`'
 pk AMC7.2 has "$SPEC_CMD" 'in the same call'
 for n in '`arbiter`' '2 rounds' 'arbiter go'; do pk "AMC8 $n" has "$PLAN" "$n"; done
 for n in 'In `auto`' 'no canvas render' 'no gate' 'reasons in `design.md`'; do pk "AMC9 $n" has "$INTERFACE_CMD" "$n"; done
-pk AMC10 in_order "$(cat "$GITHUB_AGENT")" '**Contract contradiction**' '**Screenshots**' '**Guarded files touched**' '**Frozen cases**' '**Open questions**' '**Review**' '**Gates**'
+pk AMC10 in_order "$pr_template" "${pr_order[@]}"
 pk AMC11 has "$SHIP" 'python3 .claude/hooks/loop-record.py --guarded-block'
 pk AMC11.2 has "$SHIP" 'a blocked stop pushes nothing'
 pk AMC12 has "$TESTS_GUIDE" 'no matching `unfreeze` verdict'
@@ -1959,8 +1963,46 @@ for pk_t in plan spec; do
     pk_v="pk_${pk_t}_tpl"
     pk "PK71.14 $pk_t" in_order "$(view_of "${!pk_v}")" '### Objectif' '### Ce que ça touche' '### Tables' '### Pourquoi chaque ajout' '### Comment tu testes'
 done
-pk PK71.9 in_order "$pk_gh_tpl" '**Where to look**' '**Pour toi :**' '**Uncertain**'
-pk PK71.9b has_in "$pk_pr" 'the `**Pour toi :**` line'
+pk PK71.9 in_order "$pk_gh_tpl" '**Gates**' '**Plan**:'
+pk PK71.9b has_in "$pk_pr" 'the `**Plan**:` line'
+pr_old='<One line: what this does
+**Decided without you**
+**Contract contradiction**
+**Where to look**
+**Pour toi :**
+**Uncertain**
+- `<sha>`
+**Screenshots** —
+**Guarded files touched**
+**Frozen cases**
+**Open questions**
+**Review**
+**Gates**'
+pr_old_refused() { ! in_order "$pr_old" "${pr_order[@]}"; }
+pk PK72 pr_old_refused
+pk "PK72.2 sha" lacks_in "$pr_template" '- `<sha>`'
+pk "PK72.2 uncertain" lacks_in "$pr_template" '**Uncertain**'
+pk PK72.3 test -z "$(grep -F -A1 '<details><summary>Review details</summary>' <<<"$pr_template" | sed -n 2p)"
+pk PK72.4 has "$SHIP" 'python3 .claude/hooks/kit-pr-body.py --base'
+pk "PK72.5 rule" has "$GITHUB_AGENT" '**No commit list.**'
+pk "PK72.5 old" eval '! grep -Fqi "one line per commit" "$GITHUB_AGENT"'
+pk PK72.6 has "$ROOT/.github/workflows/kit-ci.yml" 'run: .claude/hooks/test-pr-body.sh'
+pk "PK72.7 readme" eval '! grep -Fqi "one line per commit" "$ROOT/README.md"'
+pk "PK72.7 workflows" eval '! grep -Fqi "une ligne par commit" "$ROOT/docs/Claude_Workflows.md"'
+pk "PK72.8 pour toi" lacks "$SHIP" 'the `**Pour toi :**` line'
+pk "PK72.8 placement" lacks "$SHIP" '`Contract contradiction` (when any) after the summary'
+pk "PK72.8 details" has "$SHIP" 'inside `<details>`'
+pk "PK72.9 readme" eval '! grep -Fq Uncertain "$ROOT/README.md"'
+pk "PK72.9 workflows" eval '! grep -Fq Uncertain "$ROOT/docs/Claude_Workflows.md"'
+pk "PK72.9 github" eval '[[ "$(grep -F Uncertain "$GITHUB_AGENT" | grep -vcF "**Where to look**")" == 0 ]]'
+tests_all_executable() {
+    local mode path bad=0
+    while read -r mode _ _ path; do
+        [[ "$mode" == 100755 ]] || { printf 'not executable: %s\n' "$path" >&2; bad=1; }
+    done < <(git -C "$ROOT" ls-files -s -- '.claude/hooks/test-*.sh')
+    return "$bad"
+}
+pk PK72.10 tests_all_executable
 pk PK71.17 has_in "$pk_gh_tpl" 'docs/work/<slug>/plan.md in `moi`'
 pk PK71.17b has_in "$pk_gh_tpl" 'docs/specs/<slug>.md in `auto`'
 pk PK71.10 has_in "$pk_amend" '`Pour toi` → Phase 1'
