@@ -198,7 +198,8 @@ merges. Via the `github` agent, in this order:
 
 1. `git push -u origin <branch>` — the pass's `feat/<slug>`.
 2. The main thread writes `docs/work/<slug>/pr-body.md` with Write, on `github.md`'s
-   PR template: `Frozen cases` (every `amended` line with its test hunk), `Open
+   PR template: the `**Pour toi :**` line (the real path of the user's view — the plan
+   in `moi`, the spec in `auto`), `Frozen cases` (every `amended` line with its test hunk), `Open
    questions` (answers taken), `Review` (surviving findings), `Gates`, and
    `Screenshots` when a run is recorded (step 4's order). The block comes only after the `github` agent
    reported the commit and the push (never in parallel with them: it is computed on the

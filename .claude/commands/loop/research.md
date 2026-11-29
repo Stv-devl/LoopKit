@@ -42,7 +42,9 @@ refresh what's stale, don't silently start a second folder under a different nam
 
 ## Process
 
-1. Read the entry artifact (scope only).
+1. Read the entry artifact (scope only, plus its `## Pour toi` when the spec has
+   one — an `auto` spec does: every `hypothèse` line there is a question for this
+   step's probes).
 2. Read the token profile from the caller/artifact (`economy` by default):
    - **economy:** one `explorer` covers all base and triggered code probes in a
      single map. Add at most one separate agent for a genuinely different
@@ -196,6 +198,15 @@ Token profile: economy | standard | critical
 <each answer tagged `[cache YYYY-MM-DD]`, `[fetched]` or `[01-stack.md]` — an
 untagged answer is one nobody can tell apart from a guess>
 
+## Écarts avec la vue
+<only when the entry has `## Pour toi` (an `auto` spec). Each line of the view that
+the probes refuted, with its evidence, classed
+`majeur` (table/column, route, dependency, destructive migration, rights) or
+`mineur` (anything else: a file, a path, a reused component). Confirmed lines are not repeated; `aucun` when none.
+The Contract gate prints the `majeur` ones; plan-critic and the arbiter read the
+whole list as part of the validated view.>
+- majeur | mineur — <view line> → <what the code says> (<path:line>)
+
 ## Traps (points of vigilance for the review)
 - <one line each — these become review criteria in /loop:review>
 
@@ -209,7 +220,9 @@ answered, not as a note.>
 
 - Every claim carries evidence. A probe that found nothing says "nothing found",
   it does not guess.
-- Do not implement, do not design, do not decide the plan. Map only.
+- Do not implement, do not design, do not decide the plan. Map only. Classing a
+  view gap `majeur` or `mineur` is mapping, not deciding: the user and the arbiter
+  decide what it changes.
 - The **Traps** section is not decoration: `/loop:review` receives it verbatim.
 - The **Open questions** section is not decoration either: `/loop:plan` must clear it
   at its gate, and anything left there becomes an assumption frozen into a test.

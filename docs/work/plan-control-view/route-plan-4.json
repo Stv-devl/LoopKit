@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "claim": "three places used the old key **Pour toi** instead of **Pour toi :** (fixed in place)",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

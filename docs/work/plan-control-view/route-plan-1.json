@@ -1,0 +1,84 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "no PK71 case asserts the five parts of the Pour toi section in the plan and spec templates (AC1, AC2, AC7)",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named PK71 case asserts in_order the five ### headings in each Pour toi template section of plan.md and spec.md, listed under Contracts",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "a class (d) demonstrated view-addition finding never reaches the arbiter (kit-gate-route.py:337-342); an AC-required addition ends BLOCKED at pass 3, against the spec",
+      "p1_class": "d",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "plan Contracts fix the kind and the path to the arbiter for an AC-required addition outside the view, and a named PK71 case asserts the plan-critic and arbiter strings",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Minor",
+      "claim": "no needle for the coarse-grain rule of the spec view",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "PK71.3 does not order the Pour toi print before the contract print in step 7",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "nothing asserts Contract go and Validation: auto stay adjacent lines",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "claim": "the PR line must carry a real path, not the template placeholder",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

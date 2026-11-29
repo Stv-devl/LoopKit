@@ -73,6 +73,8 @@ soup, no colon chains.
 
 **Where to look**: <1-3 lines: the file or decision a reviewer should open first>
 
+**Pour toi :** <the path of the user's 3-minute view, real, never this placeholder: docs/work/<slug>/plan.md in `moi`, docs/specs/<slug>.md in `auto`; `/loop:small`: docs/specs/small/<name>.md>
+
 **Uncertain**: <only when something is: what you are not sure of, one line each>
 
 - `<sha>` <what it changes, one line>

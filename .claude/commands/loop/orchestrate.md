@@ -286,6 +286,9 @@ Contract go — docs/work/<slug>/research.md
 Validation: auto
 ```
 
+then, after a blank line, the spec's `## Pour toi` verbatim, then research's `majeur` gaps
+(`## Écarts avec la vue`, one line each, or `Écarts majeurs : aucun`) — the user's
+3-minute view comes first, the two lines above stay first and adjacent for the hook —
 then the spec's Objective, Scope IN/OUT and Acceptance criteria verbatim under
 `Contract (validated by this go)` (full/BMAD: the reviewed stories) and research's
 `Traps`, one line each. Answers: `as written` (→ `kit-attempts.py pass` on `contract`;
@@ -321,7 +324,8 @@ straight into this command, so the user has not yet re-read the written contract
 question in the gate's call. The go is recorded in `plan.md`'s `## Gate`.
 
 **Contract amendment.** An amended contract re-enters at the earliest phase the
-edit invalidates: `Scope`, `Data model` or `Custom backend` → Phase 1; `Front
+edit invalidates: `Scope`, `Data model` or `Custom backend` → Phase 1; `Pour toi` → Phase 1
+(research re-derives `## Écarts avec la vue`); `Front
 surface` → Phase 2 (reopening the INTERFACE SKIP decision); `Acceptance criteria`
 or `Business logic to cover` → Phase 3. Before re-entering, delete the artifacts
 the rerun replaces — `research.md`, `design.md`, `plan.md` from that phase on, each

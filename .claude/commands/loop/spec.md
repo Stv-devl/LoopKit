@@ -39,6 +39,16 @@ Produce a **spec on disk** that will serve as the single source of truth for
    of it. Then **investigate read-only if useful** (read existing code, don't
    write) — only what the brief does not already answer.
 
+   **On `Validation: auto`, the user's view.** In `auto` the Contract gate is the
+   user's last stop before the PR and the plan does not exist yet, so the spec
+   carries `## Pour toi (lecture 3 min)`, written on `Validation: auto` only (in `moi`
+   the plan carries it, `/loop:plan` step 4). Coarse on purpose: areas (feature folders), tables/columns, routes,
+   dependencies, destructive migration — not every file. Each line ends `vérifié` (you read the file: give the path) or
+   `hypothèse` (deduced). A bounded read-only look at the touched code backs the
+   `vérifié` lines: the one read this command does beyond the brief, never a
+   research pass — `/loop:research` then lists each refuted `hypothèse` under
+   `## Écarts avec la vue`, and the Contract gate shows the `majeur` ones.
+
    **Both sections are checked here, and here is where the checking stops.** The
    full pipeline hands them to `story-critic`, which is adversarial and reads the
    slice with fresh eyes; this path has you, writing the contract and checking it
@@ -88,7 +98,9 @@ Produce a **spec on disk** that will serve as the single source of truth for
 
 > This is the **light entry** into the shared loop. Don't do the research here:
 > `/loop:research` does it in parallel, with the live DB and blast-radius probes this
-> interview can't run. Frame the contract, then hand it to the loop.
+> interview can't run. Frame the contract, then hand it to the loop. The `auto`
+> view's bounded look (step 2) is the one read this command does, and research
+> checks it rather than trusting it.
 
 > **Why this path has no adversarial gate, and that is a decision.** The full
 > pipeline puts `/stories:review` — two stages, adversarial critics — between the
@@ -110,6 +122,33 @@ Produce a **spec on disk** that will serve as the single source of truth for
 # Spec: <title>
 Token profile: <economy | standard | critical>
 Validation: <moi | auto>
+
+## Pour toi (lecture 3 min)
+<`auto` only — omit the whole section in `moi`. Each line ends `vérifié (<path>)` or `hypothèse`.>
+Taille : petite | moyenne | grosse · Migration destructive : oui | non | aucune migration
+
+### Objectif
+<2 phrases, langage métier>
+
+### Ce que ça touche
+~~~
+<repo>/
+└── <zone (dossier de feature)>/   (+) | (~) | (-) <ce qui change> — vérifié (<path>) | hypothèse
+~~~
+Légende : (+) nouveau · (~) modifié · (-) supprimé
+
+### Tables
+| Table | Colonne | Statut | Vérifié ? |
+| --- | --- | --- | --- |
+| <table> | <PK, FK, colonne changée ou lue> | + ajout · ~ modif (avant : …) · - suppression · lu | vérifié (<path>) · hypothèse |
+<une ligne : ce qui arrive aux données existantes — or « Aucune modification, tables lues : … »>
+
+### Pourquoi chaque ajout
+- <table, colonne, route ou dépendance nouvelle> : <le critère d'acceptation qui l'exige>
+- Alternative écartée : <l'option plus lourde, et pourquoi> <only when one was tempting>
+
+### Comment tu testes
+1. <action dans l'appli> → <résultat attendu>
 
 ## Objective
 <one sentence: the expected result>
