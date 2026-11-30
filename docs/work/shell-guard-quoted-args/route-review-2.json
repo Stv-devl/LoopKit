@@ -1,0 +1,19 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 2504,
+      "problem": "not fixed: dq_end still treats ' as plain inside a double-quoted ${...}, so a } inside '...' drops the helper's depth to 0 while bash's has not, and a real tail is blanked",
+      "scenario": "python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'}\"'}\" ; gh pr create --base main #' opens a PR with no ask; with ; chmod 777 x #' the chmod deny is lost",
+      "regression": false,
+      "status": "not-fixed",
+      "closure": "the helper exits 3 on any ' or \" met inside a ${...} of a double-quoted span (the helper never models quotes there); a BK case on the command above exits 3 with empty stdout, a G23 row asks acts on a pull request, an X46 row denies chmod 777, all observed red first; BK5 and BK22-BK24 stay green"
+    }
+  ]
+}

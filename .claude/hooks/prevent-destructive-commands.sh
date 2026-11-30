@@ -32,6 +32,17 @@ if [[ -z "$COMMAND" ]]; then
     exit 0
 fi
 
+# BLANK: the command with each multi-word quoted argument of a kit script turned into `_` (the same helper
+# as enforce-git-workflow.sh). The raw floors, SECRET_RE and the source-write segment checks read BLANK; the
+# resolver, --release, the loop-record rules and every other segment check keep `$COMMAND`. Any doubt (a
+# failing, missing or stale helper, a length that does not match) leaves BLANK as the raw line.
+BLANK="$COMMAND"
+BLANK_OUT="$(python3 -I -B "$(dirname "${BASH_SOURCE[0]}")/shell_targets.py" --blank-kit-args "$COMMAND" 2>/dev/null)" || BLANK_OUT=""
+if [[ "${BLANK_OUT##*$'\n'}" == "#blank-end"$'\t'"${#COMMAND}" && "${#BLANK_OUT}" -gt "${#COMMAND}" ]]; then
+    BLANK_TEXT="${BLANK_OUT%$'\n'*}"
+    [[ "${#BLANK_TEXT}" -eq "${#COMMAND}" ]] && BLANK="$BLANK_TEXT"
+fi
+
 # Emit a decision and stop.
 #
 # Built with jq, never with a heredoc. A reason interpolating a path or a branch
@@ -69,13 +80,13 @@ ask()  { decide "ask"  "$1"; }
 # git worktree remove --force: deletes a worktree WITH its uncommitted work.
 # The plain `git worktree remove` refuses a dirty tree — that refusal is the
 # safety net (.claude/guides/10-worktrees.md), so don't let --force erase it.
-if echo "$COMMAND" | grep -qE 'git\s+worktree\s+remove\b[^|;&]*(\s-f\b|\s--force\b)'; then
+if echo "$BLANK" | grep -qE 'git\s+worktree\s+remove\b[^|;&]*(\s-f\b|\s--force\b)'; then
     deny "BLOCKED: 'git worktree remove --force' destroys uncommitted work.\\n\\nRun it without --force. If it refuses, the worktree is dirty: commit or report it, don't force."
 fi
 
 # rm -rf on a worktree directory: same destruction, and it leaves git's
 # administrative files behind (needs `git worktree prune` afterwards).
-if echo "$COMMAND" | grep -qE 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*\s+)+[^|;&]*(\.claude/)?worktrees(/|\s|$)'; then
+if echo "$BLANK" | grep -qE 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*\s+)+[^|;&]*(\.claude/)?worktrees(/|\s|$)'; then
     deny "BLOCKED: Do not delete a worktree with rm.\\n\\nUse 'git worktree remove .claude/worktrees/<slug>' — it checks for uncommitted work and cleans git's metadata."
 fi
 
@@ -148,7 +159,7 @@ while IFS= read -r SEG || [[ -n "$SEG" ]]; do
 done < <(cwk_segments "$COMMAND")
 
 # rm -rf without any target
-if echo "$COMMAND" | grep -qE 'rm\s+-[a-zA-Z]*r[a-zA-Z]*f?\s*$'; then
+if echo "$BLANK" | grep -qE 'rm\s+-[a-zA-Z]*r[a-zA-Z]*f?\s*$'; then
     deny "BLOCKED: 'rm -rf' without target is not allowed."
 fi
 
@@ -202,12 +213,12 @@ SECRET_RE="$SECRET_RE|--env-file[=[:space:]][\"']?[^|;&[:space:]\"']*$SECRET_FIL
 # `. ./.env` — the POSIX source builtin, which no \b can anchor.
 SECRET_RE="$SECRET_RE|(^|[;&|][[:space:]]*)\.[[:space:]]+[^|;&]*$SECRET_FILE"
 
-if echo "$COMMAND" | grep -qE "$SECRET_RE"; then
+if echo "$BLANK" | grep -qE "$SECRET_RE"; then
     # Template env files contain no secrets — strip them, then re-check. The
     # suffixes are `.claude/project.json` `env_template_suffixes`, the list
     # protect-files.sh, auto-approve-config.sh and enforce-git-workflow.sh read too.
     cwk_config || true
-    SANITIZED=$(echo "$COMMAND" | sed -E "s/\\.env\\.(${CWK_CFG_ENV_SUFFIX_ERE:-$CWK_NEVER_RE})(\$|[^[:alnum:]_.-])/\\2/g")
+    SANITIZED=$(echo "$BLANK" | sed -E "s/\\.env\\.(${CWK_CFG_ENV_SUFFIX_ERE:-$CWK_NEVER_RE})(\$|[^[:alnum:]_.-])/\\2/g")
     if echo "$SANITIZED" | grep -qE "$SECRET_RE"; then
         deny "BLOCKED: Reading or copying secret files (.env*, *.key, *.pem, credentials) via shell is not allowed.\\n\\nAsk the user for variable NAMES (not values) or check .env.example."
     fi
@@ -269,27 +280,27 @@ fi
 # =============================================================================
 
 # Disk operations
-if echo "$COMMAND" | grep -qE '\b(mkfs|fdisk|parted)\b'; then
+if echo "$BLANK" | grep -qE '\b(mkfs|fdisk|parted)\b'; then
     deny "BLOCKED: Disk formatting commands are not allowed."
 fi
 
 # dd to devices
-if echo "$COMMAND" | grep -qE 'dd\s+.*of=/dev/'; then
+if echo "$BLANK" | grep -qE 'dd\s+.*of=/dev/'; then
     deny "BLOCKED: Writing directly to devices is not allowed."
 fi
 
 # chmod 777 (security risk)
-if echo "$COMMAND" | grep -qE 'chmod\s+(-[a-zA-Z]*\s+)?777'; then
+if echo "$BLANK" | grep -qE 'chmod\s+(-[a-zA-Z]*\s+)?777'; then
     deny "BLOCKED: 'chmod 777' is a security risk.\\n\\nUse more restrictive permissions."
 fi
 
 # Write to block devices
-if echo "$COMMAND" | grep -qE '>\s*/dev/sd[a-z]'; then
+if echo "$BLANK" | grep -qE '>\s*/dev/sd[a-z]'; then
     deny "BLOCKED: Cannot write directly to block devices."
 fi
 
 # Fork bomb
-if echo "$COMMAND" | grep -qE ':\s*\(\s*\)\s*\{'; then
+if echo "$BLANK" | grep -qE ':\s*\(\s*\)\s*\{'; then
     deny "BLOCKED: Potential fork bomb detected."
 fi
 
@@ -460,7 +471,7 @@ while IFS= read -r SEG || [[ -n "$SEG" ]]; do
     { echo "$SEG" | grep -qE "$PY_WRITE_RE"; } || { echo "$SEG_N" | grep -qE "$PY_VERB_RE"; } || continue
     pdc_tdd py "$SEG_N" || pdc_tdd py "$SEG" || continue
     PY_WRITE_SEEN=1
-done < <(cwk_segments "$COMMAND")
+done < <(cwk_segments "$BLANK")
 
 # The module and test roots come from `.claude/project.json` (`fastapi`), loaded by the
 # `pdc_tdd py` test that precedes every use.
@@ -487,7 +498,7 @@ while IFS= read -r SEG || [[ -n "$SEG" ]]; do
     if pdc_tdd target "$SEG_N" || pdc_tdd target "$SEG"; then
         deny "$TS_TDD_DENY"
     fi
-done < <(cwk_segments "$COMMAND")
+done < <(cwk_segments "$BLANK")
 
 # =============================================================================
 # THE GUARDED SET, SHELL SIDE  —  the last deny of this file, then the first ask

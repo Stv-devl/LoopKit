@@ -693,3 +693,26 @@
 {"id":"G22.135","verdict":"ask","setup":"lpassetsmerge","command":"git push origin refs/heads/pr-assets","reason":"pushes to a remote"}
 {"id":"G22.136","verdict":"ask","setup":"lpassetssha","command":"git push origin refs/heads/pr-assets","reason":"pushes to a remote"}
 {"id":"G22.137","verdict":"ask","setup":"lpassetsbare","command":"git push origin refs/heads/pr-assets","reason":"pushes to a remote"}
+{"id":"G23.1","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review \"reason with gh pr create --base main\""}
+{"id":"G23.2","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review \"reason with git push origin main\""}
+{"id":"G23.3","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review \"reason with gh api repos/x\""}
+{"id":"G23.4","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review \"reason with gh issue create\""}
+{"id":"G23.5","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review \"reason with gh pr comment 3\""}
+{"id":"G23.6","verdict":"pass","cwd":"__MAIN_TREE__","command":"python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review \"reason with git merge main\""}
+{"id":"G23.7","verdict":"pass","cwd":"__MAIN_TREE__","command":"python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review \"reason with git commit -m x\""}
+{"id":"G23.8","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"$(gh pr create --base main)\"","reason":"acts on a pull request"}
+{"id":"G23.9","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"`git push origin x`\"","reason":"pushes to a remote"}
+{"id":"G23.10","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"x y\" && gh pr create --base main","reason":"acts on a pull request"}
+{"id":"G23.11","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"x y\"; git push origin x","reason":"pushes to a remote"}
+{"id":"G23.12","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"x y\" | gh api repos/x","reason":"writes to GitHub"}
+{"id":"G23.13","verdict":"ask","command":"echo \"gh pr create --base main\"","reason":"acts on a pull request"}
+{"id":"G23.14","verdict":"ask","command":"bash -c \"git push origin x\"","reason":"pushes to a remote"}
+{"id":"G23.15","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review `bash -c 'gh pr create --base main'`","reason":"acts on a pull request"}
+{"id":"G23.16","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review $'x\\' y' ; gh pr create --base main #'","reason":"acts on a pull request"}
+{"id":"G23.17","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"gh pr create","reason":"acts on a pull request"}
+{"id":"G23.18","verdict":"pass","command":".claude/scripts/case-hash.sh 'U2 gh api title'"}
+{"id":"G23.19","verdict":"ask","command":"echo $'x\\' y' ' ; python3 .claude/hooks/kit-attempts.py fail x review ' ; gh pr create --base main #'","reason":"acts on a pull request"}
+{"id":"G23.20","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail x review \"gh pr create body had Co-Authored-By\""}
+{"id":"G23.21","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"réponse a b\" && gh pr create --base main","reason":"acts on a pull request"}
+{"id":"G23.23","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'}\"'}\" ; gh pr create --base main #'","reason":"acts on a pull request"}
+{"id":"G23.22","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'\"'}\" ; gh pr create --base main #'","reason":"acts on a pull request"}

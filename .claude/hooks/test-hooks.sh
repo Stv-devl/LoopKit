@@ -8147,7 +8147,113 @@ run_kit_health_cases() {
     rm -r "$tmp"
 }
 
+# bk_run <input>: runs the blanking helper on <input>; sets BK_OUT (stdout) and BK_CODE (exit).
+bk_run() {
+    set +e
+    BK_OUT="$(python3 -I -B "$HOOKS_DIR/shell_targets.py" --blank-kit-args "$1" 2>/dev/null)"
+    BK_CODE=$?
+    set -e
+}
+
+# bk_blank <id> <input> <expected text>: exit 0 and the expected text, then `#blank-end` and the input's length.
+bk_blank() {
+    local want
+    want="$3"$'\n'"#blank-end"$'\t'"${#2}"
+    CASES=$((CASES + 1))
+    bk_run "$2"
+    [[ "$BK_CODE" -eq 0 && "$BK_OUT" == "$want" ]] \
+        || fail shell_targets.py "$1" "expected exit 0 and '$want', got exit $BK_CODE '${BK_OUT:0:300}'"
+}
+
+# bk_same <id> <input>...: each input prints itself unchanged.
+bk_same() {
+    local id="$1" input
+    shift
+    for input in "$@"; do
+        bk_blank "$id" "$input" "$input"
+    done
+}
+
+# bk_fail <id> <input>: exit 3 and nothing on stdout.
+bk_fail() {
+    CASES=$((CASES + 1))
+    bk_run "$2"
+    [[ "$BK_CODE" -eq 3 && -z "$BK_OUT" ]] \
+        || fail shell_targets.py "$1" "expected exit 3 and no output, got exit $BK_CODE '${BK_OUT:0:300}'"
+}
+
+# BK1-BK21 of docs/work/shell-guard-quoted-args/plan.md: shell_targets.py --blank-kit-args.
+run_blank_kit_args_cases() {
+    local ka='python3 .claude/hooks/kit-attempts.py fail x review' py=python3
+    bk_blank BK1 'python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review "reason with gh pr create"' \
+        'python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review "________________________"'
+    bk_blank BK2 ".claude/scripts/case-hash.sh 'U2 git push title'" ".claude/scripts/case-hash.sh '_________________'"
+    bk_blank BK3 'python3 -I .claude/hooks/kit-health.py finding --dim tests --verdict minor --summary "gh api call"' \
+        'python3 -I .claude/hooks/kit-health.py finding --dim tests --verdict minor --summary "___________"'
+    bk_blank BK4 "$ka \"a b\" && gh pr create --title \"t t\"" "$ka \"___\" && gh pr create --title \"t t\""
+    bk_same BK5 "$ka \"a \$(gh pr create) b\"" "$ka \"a \${HOME} b\"" "$ka \"a \\\" b\"" "$ka \"a <(gh api x) b\""
+    bk_same BK6 "$ka \`bash -c 'gh pr create --base main'\`" "$ka \"\$(bash -c 'gh pr create --base main')\"" \
+        "$ka \$(echo 'gh pr create x') \"a b\""
+    bk_same BK7 'python3 .claude/hooks/kit-audit-surface.py follow-ups ".env"'
+    bk_same BK8 'echo "gh pr create now"'
+    bk_same BK9 'python3 .claude/hooks/loop-record.py --release "a b"'
+    bk_same BK10 'bash -c "git push origin"' "$py -c \"x y\""
+    bk_same BK11 'echo ".claude/hooks/kit-attempts.py fail x "'
+    bk_same BK12 'python3 -X utf8 .claude/hooks/kit-attempts.py fail x review "a b"'
+    bk_fail BK13 "$ka \"a b"
+    bk_blank BK14 "$ka \"a; gh pr create\"" "$ka \"_______________\""
+    bk_blank BK15 '' ''
+    bk_fail BK16 "$ka \$'x\\' y' ; gh pr create --base main #'"
+    bk_fail BK17 "echo \$'x\\' y' ' ; $ka ' ; gh pr create --base main #'"
+    bk_blank BK18 "$ka \"a b\" > \"out x.md\"" "$ka \"___\" > \"out x.md\""
+    bk_blank BK19 "bash .claude/scripts/case-hash.sh 'U2 a b'" "bash .claude/scripts/case-hash.sh '______'"
+    bk_blank BK20 'python .claude/hooks/kit-attempts.py fail x review "a b"' 'python .claude/hooks/kit-attempts.py fail x review "___"'
+    bk_same BK21 'python3 -I -B .claude/hooks/kit-attempts.py fail x review "a b"'
+    bk_fail BK22 "$ka \"\${x:-'\"'}\" ; gh pr create --base main #'"
+    bk_fail BK23 "$ka \"\${x:-\"'\"}\" ; gh pr create --base main #'"
+    bk_fail BK24 "echo \"\${x:-'\"'}\" ; $ka 'a b'"
+    bk_fail BK25 "$ka \"\${x:-'}\"'}\" ; gh pr create --base main #'"
+    bk_fail BK26 "$ka \"\${x:-\\\"}\" ; gh pr create --base main #\""
+    bk_same BK27 "$ka \"\$[ '\"' ]\""$'\n'"gh pr create --base main"$'\n'"#'" \
+        "$ka \$[ '\$(gh pr create --base main)' ]" \
+        "false && echo \$(( x ' )) ; $ka ' )) ; gh pr create ; '\\'" \
+        "$ka 'a b' ; echo \$((1 + 2))"
+}
+
+# AM91-AM96 of docs/work/shell-guard-quoted-args/plan.md: a kit script's quoted reason in auto mode, and a stale helper.
+run_blank_kit_am_cases() {
+    local tmp t mix k1 k8 k10 k9 base
+    tmp="$(mktemp -d)"
+    k1='python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review "reason with gh pr create --base main"'
+    k8='python3 .claude/hooks/kit-attempts.py fail x review "$(gh pr create --base main)"'
+    k10='python3 .claude/hooks/kit-attempts.py fail x review "x y" && gh pr create --base main'
+    k9='python3 .claude/hooks/kit-attempts.py fail x review "`git push origin x`"'
+    t="$tmp/a"; am_tree "$t" auto
+    am_cmd AM91 pass "$t" "$k1"
+    am_cmd AM92 deny "$t" "$k8" 'auto mode — blocked stop:'
+    pv_expect AM93 pass "$(pd_probe "$t" 'python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review "the .env check read credentials"')"
+    am_cmd AM94 deny "$t" "$k10" 'auto mode — blocked stop:'
+    am_cmd AM95 deny "$t" "$k9" 'auto mode — blocked stop:'
+    # AM96 a shell_targets.py that does not know the mode (the base file) is never trusted: the raw line decides.
+    mix="$tmp/mix"
+    mkdir -p "$mix"
+    cp "$HOOKS_DIR"/*.sh "$HOOKS_DIR"/*.py "$mix"/
+    git -C "$PROJECT_ROOT" show d6c6642:.claude/hooks/shell_targets.py >"$mix/shell_targets.py"
+    t="$tmp/m"; am_tree "$t" moi
+    HOOKS_DIR="$mix" am_cmd AM96 ask "$t" 'gh pr create --base main' 'acts on a pull request'
+    pv_expect AM96 deny "$(HOOKS_DIR="$mix" pd_probe "$t" 'chmod 777 x')" 'chmod 777'
+    HOOKS_DIR="$mix" am_cmd AM96 ask "$t" "$k1" 'acts on a pull request'
+    rm -rf "$tmp"
+}
+
 set -e
+if [[ "${1:-}" == --bk-only ]]; then
+    run_blank_kit_args_cases
+    run_blank_kit_am_cases
+    [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
+    printf 'Hook fixtures (blank kit args only): %d case(s), all green.\n' "$CASES"
+    exit 0
+fi
 if [[ "${1:-}" == --kh-only ]]; then
     run_kit_health_cases
     [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
@@ -8295,6 +8401,8 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_kit_prompts_step23_cases
     run_kit_prompts_step4_cases
     run_kit_health_cases
+    run_blank_kit_args_cases
+    run_blank_kit_am_cases
     run_loop_to_pr_step2_cases
     run_loop_to_pr_step4_cases
     run_loop_to_pr_step5_cases

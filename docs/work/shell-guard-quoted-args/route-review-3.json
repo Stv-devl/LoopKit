@@ -1,0 +1,123 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 285,
+      "problem": "not fixed one level down: Scan.region's dq has no ${ model, so \"${x:-'}\"'}\" inside $(...) desyncs; dq_end's ${ depth drops on a } inside $[ ]; verifier: real, but a deliberate contortion under the careless-agent model (known limit)",
+      "scenario": "python3 .claude/hooks/kit-a.py $(echo \"${x:-'}\"'}\") ') ; python3 .claude/hooks/kit-b.py ' ; gh pr create ; ' x\\' blanks the gh call; bash runs it",
+      "regression": false,
+      "status": "not-fixed",
+      "closure": "the helper returns the line unchanged when the raw text holds $(, a backtick, <(, >(, $[ or ((; a BK case on the command above returns it unchanged"
+    },
+    {
+      "id": "N1",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 2481,
+      "problem": "no $[ model in dq_end/run: a quote inside a double-quoted $[ ] desyncs the blanking; verified end to end (both hooks rc 0), refuted as blocking: deliberate contortion, known limit",
+      "scenario": "python3 .claude/hooks/kit-attempts.py fail x review \"$[ '\"' ]\"<newline>gh pr create --base main<newline>#' passes enforce-git-workflow.sh with no ask; bash runs gh on line 2",
+      "regression": false,
+      "status": "new",
+      "closure": "the helper returns the raw line when $[ appears anywhere; a BK case with the newline variant and a G23 ask row"
+    },
+    {
+      "id": "N2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 317,
+      "problem": "Scan.region closes $( at a case-pattern ), so inside double quotes the quote parity desyncs; known limit under the careless-agent model",
+      "scenario": "python3 .claude/hooks/kit-a.py \"$(case $x in *) echo \" ; python3 .claude/hooks/kit-b.py \" ; gh pr create ; \"\" ;; esac)\" blanks the gh call",
+      "regression": false,
+      "status": "new",
+      "closure": "covered by the raw-line closure on $("
+    },
+    {
+      "id": "N3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 348,
+      "problem": "Scan.arith_end ignores quotes inside $(( while bash matches them; known limit",
+      "scenario": "false && echo $(( x ' )) ; python3 .claude/hooks/kit-b.py ' )) ; gh pr create ; '\\' blanks the gh call",
+      "regression": false,
+      "status": "new",
+      "closure": "covered by the raw-line closure on (( and $("
+    },
+    {
+      "id": "N4",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 2636,
+      "problem": "$[ '$(cmd)' ]: the sq span is blanked although bash reads $[ ] in dq context and expands $(cmd); bash side unexecuted (medium confidence); known limit",
+      "scenario": "python3 .claude/hooks/kit-a.py $[ '$(gh pr create --base main)' ] is blanked to $[ '___' ]",
+      "regression": false,
+      "status": "new",
+      "closure": "covered by the raw-line closure on $[ and $("
+    },
+    {
+      "id": "M1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 2483,
+      "problem": "fix batch 2 over-reaches: a benign \"${V:-'x'}\" in a kit reason now exits 3 (raw line, fails closed); the blanking docstring is out of date",
+      "scenario": "kit-attempts.py fail x review \"${V:-'x'} gh pr create\" asks again",
+      "regression": false,
+      "status": "new",
+      "closure": "docstring rewritten; the over-reach recorded as accepted fail-closed"
+    },
+    {
+      "id": "M2",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 2622,
+      "problem": "$_ / ${_ after a kit call re-runs the blanked last argument",
+      "scenario": "python3 .claude/hooks/kit-attempts.py fail x review \"git push origin main\"; $_ runs the push unasked",
+      "regression": false,
+      "status": "new",
+      "closure": "the helper returns the raw line on $_ or ${_"
+    },
+    {
+      "id": "M3",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 2526,
+      "problem": "the scanner splits at ; or ( inside an unquoted ${...} and a=(...); masked today by kit-cwd",
+      "scenario": "an unquoted ${x:-;} in a kit segment shifts the segment cut",
+      "regression": false,
+      "status": "new",
+      "closure": "the helper returns the raw line on an unquoted ${ or =("
+    },
+    {
+      "id": "M4",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/prevent-destructive-commands.sh",
+      "line": 39,
+      "problem": "shadow: the blank helper call is not gated on GUARD_API_OK",
+      "scenario": "a stale shell_targets.py with a different API still feeds BLANK (the #blank-end check still applies)",
+      "regression": false,
+      "status": "new",
+      "closure": "the helper call is skipped when GUARD_API_OK is false"
+    }
+  ]
+}
