@@ -2437,7 +2437,217 @@ def target(word, directory, follows=True):
     return flat_text(lexical)
 
 
+class BlankSegments:
+    """Splits a command at its top-level separators, keeping every word's outermost quoted spans by position.
+
+    Only used by `blank_kit_args`. A `$(`, backtick, `<(` or `>(` is skipped as one opaque piece with
+    `Scan.region` and marks its segment live; a heredoc, an unterminated quote or an open region raises
+    `Unreadable`.
+    """
+
+    def __init__(self, text):
+        self.text = text
+        self.segments = []
+        self.words = []
+        self.live = False
+        self.word = None
+        self.redirect = False
+
+    def start_word(self):
+        if self.word is None:
+            self.word = {"text": [], "spans": [], "plain": False, "redirect": self.redirect}
+            self.redirect = False
+        return self.word
+
+    def end_word(self):
+        if self.word is not None:
+            self.words.append(self.word)
+            self.word = None
+
+    def end_segment(self):
+        self.end_word()
+        self.segments.append((self.words, self.live))
+        self.words, self.live, self.redirect = [], False, False
+
+    def opaque(self, i, j):
+        word = self.start_word()
+        word["plain"] = True
+        word["text"].extend(self.text[i:j])
+        self.live = True
+
+    def dq_end(self, i):
+        """Index of the `"` closing the span opened at i; a live expansion inside marks the segment live."""
+        text, k, depth = self.text, i + 1, 0
+        while k < len(text):
+            ch = text[k]
+            if depth and ch in "\\'\"":
+                raise Unreadable("quote or backslash inside a double-quoted ${")
+            if ch == "\\":
+                k += 2
+            elif ch == '"':
+                return k
+            elif text.startswith("${", k):
+                depth += 1
+                k += 2
+            elif ch == "}" and depth:
+                depth -= 1
+                k += 1
+            elif text.startswith("$((", k):
+                k = Scan(text).arith_end(k + 3)
+                self.live = True
+            elif text.startswith("$(", k):
+                k = Scan(text).region(k + 2, ")")[1]
+                self.live = True
+            elif ch == "`":
+                k = Scan(text).region(k + 1, "`")[1]
+                self.live = True
+            else:
+                k += 1
+        raise Unreadable("unterminated quote")
+
+    def redirect_operator(self, i):
+        text = self.text
+        word = self.word
+        if word is not None and word["plain"] and not word["spans"] and all(c in "0123456789" for c in word["text"]):
+            self.word = None
+        else:
+            self.end_word()
+        if text.startswith("<<<", i):
+            j = i + 3
+        elif text[i] == ">":
+            j = i + 2 if text[i + 1:i + 2] in (">", "|", "&") else i + 1
+        elif text[i] == "&":
+            j = i + 3 if text.startswith("&>>", i) else i + 2
+        else:
+            j = i + 2 if text[i + 1:i + 2] in ("&", ">") else i + 1
+        self.redirect = True
+        return j
+
+    def run(self):
+        text, n, i = self.text, len(self.text), 0
+        while i < n:
+            ch = text[i]
+            if ch == "\\":
+                if text[i + 1:i + 2] != "\n":
+                    word = self.start_word()
+                    word["plain"] = True
+                    word["text"].append(text[i + 1:i + 2])
+                i += 2
+            elif ch == "'":
+                j = text.index("'", i + 1)
+                self.start_word()["spans"].append(("sq", i, j))
+                self.word["text"].extend(text[i + 1:j])
+                i = j + 1
+            elif ch == '"':
+                j = self.dq_end(i)
+                self.start_word()["spans"].append(("dq", i, j))
+                self.word["text"].extend(text[i + 1:j])
+                i = j + 1
+            elif ch in " \t":
+                self.end_word()
+                i += 1
+            elif ch == "\n" or ch in ";|()":
+                self.end_segment()
+                i += 1
+            elif ch == "&" and text[i + 1:i + 2] == ">":
+                i = self.redirect_operator(i)
+            elif ch == "&":
+                self.end_segment()
+                i += 1
+            elif text.startswith("<<<", i):
+                i = self.redirect_operator(i)
+            elif text.startswith("<<", i):
+                raise Unreadable("heredoc")
+            elif text.startswith(("<(", ">("), i):
+                j = Scan(text).region(i + 2, ")")[1]
+                self.opaque(i, j)
+                i = j
+            elif ch in "<>":
+                i = self.redirect_operator(i)
+            elif text.startswith("$((", i):
+                j = Scan(text).arith_end(i + 3)
+                self.opaque(i, j)
+                i = j
+            elif text.startswith("$(", i):
+                j = Scan(text).region(i + 2, ")")[1]
+                self.opaque(i, j)
+                i = j
+            elif ch == "`":
+                j = Scan(text).region(i + 1, "`")[1]
+                self.opaque(i, j)
+                i = j
+            elif ch == "#" and self.word is None:
+                while i < n and text[i] != "\n":
+                    i += 1
+            else:
+                word = self.start_word()
+                word["plain"] = True
+                word["text"].append(ch)
+                i += 1
+        self.end_segment()
+        return self.segments
+
+
+def kit_call_index(words):
+    """Index in `words` (the quote-removed texts) of the kit path a segment runs, else None.
+
+    The kit path is word 0, or the word after `python3`/`python` (optionally exactly `-I`) or `bash`/`sh`;
+    `loop-record.py` is never one.
+    """
+    if not words:
+        return None
+    if kit_path(words[0]):
+        index = 0
+    elif words[0] in ("python3", "python"):
+        index = 2 if words[1:2] == ["-I"] else 1
+    elif words[0] in ("bash", "sh"):
+        index = 1
+    else:
+        return None
+    if index >= len(words) or not kit_path(words[index]):
+        return None
+    if os.path.basename(os.path.normpath(words[index])) == "loop-record.py":
+        return None
+    return index
+
+
+def blank_kit_args(command):
+    """`command` with each multi-word quoted argument of a kit-script call turned into `_` characters.
+
+    Same length, same quotes, same separators. A span is blanked only in a kit-call segment with no live
+    expansion, after the kit path, when it holds whitespace, is not a redirect target, and is single-quoted
+    or double-quoted with no `$`, backtick, backslash or `<(`. Raises `Unreadable` (exit 3) when the line
+    cannot be read, or holds `$'` or `$"` anywhere, or a double-quoted span with an unclosed `${` or a quote or backslash inside a `${…}`.
+    A line holding `$(`, a backtick, `<(`, `>(`, `$[` or `((` anywhere is returned unchanged: the scanner does not
+    model their quoting, so nothing on it is blanked.
+    """
+    if "$'" in command or '$"' in command:
+        raise Unreadable("ANSI-C or locale quoting")
+    if any(token in command for token in ("$(", "`", "<(", ">(", "$[", "((")):
+        return command
+    Scan(command).run()
+    chars = list(command)
+    for words, live in BlankSegments(command).run():
+        arguments = [w for w in words if not w["redirect"]]
+        index = kit_call_index(["".join(w["text"]) for w in arguments])
+        if index is None or live:
+            continue
+        for word in arguments[index + 1:]:
+            for kind, start, end in word["spans"]:
+                body = command[start + 1:end]
+                if not any(c.isspace() for c in body):
+                    continue
+                if kind == "dq" and ("$" in body or "`" in body or "\\" in body or "<(" in body):
+                    continue
+                chars[start + 1:end] = "_" * (end - start - 1)
+    return "".join(chars)
+
+
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--blank-kit-args":
+        print(blank_kit_args(argv[2]))
+        print(f"#blank-end\t{len(argv[2])}")
+        return 0
     if len(argv) == 5 and argv[1] == "--secret-reads":
         command, base, verbs = argv[2], argv[3], argv[4]
         walker = SecretWalker(command, verbs.split("|"))

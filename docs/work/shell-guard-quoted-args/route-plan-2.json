@@ -1,0 +1,10 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F1", "severity": "Major", "claim": "the $' refusal applies only in a kit segment; an ANSI-C span earlier in the command shifts quote parity, so a real gh pr create after a kit call is blanked", "p1_class": "d", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "the helper exits 3 when $' or $\" appears unquoted anywhere in the command; a BK case with the input exits 3, a G23 row asks acts on a pull request, an X46 row with ; cat .env #' denies secret file, all observed red first", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F2", "severity": "Major", "claim": "AM96's shell-guard half cannot fail: the secret walker still denies cat .env whatever BLANK holds", "p1_class": "b", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "AM96's shell-guard probe is chmod 777 x, decided only by a raw floor, still denied through the copied shell guard with the base helper", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F3", "severity": "Minor", "claim": "base-verdict predictions for G23.5 and X46.5 are wrong (comment ask, dd floor)", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F4", "severity": "Minor", "claim": "length check counts code points in python and bytes in bash under C locale; non-ASCII reasons fail closed", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

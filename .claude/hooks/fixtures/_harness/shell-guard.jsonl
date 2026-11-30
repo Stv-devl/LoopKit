@@ -941,3 +941,16 @@
 {"id":"X43.13","verdict":"deny","command":"sed -i 's/a/b/' .claude/worktrees/t1/docs/x.md","reason":"shell write into the project"}
 {"id":"X43.13.2","verdict":"deny","command":"echo x > .claude/worktrees/t1/a.md","reason":"shell write into the project"}
 {"id":"X43.07","verdict":"deny","command":"python3 -c \"import json;d=json.load(open('.claude/.loop-record.json'));print(d)\"","reason":"read with Read, or python3 .claude/hooks/loop-record.py --mode"}
+{"id":"X46.1","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail docs/work/x/plan.md review \"the .env check read credentials\""}
+{"id":"X46.2","verdict":"deny","command":"python3 .claude/hooks/kit-audit-surface.py follow-ups \".env\"","reason":"secret file"}
+{"id":"X46.3","verdict":"deny","command":"python3 .claude/hooks/kit-attempts.py fail x review \"a b\" && cat .env","reason":"secret file"}
+{"id":"X46.4","verdict":"deny","command":"bash -c \"cat .env\"","reason":"secret file"}
+{"id":"X46.5","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail x review \"chmod 777 and dd of=/dev/sda\""}
+{"id":"X46.6","verdict":"deny","command":"chmod 777 x","reason":"chmod 777"}
+{"id":"X46.7","verdict":"pass","command":"python3 .claude/hooks/kit-attempts.py fail x review \"wrote > src/a.ts by mistake\""}
+{"id":"X46.8","verdict":"deny","command":"python3 .claude/hooks/loop-record.py --release \"x y\"","reason":"loop-record"}
+{"id":"X46.9","verdict":"deny","command":"python3 .claude/hooks/kit-attempts.py fail x review \"$(cat .env) x\"","reason":"secret file"}
+{"id":"X46.10","verdict":"deny","command":"echo $'x\\' y' ' ; python3 .claude/hooks/kit-attempts.py fail x review ' ; chmod 777 x #'","reason":"chmod 777"}
+{"id":"X46.11","verdict":"deny","command":"python3 .claude/hooks/kit-attempts.py fail x review x < \"my .env\"","reason":"secret file"}
+{"id":"X46.13","verdict":"deny","command":"python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'}\"'}\" ; chmod 777 x #'","reason":"chmod 777"}
+{"id":"X46.12","verdict":"deny","command":"python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'\"'}\" ; chmod 777 x #'","reason":"chmod 777"}

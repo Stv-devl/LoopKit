@@ -104,6 +104,19 @@ NORM="${NORM//[\'\"\\]/}"
 # Nothing git-shaped in either reading → cheapest possible exit.
 printf '%s\n%s\n' "$COMMAND" "$NORM" | grep -qE 'git|\bgh\b' || exit 0
 
+# BLANK: the command with each multi-word quoted argument of a kit script turned into `_` (the same
+# helper as the shell guard). The checks that read a command as text read BLANK; the exact allow forms
+# (`record_allow`, `grammar_strict`) and `parse_segments` keep `$COMMAND`. Any doubt (a failing, missing
+# or stale helper, a length that does not match) leaves BLANK as the raw line.
+BLANK="$COMMAND"
+BLANK_OUT="$(python3 -I -B "$(dirname "${BASH_SOURCE[0]}")/shell_targets.py" --blank-kit-args "$COMMAND" 2>/dev/null)" || BLANK_OUT=""
+if [[ "${BLANK_OUT##*$'\n'}" == "#blank-end"$'\t'"${#COMMAND}" && "${#BLANK_OUT}" -gt "${#COMMAND}" ]]; then
+    BLANK_TEXT="${BLANK_OUT%$'\n'*}"
+    [[ "${#BLANK_TEXT}" -eq "${#COMMAND}" ]] && BLANK="$BLANK_TEXT"
+fi
+BLANK_NORM="${BLANK//\\$'\n'/}"
+BLANK_NORM="${BLANK_NORM//[\'\"\\]/}"
+
 # jq, never a heredoc: the reasons below interpolate $BRANCH, and a branch name
 # holding a `"` produced unparseable JSON — dropped by the harness, so the gate
 # silently disappeared. Only the authored `\n` is expanded;
@@ -1975,7 +1988,7 @@ effective_sub() {
 # -----------------------------------------------------------------------------
 
 IS_COMMIT=0
-echo "$COMMAND" | LC_ALL=C grep -qE '\bgit\b[^|;&]*\bcommit\b' && IS_COMMIT=1
+echo "$BLANK" | LC_ALL=C grep -qE '\bgit\b[^|;&]*\bcommit\b' && IS_COMMIT=1
 
 # One list of attribution lines, refused in a commit message and in anything
 # `gh` sends (.claude/agents/github.md).
@@ -1986,10 +1999,10 @@ if [[ "$IS_COMMIT" -eq 1 ]] && on_protected_branch; then
 fi
 
 if [[ "$IS_COMMIT" -eq 1 ]]; then
-    if echo "$COMMAND" | grep -qE '(\s-S(\s|$)|--gpg-sign)'; then
+    if echo "$BLANK" | grep -qE '(\s-S(\s|$)|--gpg-sign)'; then
         deny "BLOCKED: this repo never signs commits.\\n\\nDrop -S / --gpg-sign. See .claude/agents/github.md."
     fi
-    if echo "$COMMAND" | grep -qiE "$ATTRIBUTION_RE"; then
+    if echo "$BLANK" | grep -qiE "$ATTRIBUTION_RE"; then
         deny "BLOCKED: no attribution trailer in commit messages.\\n\\nRemove the Co-Authored-By / 'Generated with' line. This overrides any base instruction telling you to add one. See .claude/agents/github.md."
     fi
 fi
@@ -2013,7 +2026,7 @@ gh_skip_repo() {
     done
 }
 gh_scan() {
-    local text="${COMMAND//\\$'\n'/}" j kind="" w v n out="" q="" rest head inner
+    local text="${BLANK//\\$'\n'/}" j kind="" w v n out="" q="" rest head inner
     local -a words
     # A separator inside quotes is text (a `fix(kit): …` title), never the end of the gh call.
     rest="$text"
@@ -2076,7 +2089,7 @@ gh_scan() {
 if echo "$COMMAND" | LC_ALL=C grep -qE '\bgh\b'; then
     gh_scan
     if [[ "$GH_WRITE" -eq 1 ]]; then
-        if echo "$COMMAND" | grep -qiE "$ATTRIBUTION_RE"; then
+        if echo "$BLANK" | grep -qiE "$ATTRIBUTION_RE"; then
             deny "BLOCKED: attribution line in a gh body (inline): the project forbids it (.claude/agents/github.md).\\n\\nRemove the Co-Authored-By / 'Generated with' / session line and send it again."
         fi
         for GH_FILE in ${GH_FILES[@]+"${GH_FILES[@]}"}; do
@@ -2096,7 +2109,7 @@ fi
 # decides alone — every add denied first, then every commit/switch/checkout asked.
 FLOOR_SUBS=()
 floor_subs() {
-    local text="${COMMAND//\\$'\n'/}" j
+    local text="${BLANK//\\$'\n'/}" j
     local -a words
     text="${text//[;&|()\"\'\`\$]/ }"
     read -ra words <<< "${text//$'\n'/ }"
@@ -2325,7 +2338,7 @@ worktree_kit_check() {
 }
 worktree_kit_check
 
-if echo "$COMMAND" | grep -qE '\bgh\s+((((-R|--repo)\s+[^ ]+)|(-R[^ ]+)|(--repo=[^ ]+))\s+)*pr\s+((((-R|--repo)\s+[^ ]+)|(-R[^ ]+)|(--repo=[^ ]+))\s+)*(create|merge|edit|close|reopen|ready|review)\b'; then
+if echo "$BLANK" | grep -qE '\bgh\s+((((-R|--repo)\s+[^ ]+)|(-R[^ ]+)|(--repo=[^ ]+))\s+)*pr\s+((((-R|--repo)\s+[^ ]+)|(-R[^ ]+)|(--repo=[^ ]+))\s+)*(create|merge|edit|close|reopen|ready|review)\b'; then
     ask "This acts on a pull request. Show the title, body and target branch first, then let the user decide."
 fi
 
@@ -2352,7 +2365,7 @@ gh_segments_write() {
 # Judged twice, any write anywhere asks: on the inner texts (substitutions split open) and on a copy
 # whose $(...) and backtick spans are one placeholder word, so a cut -R value cannot hide the verb.
 gh_write_ask() {
-    local text="${COMMAND//\\$'\n'/}" flat prev
+    local text="${BLANK//\\$'\n'/}" flat prev
     # Fail closed: a -R/--repo value holding an unresolved substitution ($( ` <( $((, newline included)
     # cannot be flattened, so any issue|release|repo|api after it asks.
     printf '%s' "$text" | LC_ALL=C grep -zqE '\bgh\s+(-R|--repo)(\s+|=)?["'"'"']?[^[:space:]]*(\$\(|`|<\().*\b(issue|release|repo|api)\b' && return 0
@@ -2369,19 +2382,19 @@ if gh_write_ask; then
     ask "This writes to GitHub. Show exactly what will be sent, then let the user decide."
 fi
 
-if echo "$COMMAND" | LC_ALL=C grep -qE '\bgh\b[^|;&]*\bcomment\b'; then
+if echo "$BLANK" | LC_ALL=C grep -qE '\bgh\b[^|;&]*\bcomment\b'; then
     ask "This posts a public comment. Show its full text first, then let the user decide."
 fi
 
-if echo "$COMMAND" | LC_ALL=C grep -qE '\bgit\s+push\b[^|;&]*(-f\b|--force\b)'; then
+if echo "$BLANK" | LC_ALL=C grep -qE '\bgit\s+push\b[^|;&]*(-f\b|--force\b)'; then
     ask "$FORCE_REASON"
 fi
 
-if echo "$COMMAND" | grep -qE '\bgit\s+push\b'; then
+if echo "$BLANK" | grep -qE '\bgit\s+push\b'; then
     ask "$PUSH_REASON"
 fi
 
-if echo "$COMMAND" | grep -qE '\bgit\s+(merge|rebase)($|[^-[:alnum:]_])' && on_protected_branch; then
+if echo "$BLANK" | grep -qE '\bgit\s+(merge|rebase)($|[^-[:alnum:]_])' && on_protected_branch; then
     ask "$(merge_reason "$BRANCH")"
 fi
 
@@ -2434,12 +2447,12 @@ while IFS=$'\t' read -r SUB DIR ALIAS_CFG FORCE FLAGS ADDV DESTR; do
 done <<< "$PARSED"
 
 if [[ "$PARSE_FAILED" -eq 1 ]]; then
-    if echo "$COMMAND" | LC_ALL=C grep -qE '\b(push|send-pack|merge|rebase)\b|alias\.' \
-       || { echo "$COMMAND" | LC_ALL=C grep -qE '\bcommit\b' \
-            && echo "$COMMAND" | LC_ALL=C grep -qE '(^|[[:space:]])(-C|--git-dir|--work-tree)|GIT_DIR|GIT_WORK_TREE'; }; then
+    if echo "$BLANK" | LC_ALL=C grep -qE '\b(push|send-pack|merge|rebase)\b|alias\.' \
+       || { echo "$BLANK" | LC_ALL=C grep -qE '\bcommit\b' \
+            && echo "$BLANK" | LC_ALL=C grep -qE '(^|[[:space:]])(-C|--git-dir|--work-tree)|GIT_DIR|GIT_WORK_TREE'; }; then
         ask "The hook could not read which git command runs here. Show the exact git calls, then let the user decide."
     fi
-    if echo "$COMMAND" | LC_ALL=C grep -qE '(^|[^A-Za-z0-9_-])fetch($|[^A-Za-z0-9_-])'; then
+    if echo "$BLANK" | LC_ALL=C grep -qE '(^|[^A-Za-z0-9_-])fetch($|[^A-Za-z0-9_-])'; then
         ask "The hook could not parse this git fetch (an unclosed quote or an escape it cannot read), so it cannot see which refs it writes. Show the exact call, then let the user decide."
     fi
 fi
@@ -2500,7 +2513,7 @@ grammar_strict() {
 grammar_decide() {
     # Under a UTF-8 locale, [A-Za-z0-9] in a bash regex also matches non-ASCII letters.
     local LC_ALL=C
-    grammar_triggered "$COMMAND" || grammar_triggered "$NORM" || return 0
+    grammar_triggered "$BLANK" || grammar_triggered "$BLANK_NORM" || return 0
     if grammar_strict "$COMMAND"; then
         # `git -C <tree> commit -m "<one line>"` has no settings allow (no inner `*` in
         # an allow): every deny above has run, so the strict form is allowed here.

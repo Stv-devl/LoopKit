@@ -1,0 +1,7 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {"id": "F5", "severity": "Minor", "claim": "AM96's third bullet is labelled red-to-green but is green on the base (a pin)", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}
