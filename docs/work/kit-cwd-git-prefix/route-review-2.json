@@ -1,0 +1,45 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "C2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2461,
+      "problem": "grammar_triggered matches add/stage/commit/switch anywhere in a command holding git, including the kit script's own arguments, so a chain the deny text allows still asks",
+      "scenario": "git status && python3 .claude/hooks/kit-pr-assets.py commit … asks in moi, blocked-stops in auto; without the git prefix it does not",
+      "regression": false,
+      "status": "new",
+      "closure": "grammar_triggered reads only git subcommands, or the deny text says the kit command after a git chain must not contain those words"
+    },
+    {
+      "id": "C3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/prevent-destructive-commands.sh",
+      "line": 1044,
+      "problem": "git update-index, an example in the deny text, is not in QUIET_SUBS, so a later git checkout or restore in the same chain hits sequence_ask",
+      "scenario": "git update-index --refresh && git checkout feat/x && bash .claude/hooks/test-hooks.sh asks; separate calls pass",
+      "regression": false,
+      "status": "new",
+      "closure": "checkout and restore named with the run-alone subcommands, or examples limited to QUIET_SUBS plus a trailing update-index"
+    },
+    {
+      "id": "T2",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "maintainability",
+      "path": ".claude/hooks/prevent-destructive-commands.sh",
+      "line": 1044,
+      "problem": "the deny text says git add/stage/commit/switch run alone, stricter than the kit-cwd rule itself (pass row X47.2 accepts git add a && git status && bash R); the guidance comes from the git hook, not this rule",
+      "scenario": "a reader of the text alone believes kit-cwd refuses git add in a chain",
+      "regression": false,
+      "status": "new",
+      "closure": "recorded as guidance from enforce-git-workflow.sh by design"
+    }
+  ]
+}

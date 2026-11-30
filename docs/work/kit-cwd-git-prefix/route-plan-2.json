@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "Q6",
+      "severity": "Minor",
+      "claim": "step 3 quoted the old deny text without the phrase X47.40 expects; fixed in place to match Contracts",
+      "p1_class": null,
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

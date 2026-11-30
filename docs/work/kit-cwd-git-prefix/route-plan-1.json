@@ -1,0 +1,84 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "X47.24 is planned with 'Reason: any deny', which the runner cannot encode and which does not pin the AC's kit-cwd deny",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "X47.24 carries reason kit-cwd and is observed green on the base in step 1",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "no row for input redirects, here-docs or here-strings; seg.redirects holds only write targets, so a git_plain testing seg.redirects alone passes git apply < p && bash R",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "deny rows X47.34-X47.36 (<, <<<, <<EOF), reason kit-cwd; the contract names stdin_file, heredocs and herestrings beside redirects",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "the contract's no-glob clause has no row",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "deny rows X47.37-X47.39 (*, ?, brace), reason kit-cwd",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "Q3",
+      "severity": "Minor",
+      "claim": "seq counts find/xargs inner segments while the chain list skips them; the chain check must index the list by its own positions",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "Q4",
+      "severity": "Minor",
+      "claim": "the program word's quote signal has no per-segment source (shlex strips quotes, no offsets); the review checks how raw program words map back to segments",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "Q5",
+      "severity": "Minor",
+      "claim": "git options after the subcommand that run programs (rebase --exec, grep -O, bisect run, difftool -x, submodule foreach) can plant a kit script; same class as git writes to kit files, named in the PR",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}
