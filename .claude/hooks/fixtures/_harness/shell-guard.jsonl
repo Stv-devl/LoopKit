@@ -798,7 +798,7 @@
 {"id":"X24.466","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"BASH_ENV=docs/s.sh bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
 {"id":"X24.467","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"$'cd' .claude/worktrees/evil && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
 {"id":"X24.468","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"find .claude/worktrees/evil -maxdepth 1 -name .claude -execdir bash .claude/hooks/test-hooks.sh \\;","reason":"kit-cwd"}
-{"id":"X24.469","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X24.469","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status && bash .claude/hooks/test-hooks.sh"}
 {"id":"X24.470","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"env -iC .claude/worktrees/evil bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
 {"id":"X24.471","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"timeout 600 bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
 {"id":"X24.472","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"CI=1 bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
@@ -954,3 +954,46 @@
 {"id":"X46.11","verdict":"deny","command":"python3 .claude/hooks/kit-attempts.py fail x review x < \"my .env\"","reason":"secret file"}
 {"id":"X46.13","verdict":"deny","command":"python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'}\"'}\" ; chmod 777 x #'","reason":"chmod 777"}
 {"id":"X46.12","verdict":"deny","command":"python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'\"'}\" ; chmod 777 x #'","reason":"chmod 777"}
+{"id":"X47.1","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git update-index --chmod=+x x && bash .claude/hooks/test-pr-body.sh"}
+{"id":"X47.2","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git add a && git status && bash .claude/hooks/test-hooks.sh"}
+{"id":"X47.3","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/evil","command":"cd __FIXTURE_ROOT__ && git status && bash .claude/hooks/test-hooks.sh"}
+{"id":"X47.4","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status 2>&1 && bash .claude/hooks/test-hooks.sh"}
+{"id":"X47.5","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git diff --stat && python3 .claude/hooks/kit-attempts.py pass x review"}
+{"id":"X47.6","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/w","command":"git status && bash .claude/hooks/test-hooks.sh"}
+{"id":"X47.7","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status && bash .claude/hooks/test-hooks.sh && echo done"}
+{"id":"X47.10","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/evil","command":"git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.11","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"cd .claude/worktrees/evil && git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.12","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status && cd .claude/worktrees/evil && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.13","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status; bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.14","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status || bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.15","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status | bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.16","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status & bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.17","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status\nbash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.18","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"GIT_DIR=x git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.19","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"command git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.20","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"time git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.21","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"/usr/bin/git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.22","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"\"git\" status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.23","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"\\git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.24","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git $(cd .claude/worktrees/evil) && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.25","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git() { cd .claude/worktrees/evil; } && git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.26","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"ls && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.27","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git -c core.pager=x log && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.28","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git --exec-path=x status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.29","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git -C sub status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.30","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git show HEAD:x > y && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.31","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.32","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"(git status) && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.33","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/evil","command":"CDPATH=x cd __FIXTURE_ROOT__ && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.34","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git apply < p && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.35","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git apply <<< x && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.36","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git apply <<EOF && bash .claude/hooks/test-hooks.sh\nx\nEOF","reason":"kit-cwd"}
+{"id":"X47.37","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git add *.sh && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.38","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git diff a?.sh && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.39","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git add {a,b}.sh && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.40","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/evil","command":"git status && bash .claude/hooks/test-hooks.sh","reason":"plain git commands joined by"}
+{"id":"X47.41","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"git status && find . -maxdepth 0 -exec true \\; && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.42","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"g\"i\"t status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.43","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"cd __FIXTURE_ROOT__/.claude/worktrees/evil && git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
+{"id":"X47.44","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/evil","command":"cd __FIXTURE_ROOT__/.claude/worktrees/w && git status && bash .claude/hooks/test-hooks.sh"}
+{"id":"X47.45","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/evil","command":"git status && bash .claude/hooks/test-hooks.sh","reason":"run alone in their own call"}

@@ -711,12 +711,18 @@ class Walker:
         segment and the hook cwd is the project root or a registered worktree; or the first
         segment is `cd <absolute root>` joined by `&&` to the kit script as second segment.
         What follows the kit script does not matter. Any other occurrence asks.
+        A third position: one or more plain git segments joined by `&&` before the kit script,
+        optionally headed by that `cd`, read on the raw text (`git_chain`).
         """
+        chain = git_chain(self.command)
         for number, text in self.kits:
             if number == 0 and kit_cwd_ok(self.start):
                 continue
             if number == 1 and self.first is not None and self.first[1] == "&&" \
                     and cd_to_root(self.first[0]):
+                continue
+            if chain is not None and number == chain[0] and (
+                    cd_to_root(chain[1]) if chain[1] else kit_cwd_ok(self.start)):
                 continue
             return [("kit-cwd", "?unknown:" + text)]
         return []
@@ -1465,6 +1471,28 @@ def kit_shape(words):
         return False
     operand = next((w for w in words[1:] if not w.startswith("-")), None)
     return operand is not None and kit_path(operand)
+
+
+PLAIN_WORD = r"(?:[A-Za-z0-9_./:=+@%,^-]+|[0-9]?>&[0-9])"
+GIT_SEGMENT = r"git[ \t]+(?!-)[A-Za-z0-9_./:=+@%,^-]+(?:[ \t]+" + PLAIN_WORD + r")*"
+GIT_CHAIN_RE = re.compile(
+    r"[ \t]*(?:(cd[ \t]+/[A-Za-z0-9_./:=+@%,^-]*)[ \t]+&&[ \t]+)?((?:" + GIT_SEGMENT + r"[ \t]+&&[ \t]+)+)")
+
+
+def git_chain(command):
+    """(segment count, head-cd words or None) when `command` opens with plain git segments joined by `&&`.
+
+    Read on the raw text, so a quote, backslash, `$`, backtick, glob, brace, tilde, `<`, `>` (other
+    than an fd dup), `(` or newline anywhere in the prefix leaves it unmatched: what bash runs there is
+    the text itself. Each git segment is `git <subcommand> …` with no option before the subcommand.
+    The optional head is a literal `cd /<path>`; its directory is checked by the caller.
+    """
+    match = GIT_CHAIN_RE.match(command)
+    if match is None:
+        return None
+    gits = len(re.findall(r"&&", match.group(2)))
+    head = match.group(1).split() if match.group(1) else None
+    return gits + (1 if head else 0), head
 
 
 def cd_to_root(words):

@@ -1,0 +1,97 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "T1",
+      "severity": "Major",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 725,
+      "problem": "the head-cd directory check of the new chain position (cd_to_root(chain[1])) has no fixture row that fails without it",
+      "scenario": "a mutant replacing cd_to_root(chain[1]) with True lets cd <root>/.claude/worktrees/evil && git status && bash .claude/hooks/test-hooks.sh pass and run the nested copy, with the suite green",
+      "regression": false,
+      "status": "new",
+      "closure": "deny row X47.43 (cwd __FIXTURE_ROOT__, cd __FIXTURE_ROOT__/.claude/worktrees/evil && git status && bash .claude/hooks/test-hooks.sh, reason kit-cwd) and pass row X47.44 (cwd evil, cd __FIXTURE_ROOT__/.claude/worktrees/w && git status && bash .claude/hooks/test-hooks.sh), both green; X47.43 red under the True mutant"
+    },
+    {
+      "id": "S1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/prevent-destructive-commands.sh",
+      "line": 1044,
+      "problem": "the new kit-cwd deny text invites any plain git chain before a kit script, but enforce-git-workflow.sh asks (moi) or blocked-stops (auto) on any chain naming add/stage/commit/switch, so the deny steers agents from a silent retry into a user prompt or a run-ending stop",
+      "scenario": "git add X && git status && bash .claude/hooks/test-hooks.sh: base = kit-cwd deny then a silent retry; now = the git hook's ask in moi, a blocked stop in auto",
+      "regression": true,
+      "status": "new",
+      "closure": "the kit-cwd deny text names the chain as read-only or index git commands (git status, diff, log, show, update-index …) and says git add, stage, commit and switch run alone in their own call; X47.40's reason substring still matches"
+    },
+    {
+      "id": "C1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 1479,
+      "problem": "the chain's head cd only accepts an unquoted ASCII path from a narrow class, while the old head-cd branch accepts quoted, spaced or non-ASCII roots; fails closed (deny, retry), not a regression",
+      "scenario": "root /home/u/Mes Projets/app: cd '<root>' && git status && bash .claude/hooks/test-hooks.sh is denied while cd '<root>' && bash … passes",
+      "regression": false,
+      "status": "new",
+      "closure": "the head is validated from the walker's first segment (cd_to_root(self.first[0])), the regex only locating the git segments; a pass row with a quoted spaced root"
+    },
+    {
+      "id": "M1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/work/kit-cwd-git-prefix/plan.md",
+      "line": 50,
+      "problem": "the implementation is a raw-text regex (git_chain), not the planned note_kit bookkeeping and git_plain(seg); it is stricter (no quoted argument, blanks required around &&) and the Gate records no amendment",
+      "scenario": "git add a && git commit -m \"fix\" && bash R is denied though the contract only forbade quotes on the program word",
+      "regression": false,
+      "status": "new",
+      "closure": "plan.md Gate carries a dated amendment naming the regex predicate and its narrower accepted set"
+    },
+    {
+      "id": "M2",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": 1476,
+      "problem": "known limits wider than Q5: any program git runs (options after the subcommand or repo config such as core.pager, hooksPath, fsmonitor), any git write to the kit path, and a git or cd function/alias from the user's profile (the Bash tool sources a profile snapshot with expand_aliases)",
+      "scenario": "git config core.pager x && git log && bash .claude/hooks/test-hooks.sh runs a program before the kit; none can change the parent cwd except a profile function",
+      "regression": false,
+      "status": "new",
+      "closure": "the PR's known-limits note names the whole class"
+    },
+    {
+      "id": "M3",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/fixtures/_harness/shell-guard.jsonl",
+      "line": 995,
+      "problem": "no row pins find -execdir with a kit after a git chain (denied today only through the outer find segment's non-plain kit entry), nor a quote or backslash after the program word, nor >&file, nor two kit scripts",
+      "scenario": "a mutant widening the fd-dup class or adding quotes to the word class passes every row",
+      "regression": false,
+      "status": "new",
+      "closure": "deny rows git status && find . -execdir bash R \\;, git \"-C\" sub status && bash R, git status >&y && bash R"
+    },
+    {
+      "id": "M4",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "CLAUDE.md",
+      "line": 53,
+      "problem": "prompt copies of the kit-script rule (CLAUDE.md, orchestrate.md, reviewer/verifier/arbiter.md) stay stricter than the hook (spec OUT, by design)",
+      "scenario": "agents following their prompt never use the new form",
+      "regression": false,
+      "status": "new",
+      "closure": "recorded as stricter by design; aligned in a later pass if measured stops show it matters"
+    }
+  ]
+}
