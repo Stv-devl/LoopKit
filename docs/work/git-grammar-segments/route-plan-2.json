@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F7",
+      "severity": "Major",
+      "claim": "loose is never set where the shell branch leaves without walking a -c text (bash <<< 'git add -A', bash -O extglob -c '...') or where eval / a shell -c is skipped at the depth cap, so a hidden git add or commit passes where it asks today",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": "Contracts set loose when the shell branch leaves without walking a -c text and a remaining token matches the loose test, and when eval or a shell -c is skipped at the depth cap; rows bash <<< 'git add -A', bash -O extglob -c 'git add -A' and bash -c 'sh -c \"eval eval git add -A\"' ask with reason 'not a plain git call'",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F8",
+      "severity": "Major",
+      "claim": "a git row whose subcommand runs a shell command (rebase -x, submodule foreach, bisect run, filter-branch, difftool --extcmd) is taken as certain, so a git add or commit hidden in its argument passes where it asks today; the spec does not settle whether that argument is a hidden call or another program's text",
+      "p1_class": "b",
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": "proposed answer: such an argument is a hidden call; Contracts set loose on a git row whose subcommand is not in the parser's READ_SUBS and one of whose args matches the loose test; row git rebase -x 'git commit --amend' main asks 'not a plain git call' while G14.26 (log) still passes",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

@@ -163,7 +163,10 @@ de la passe et sa PR, sous leur forme exacte, quand ton go au gate du plan a éc
 le record de boucle et que la branche par défaut a sa barrière serveur
 (`/loop:ship` `4bis-PR`) —, un commit avec `--amend` (ou
 `--no-verify`, `--all`, `--include`, `--only`, `--patch`, un pathspec), tout
-autre appel qui nomme `git` et `add`, `stage`, `commit` ou `switch`, un
+appel git, hors les formes strictes, dont la sous-commande (alias résolu) est
+`add`, `stage`, `commit` ou `switch`, tout autre appel git non lecture seule, ou
+portant un `-c`, un préfixe d'environnement ou une substitution de processus, qui
+nomme ces mots, une ligne que le hook ne peut pas lire, un
 `switch`/`checkout` avec
 `--discard-changes` (ou `--force`, `-C`), un `rm -r`, et les écritures sur les
 chemins gardés (`docs/ADAPTATION.md` § 14). Les appels git qui perdent du

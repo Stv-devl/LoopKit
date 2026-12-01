@@ -187,10 +187,13 @@ Never push or open a PR "to be helpful" if the user only asked to commit.
    backtick or `\` in the message. That form runs without a prompt, and so do
    `git commit -m '<one line>'`, an unquoted `git commit -m <word>` and, for another tree,
    `git -C <tree> commit -m "<one line>"`; a new branch is `git switch -c <branch>`, alone too.
-   Whatever the caller hands you, a body asked by the caller goes into the PR body, never into the commit. The git hook asks
-   on anything else that names add, stage, commit or switch, including `--amend`,
+   Whatever the caller hands you, a body asked by the caller goes into the PR body, never into the commit. Outside those strict forms, the git hook asks
+   on a git call whose subcommand (alias resolved) is add, stage, commit or switch,
+   on any other git call that is not read-only (status, diff, log, show...) or carries
+   a `-c`, an environment prefix or a process substitution, and names those words,
+   and whenever it cannot read the line. A commit with `--amend`,
    `--no-verify`, `--all`, `--include`, `--only`, `--patch`, `--interactive`
-   and a pathspec.
+   or a pathspec asks too.
 4. The pass's own push and PR: run the exact forms of the gate above and report
    the URL; the hook asks when it must. Any other remote action: draft the
    message, **show it, ask, then run**.

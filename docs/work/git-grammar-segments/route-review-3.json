@@ -1,0 +1,97 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "P1",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1826,
+      "problem": "a brace-expanded program word ({git,commit,-am,x}) is not git, not loose, and { is not in grammar_uncertain's character check (deliberate obfuscation, known limit)",
+      "scenario": "{git,commit,-am,x}: main asks, now no decision from either guard",
+      "regression": true,
+      "status": "new",
+      "closure": "follow-up: row {git,commit,-am,x} asks with reason 'not a plain git call' (a program word holding { and , is loose)"
+    },
+    {
+      "id": "P2",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1830,
+      "problem": "a GIT_* prefix assignment on a non-git program that runs git (make, pnpm, bash -c, eval) is not scanned: LOOSE_TOKEN reads seg[i:] only",
+      "scenario": "GIT_EXTERNAL_DIFF='git add -A; true' make diff: main asks, now no decision; the bash -c/eval forms are denied by the shell guard",
+      "regression": true,
+      "status": "new",
+      "closure": "follow-up: rows GIT_EXTERNAL_DIFF='git add -A; true' make diff and ... bash -c 'git diff' ask with reason 'not a plain git call' (LOOSE_TOKEN scans the whole segment, assignments included)"
+    },
+    {
+      "id": "P3",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1800,
+      "problem": "a read-only git call piped into a bare sh is certain in the git guard; the shell guard denies it end to end",
+      "scenario": "git log -1 --format='git commit -am x' | sh: main asks, now no git-hook decision, shell guard denies",
+      "regression": true,
+      "status": "new",
+      "closure": "follow-up, optional: a SHELLS program with no -c and no script operand is loose; row git log -1 --format='git commit -am x' | sh asks"
+    },
+    {
+      "id": "P4",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 351,
+      "problem": "inline programs passing git as an argument list (['git','commit']) do not match LOOSE_TOKEN; the shell guard's inline-program deny covers them",
+      "scenario": "python3 -c \"subprocess.run(['git','commit','-am','x'])\": main asks, now no git-hook decision, shell guard denies",
+      "regression": true,
+      "status": "new",
+      "closure": "follow-up: none needed while the shell guard's inline-program deny stands"
+    },
+    {
+      "id": "P5",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 43,
+      "problem": "the header comment's list of uncertainty causes omits the batch-2 causes (prefix assignment, assignment-only segment, process substitution)",
+      "scenario": "a maintainer reading the list as exhaustive removes one of the new arms",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up: the header names the prefix assignment, the assignment-only segment and the process substitution"
+    },
+    {
+      "id": "P6",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/ADAPTATION.md",
+      "line": 560,
+      "problem": "the three docs omit the GIT_DIR/GIT_WORK_TREE exemption and the assignment-only segment, and do not say the words are read on the whole line",
+      "scenario": "x=1; git log --grep commit asks though the doc names no cause on that call",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up: the passages say 'un préfixe d'environnement autre que GIT_DIR/GIT_WORK_TREE' and that the words are read on the whole line"
+    },
+    {
+      "id": "P7",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "other",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1700,
+      "problem": "an attached -c (git -calias.diff=...) is not read as a config; inert, git rejects the attached form",
+      "scenario": "git -calias.diff='!git commit -am x' diff passes; git exits 129",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up: none needed; or row git -calias.diff='!git commit -am x' diff asks"
+    }
+  ]
+}
