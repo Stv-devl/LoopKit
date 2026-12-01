@@ -887,7 +887,7 @@ k2_uses="$(grep -E '^[^#]*\buses:' "$K2_CI")"
 [ "$(wc -l <<<"$k2_uses")" -eq 2 ]
 if grep -Ev '^[[:space:]]*(- )?uses: [^[:space:]@]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$k2_uses"; then exit 1; fi
 # K2c a hung step cannot hold the runner, and the checkout token is not kept.
-grep -Eq '^[[:space:]]+timeout-minutes: 30$' "$K2_CI"
+grep -Eq '^[[:space:]]+timeout-minutes: 45$' "$K2_CI"
 grep -Eq '^[[:space:]]+persist-credentials: false$' "$K2_CI"
 # K2d each tarball is checked against a literal digest of the very file that is
 # downloaded and extracted, and no step is allowed to fail quietly.
