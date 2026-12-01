@@ -37,10 +37,13 @@
 #          add dry-run's preconditions), a fetch into a local branch, upload-pack,
 #          update-head-ok, an alias's worktree add outside .claude/worktrees/;
 #          deny a checkout/restore that rewrites a test-first module or a test
-#   pass → a call naming `git` and add, stage, commit or switch passes only as
-#          one whole strict form (`grammar_strict`); anything else asks, as the
-#          last decision. The parser keeps the denies and the specific asks; it
-#          never decides a pass for such a call.
+#   pass → a git call whose subcommand (alias resolved) is add, stage, commit
+#          or switch passes only as one whole strict form (`grammar_strict`);
+#          anything else asks, as the last decision. When the parsed calls are
+#          uncertain (a call that is not read-only, a `-c` value, a hidden
+#          or unread call), the words `git` and add/stage/commit/switch
+#          trigger it. The parser keeps the denies and the specific asks;
+#          it never decides a pass for such a call.
 #
 # When its parser cannot be trusted (python3 missing or failing, no end
 # marker, a top-level parse failure) or a call holds more than 50 git calls,
@@ -344,7 +347,8 @@ MAX_ALIAS_HOPS = 5
 LOST_UNCOMMITTED = "every uncommitted change there is lost, and no commit or stash holds it"
 rows = []
 state = {"capped": False, "unread": False, "deadline": None, "cd": False, "prior": False,
-         "builtins": None, "common": {}, "cd_dirs": set(), "cd_unread": False}
+         "builtins": None, "common": {}, "cd_dirs": set(), "cd_unread": False, "loose": False}
+LOOSE_TOKEN = re.compile(r"(^|[^A-Za-z0-9_])git[ \t]")
 
 
 def strip_comments(text):
@@ -1669,8 +1673,10 @@ def parse_git(seg, start, base, assigns):
             git_dir = value
         elif name == "GIT_WORK_TREE":
             work_tree = value
-        elif name.startswith("GIT_CONFIG"):
-            alias_cfg = 1
+        else:
+            state["loose"] = True
+            if name.startswith("GIT_CONFIG"):
+                alias_cfg = 1
     while i < len(seg) and seg[i].startswith("-"):
         opt = seg[i]
         name, eq, value = opt.partition("=")
@@ -1696,7 +1702,10 @@ def parse_git(seg, start, base, assigns):
             if hides_config(value):
                 alias_cfg = 1
     if i >= len(seg):
+        state["loose"] = True
         return
+    if seg[i] not in READ_SUBS or configs:
+        state["loose"] = True
     if work_tree:
         directory = os.path.join(directory, work_tree)
     elif git_dir:
@@ -1763,11 +1772,15 @@ def walk(text, base, depth):
             for tok in seg:
                 if "$(" in tok or "`" in tok:
                     nested(tok.replace("$(", " ( ").replace("`", " ; "), base, depth + 1)
+        if any("<(" in tok or ">(" in tok for tok in seg):
+            state["loose"] = True
         i = 0
         while i < len(seg) and (seg[i] in PREFIXES or is_assignment(seg[i])):
             i += 1
         if i >= len(seg):
             pending = any(is_assignment(t) for t in seg)
+            if pending:
+                state["loose"] = True
             continue
         pending = not quiet_git(seg, i)
         prog = seg[i]
@@ -1781,9 +1794,12 @@ def walk(text, base, depth):
         if prog == "eval":
             if depth < 3:
                 nested(" ".join(seg[i + 1:]), base, depth + 1)
+            else:
+                state["loose"] = True
             continue
         if os.path.basename(prog) in SHELLS:
             j = i + 1
+            walked = False
             while j < len(seg):
                 flag = seg[j]
                 if flag in ("-o", "+o"):
@@ -1794,15 +1810,26 @@ def walk(text, base, depth):
                     if "c" in flag[1:] and flag.startswith("-"):
                         if depth < 3 and j + 1 < len(seg):
                             nested(seg[j + 1], base, depth + 1)
+                            walked = True
+                            if seg[j + 1].startswith("-"):
+                                state["loose"] = True
+                        elif j + 1 < len(seg):
+                            state["loose"] = True
                         break
                     j += 1
                 else:
                     break
+            if not walked and any(t == "git" or t.endswith("/git") or LOOSE_TOKEN.search(t)
+                                  for t in seg[i + 1:]):
+                state["loose"] = True
             continue
         if prog == "git" or prog.endswith("/git"):
             parse_git(seg, i + 1, base, [t for t in seg[:i] if is_assignment(t)])
         elif any(t == "git" or t.endswith("/git") for t in seg[i + 1:]):
             state["unread"] = True
+        elif os.path.basename(prog).endswith("git") or os.path.basename(prog).startswith("git-") \
+                or any(LOOSE_TOKEN.search(t) for t in seg[i:]):
+            state["loose"] = True
     if pending:
         state["prior"] = True
 
@@ -1922,6 +1949,8 @@ else:
     if state["capped"]:
         out.extend(fallback_rows(sys.argv[1], base_dir, strict=True))
         out.extend(raw_rows(sys.argv[1], base_dir) + ["UNPARSABLE"])
+if state["loose"]:
+    out.append("#loose")
 out.append(f"#end\t{len(out)}")
 print("\n".join(out))
 PY
@@ -1931,11 +1960,19 @@ PY
 # marker last; anything else leaves PARSED empty and arms the floor below.
 PARSE_FAILED=0
 PARSE_TRUSTED=0
+GIT_LOOSE=0
 cwk_tdd_load || true
 if command -v python3 >/dev/null 2>&1 && PARSED=$(parse_segments "$COMMAND" "$BASE_DIR") \
    && [[ "${PARSED##*$'\n'}" =~ ^#end$'\t'[0-9]+$ ]]; then
     PARSE_TRUSTED=1
     if [[ "$PARSED" == *$'\n'* ]]; then PARSED="${PARSED%$'\n'*}"; else PARSED=""; fi
+    if [[ "$PARSED" == "#loose" ]]; then
+        GIT_LOOSE=1
+        PARSED=""
+    elif [[ "$PARSED" == *$'\n#loose' ]]; then
+        GIT_LOOSE=1
+        PARSED="${PARSED%$'\n#loose'}"
+    fi
 else
     PARSED=""
     PARSE_FAILED=1
@@ -2457,8 +2494,34 @@ if [[ "$PARSE_FAILED" -eq 1 ]]; then
     fi
 fi
 
-grammar_triggered() {
+grammar_word() {
     [[ "$1" =~ git($|[^A-Za-z0-9_]) ]] && [[ "$1" =~ (^|[^A-Za-z0-9_])(add|stage|commit|switch)($|[^A-Za-z0-9_]) ]]
+}
+
+grammar_words() {
+    grammar_word "$BLANK" || grammar_word "$BLANK_NORM"
+}
+
+# True when the parsed rows may not list every git call: the word test decides then.
+grammar_uncertain() {
+    [[ "$PARSE_TRUSTED" -ne 1 || "$PARSE_FAILED" -eq 1 || "$GIT_LOOSE" -eq 1 ]] && return 0
+    [[ "$BLANK" == *[\$\`\\]* || "$COMMAND" == *$'\r'* ]] && return 0
+    printf '%s\n' "$PARSED" | awk -F'\t' '$1 ~ /^\?/ { found = 1 } END { exit !found }'
+}
+
+# The grammar ask fires on a parsed git call whose effective subcommand is add,
+# stage, commit or switch, and on the word test whenever the parsed calls are
+# uncertain (a call that is not read-only counts as uncertain).
+grammar_triggered() {
+    local sub dir rest
+    while IFS=$'\t' read -r sub dir rest; do
+        [[ -z "$sub" || "$sub" == '?'* || "$sub" == UNPARSABLE ]] && continue
+        effective_sub "$sub" "$dir"
+        case "$EFF_SUB" in
+            add|stage|commit|switch) return 0 ;;
+        esac
+    done <<< "$PARSED"
+    grammar_uncertain && grammar_words
 }
 
 grammar_value_ok() {
@@ -2513,7 +2576,7 @@ grammar_strict() {
 grammar_decide() {
     # Under a UTF-8 locale, [A-Za-z0-9] in a bash regex also matches non-ASCII letters.
     local LC_ALL=C
-    grammar_triggered "$BLANK" || grammar_triggered "$BLANK_NORM" || return 0
+    grammar_triggered || return 0
     if grammar_strict "$COMMAND"; then
         # `git -C <tree> commit -m "<one line>"` has no settings allow (no inner `*` in
         # an allow): every deny above has run, so the strict form is allowed here.

@@ -214,8 +214,8 @@
 {"id":"G14.24","verdict":"deny","setup":"secrets","command":"git add -f .env.local & echo x","reason":"--force"}
 {"id":"G14.25","verdict":"deny","cwd":"__MAIN_TREE__","command":"git commit -m \"x\"","reason":"never commit on 'main'"}
 {"id":"G14.43","verdict":"ask","command":"git commit -m x --amend && echo y","reason":"uses --amend"}
-{"id":"G14.26","verdict":"ask","command":"git log --grep \"git add\"","reason":"not a plain git call"}
-{"id":"G14.69","verdict":"ask","command":"git diff src/commit.ts","reason":"not a plain git call"}
+{"id":"G14.26","verdict":"pass","command":"git log --grep \"git add\""}
+{"id":"G14.69","verdict":"pass","command":"git diff src/commit.ts"}
 {"id":"G14.70","verdict":"ask","command":"git worktree add ../x","reason":"not a plain git call"}
 {"id":"G14.71","verdict":"ask","command":"/usr/bin/git add -A","reason":"not a plain git call"}
 {"id":"G14.72","verdict":"ask","command":"git$x add -A","reason":"not a plain git call"}
@@ -253,7 +253,7 @@
 {"id":"G14.123","verdict":"ask","command":"git status && git stage","reason":"not a plain git call"}
 {"id":"G14.124","verdict":"ask","command":"git commit","reason":"not a plain git call"}
 {"id":"G14.125","verdict":"ask","command":"echo add -A | xargs git","reason":"not a plain git call"}
-{"id":"G14.126","verdict":"ask","command":"grep -rn add --exclude-dir=.git .","reason":"not a plain git call"}
+{"id":"G14.126","verdict":"pass","command":"grep -rn add --exclude-dir=.git ."}
 {"id":"G14.127","verdict":"pass","command":"git commit -m feat:x"}
 {"id":"G14.128","verdict":"pass","command":"git commit -m 'a\"b'"}
 {"id":"G14.129","verdict":"pass","command":"git log -- src/unstage.ts"}
@@ -716,3 +716,48 @@
 {"id":"G23.21","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"réponse a b\" && gh pr create --base main","reason":"acts on a pull request"}
 {"id":"G23.23","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'}\"'}\" ; gh pr create --base main #'","reason":"acts on a pull request"}
 {"id":"G23.22","verdict":"ask","command":"python3 .claude/hooks/kit-attempts.py fail x review \"${x:-'\"'}\" ; gh pr create --base main #'","reason":"acts on a pull request"}
+{"id":"G24.01","verdict":"pass","command":"git status && python3 .claude/hooks/kit-pr-assets.py commit x"}
+{"id":"G24.02","verdict":"pass","command":"git status && python3 .claude/hooks/kit-gate-route.py diff docs/work/add-login/plan.md fix"}
+{"id":"G24.03","verdict":"pass","command":"git log --grep commit"}
+{"id":"G24.04","verdict":"pass","command":"git diff -- docs/switch.md"}
+{"id":"G24.05","verdict":"ask","command":"git status && git commit -m x","reason":"not a plain git call"}
+{"id":"G24.06","verdict":"ask","command":"git switch main","reason":"not a plain git call"}
+{"id":"G24.07","verdict":"ask","command":"git ci -m x","reason":"not a plain git call"}
+{"id":"G24.08","verdict":"ask","command":"git status && git worktree add ../x","reason":"not a plain git call"}
+{"id":"G24.09","verdict":"ask","command":"git -C __FEAT_TREE__ commit -m y && git status","reason":"not a plain git call"}
+{"id":"G24.10","verdict":"ask","command":"echo $(git commit -m x)","reason":"not a plain git call"}
+{"id":"G24.11","verdict":"ask","command":"eval \"git commit -m x\"","reason":"not a plain git call"}
+{"id":"G24.12","verdict":"ask","command":"git status && echo $HOME commit","reason":"not a plain git call"}
+{"id":"G24.13","verdict":"ask","command":"timeout 5 git status && echo commit","reason":"not a plain git call"}
+{"id":"G24.14","verdict":"ask","command":"timeout 5 bash -c 'git add -A'","reason":"not a plain git call"}
+{"id":"G24.15","verdict":"ask","command":"xargs sh -c 'git commit -m x'","reason":"not a plain git call"}
+{"id":"G24.16","verdict":"ask","command":"nice -n 5 bash -c 'git add -A'","reason":"not a plain git call"}
+{"id":"G24.17","verdict":"ask","command":"git frobnicate commit","reason":"not a plain git call"}
+{"id":"G24.18","verdict":"ask","command":"bash <<< 'git add -A'","reason":"not a plain git call"}
+{"id":"G24.19","verdict":"ask","command":"bash -O extglob -c 'git add -A'","reason":"not a plain git call"}
+{"id":"G24.20","verdict":"ask","command":"bash -c 'sh -c \"eval eval git add -A\"'","reason":"not a plain git call"}
+{"id":"G24.21","verdict":"ask","command":"git rebase -x 'git commit --amend' main","reason":"not a plain git call"}
+{"id":"G24.22","verdict":"ask","command":"git bisect run git add -A","reason":"rewrites the work tree"}
+{"id":"G24.23","verdict":"ask","command":"git for-each-repo --config=maintenance.repo commit -am x","reason":"not a plain git call"}
+{"id":"G24.24","verdict":"ask","command":"git rebase -x'git commit --amend' main","reason":"not a plain git call"}
+{"id":"G24.25","verdict":"ask","command":"git submodule foreach git add -A","reason":"not a plain git call"}
+{"id":"G24.26","verdict":"ask","command":"git ci -m \"$x\"","reason":"not a plain git call"}
+{"id":"G24.27","verdict":"ask","command":"git ci -m x && timeout 5 git status","reason":"not a plain git call"}
+{"id":"G24.28","verdict":"ask","command":"git update-index --add .env.local","reason":"not a plain git call"}
+{"id":"G24.29","verdict":"ask","command":"git commit-tree HEAD^{tree} -m x","reason":"not a plain git call"}
+{"id":"G24.30","verdict":"ask","command":"git notes add -m x","reason":"not a plain git call"}
+{"id":"G24.31","verdict":"ask","command":"git frobnicate && git ci -m x","reason":"not a plain git call"}
+{"id":"G24.32","verdict":"ask","command":"git -c diff.external='git commit -am x #' diff","reason":"not a plain git call"}
+{"id":"G24.33","verdict":"ask","command":"git -c core.fsmonitor='git add -A #' status","reason":"not a plain git call"}
+{"id":"G24.34","verdict":"ask","command":"git rebase -x \"gi''t commit --amend\" main","reason":"not a plain git call"}
+{"id":"G24.35","verdict":"ask","setup":"nopy","command":"git frobnicate commit","reason":"not a plain git call"}
+{"id":"G24.36","verdict":"ask","command":"/usr/lib/git-core/git-commit -m x","reason":"not a plain git call"}
+{"id":"G24.37","verdict":"ask","command":"bash -c -- 'git commit -am x'","reason":"not a plain git call"}
+{"id":"G24.38","verdict":"ask","command":"echo x\r#; git commit -m x","reason":"not a plain git call"}
+{"id":"G24.39","verdict":"ask","command":"git wa .claude/worktrees/x -b feat/y && git ci -m y","reason":"not a plain git call"}
+{"id":"G24.40","verdict":"ask","command":"GIT_EXTERNAL_DIFF='git add -A; true' git diff","reason":"not a plain git call"}
+{"id":"G24.41","verdict":"ask","command":"env GIT_EXTERNAL_DIFF='git commit -am x #' git diff","reason":"not a plain git call"}
+{"id":"G24.42","verdict":"ask","command":"GIT_EXTERNAL_DIFF='git add -A; true'; export GIT_EXTERNAL_DIFF; git diff","reason":"not a plain git call"}
+{"id":"G24.43","verdict":"ask","command":"git diff <(git commit -am x)","reason":"not a plain git call"}
+{"id":"G24.44","verdict":"ask","command":"git log -p <(git add -A)","reason":"not a plain git call"}
+{"id":"G24.45","verdict":"ask","command":"bash run.sh git add -A","reason":"not a plain git call"}

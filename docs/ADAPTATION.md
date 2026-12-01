@@ -554,10 +554,15 @@ ligne : `git add [--] <chemins>`,
 `git commit -m "<une ligne>"` ou entre apostrophes, et `git switch -c <branche>`.
 `git -C <arbre> add …` et `git stage`, son synonyme, passent le hook aux mêmes règles mais aucune autorisation P1 ne les couvre : ils demandent ton accord. Un chemin s'écrit en ASCII sans
 espace, n'est ni `.` ni un dossier et ne contient pas `..` ; un message ne contient
-ni `$`, ni accent grave, ni `\`, ni son guillemet. Tout autre appel qui nomme `git`
-et `add`, `stage`, `commit` ou `switch` demande ton accord, même sans danger
-(`git diff src/commit.ts`), car le hook ne cherche plus à lire le shell : un `mv`,
-`sed -i`, `rm` ou `cp` glissé dans l'appel changerait ce qui est stagé. Il
+ni `$`, ni accent grave, ni `\`, ni son guillemet. Hors ces formes strictes (`git commit -m "<une ligne>"` passe sans invite), le
+hook demande ton accord sur un appel git dont la sous-commande (alias résolu) est
+`add`, `stage`, `commit` ou `switch`, sur tout autre appel git qui n'est pas en
+lecture seule (`status`, `diff`, `log`, `show`…) ou qui porte un `-c`, un
+préfixe d'environnement ou une substitution de processus, et nomme ces mots, et
+chaque fois qu'il ne peut pas lire la ligne. `git diff src/commit.ts` est un
+appel en lecture seule qui ne demande rien. Un `-c`, une variable d'environnement
+ou une substitution de processus peut faire lancer une autre commande git par
+l'appel, qui changerait ce qui est stagé. Il
 demande aussi ton accord sur `--amend`, `--no-verify`, `--all`, `--include`,
 `--only`, `--patch`, `--interactive`, un commit avec un pathspec,
 `--discard-changes`, `--force` et `--force-create`. Sans python3, sur une

@@ -1,0 +1,123 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "N1",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1670,
+      "problem": "a prefix assignment on a read-only git call (GIT_EXTERNAL_DIFF, the environment twin of R5's diff.external) is not loose, and an assignment-only segment followed by export is not either, so the word test is skipped while git runs the value through sh -c",
+      "scenario": "GIT_EXTERNAL_DIFF='git add -A; true' git diff: main asks 'not a plain git call', now no decision; measured staging a file (and .env.local) with no prompt from either guard",
+      "regression": true,
+      "status": "new",
+      "closure": "rows GIT_EXTERNAL_DIFF='git add -A; true' git diff, env GIT_EXTERNAL_DIFF='git commit -am x #' git diff and GIT_EXTERNAL_DIFF='git add -A; true'; export GIT_EXTERNAL_DIFF; git diff ask with reason 'not a plain git call'"
+    },
+    {
+      "id": "N2",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1705,
+      "problem": "a process substitution <(...) or >(...) in a read-only git call's arguments is one shlex token outside SEPARATOR_CHARS, so the git call inside it is never parsed and the line reads as certain",
+      "scenario": "git diff --stat <(git commit -qm x): main asks 'not a plain git call', now no decision; measured making a commit with no prompt",
+      "regression": true,
+      "status": "new",
+      "closure": "rows git diff <(git commit -am x) and git log -p <(git add -A) ask with reason 'not a plain git call'"
+    },
+    {
+      "id": "R12",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2503,
+      "problem": "the backtick arm and the bare git token arm (:1816) survive mutation; the dead $3 == \"1\" awk arm is still there",
+      "scenario": "mutant without t == \"git\" at :1816: bash run.sh git add -A passes, every row green",
+      "regression": false,
+      "status": "not-fixed",
+      "closure": "row bash run.sh git add -A asks with reason 'not a plain git call'; the $3 == \"1\" arm is removed"
+    },
+    {
+      "id": "N3",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1705,
+      "problem": "GIT_PAGER='git add -A;cat' git -p log passes; git starts no pager without a tty, so it does not run under the Bash tool today",
+      "scenario": "GIT_PAGER='git add -A;cat' git -p log: main asks, now passes (inert without a tty)",
+      "regression": true,
+      "status": "new",
+      "closure": "covered by N1's closure: any GIT_* prefix other than GIT_DIR/GIT_WORK_TREE leaves the line loose"
+    },
+    {
+      "id": "N4",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/fixtures/_harness/git-guard.jsonl",
+      "line": 740,
+      "problem": "G24.22 asks through kit_verdict in the installed fixture, so it does not pin R1's bisect closure",
+      "scenario": "G24.22 stays green with :1705 reverted",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up: a non-installed (kit source) setup row git bisect run git add -A asks with reason 'not a plain git call'"
+    },
+    {
+      "id": "N5",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2503,
+      "problem": "the $1 == \"UNPARSABLE\" awk arm is dead: an UNPARSABLE row already set PARSE_FAILED",
+      "scenario": "mutant without the arm changes no result",
+      "regression": false,
+      "status": "new",
+      "closure": "the arm is removed and the suite stays green"
+    },
+    {
+      "id": "N6",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "maintainability",
+      "path": "docs/work/git-grammar-segments/plan.md",
+      "line": 123,
+      "problem": "the plan's Test plan stops at G24.21; G24.22-G24.39 and their deviations live only in the git-ignored handoff",
+      "scenario": "a reader of the committed plan cannot see the fix-batch rows",
+      "regression": false,
+      "status": "new",
+      "closure": "## Test plan lists G24.22 onward with their deviations"
+    },
+    {
+      "id": "N7",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/ADAPTATION.md",
+      "line": 557,
+      "problem": "the R8 wording dropped 'autre/anything else' (it now contradicts the strict commit form), never mentions -c, and leaves a non sequitur about mv/sed -i",
+      "scenario": "a reader expects a prompt on git commit -m \"x\", which runs without one",
+      "regression": false,
+      "status": "new",
+      "closure": "the three passages exclude the strict forms, mention a -c on a read-only call, and the mv/sed sentence keeps its reason"
+    },
+    {
+      "id": "N8",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1825,
+      "problem": "LOOSE_TOKEN reads raw tokens, so a quote-split gi''t inside a non-git program's argument is not loose (a quoting contortion, known limit)",
+      "scenario": "xargs sh -c \"gi''t commit -am x\": main asks, now passes",
+      "regression": true,
+      "status": "new",
+      "closure": "follow-up: row xargs sh -c \"gi''t commit -am x\" asks with reason 'not a plain git call', or recorded as a known limit"
+    }
+  ]
+}

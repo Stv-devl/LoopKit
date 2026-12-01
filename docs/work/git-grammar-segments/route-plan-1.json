@@ -1,0 +1,45 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Critical",
+      "claim": "a git call inside a -c string under a non-prefix wrapper (timeout 5 bash -c 'git add -A', xargs sh -c 'git commit ...', nice -n 5 bash -c ...) yields no parsed row and no uncertainty signal, so the new trigger lets it pass where today it asks",
+      "p1_class": "d",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the parser marks a line loose when a segment that is not a parsed git call carries a token holding 'git' followed by a blank, or its program's basename ends in git; a loose line keeps the word trigger; ask rows for the three commands with reason 'not a plain git call'; G14.26 stays a parsed git log and flips",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "G14.76 xgit add -A and G14.138 git -C __FEAT_TREE__&id add src/x.ts would flip ask to pass, against the AC that every other row keeps its verdict",
+      "p1_class": "d",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "option (b): the loose signal covers a program whose basename ends in git and a git call with no subcommand, so both rows keep their ask; no AC change",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "the test plan has no row for git -C x commit -m y && ..., echo $(git commit -m x) or eval \"git commit -m x\", all named by an AC",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "three ask rows with reason 'not a plain git call'",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}
