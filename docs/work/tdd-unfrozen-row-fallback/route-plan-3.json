@@ -1,0 +1,8 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {"id": "Q12", "severity": "Minor", "claim": "Vigilance says an uncaught Python exception exits 1 and passes, contradicting the _crash_envelope line (ask)", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q13", "severity": "Minor", "claim": "a project-list id line naming a worktree file enters rows mode but its ids are read from the worktree list, so the named id is not honoured (errs toward deny); no case pins it", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

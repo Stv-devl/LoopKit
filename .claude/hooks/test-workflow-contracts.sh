@@ -2102,6 +2102,17 @@ pk PK71.13 has_in "$pk_light" 'the one read this command does, and research'
 pk_oov="$(section "$CRITIC" '**Out-of-view additions' 'Every Critical and Major carries' || true)"
 pk PK71.7g has_in "$pk_oov" 'reported `kind: vigilance`, Minor'
 pk PK71.7h has_in "$pk_oov" 'Never a class (a)-(d) finding'
+# RFC1 (tdd-unfrozen-row-fallback): the `.tdd-unfrozen` id-line shape is one string in three readers.
+rfc1_same() {
+    local rec lib sh
+    rec="$(sed -n 's/^UNFROZEN_LINE_RE = re\.compile(r"\(.*\)")$/\1/p' "$ROOT/.claude/hooks/loop-record.py")"
+    lib="$(sed -n 's/^UNFROZEN_LINE_RE = re\.compile(r"\(.*\)")$/\1/p' "$ROOT/addons/fastapi/hooks/tdd_py_lib.py")"
+    sh="$(sed -n "s/^UNFROZEN_LINE_RE='\(.*\)'\$/\1/p" "$ROOT/.claude/hooks/tdd-freeze-tests.sh")"
+    [[ -n "$rec" && "$rec" == "$lib" && "$rec" == "$sh" ]] || return 1
+    [[ "$(grep -cF -- "$rec" "$ROOT/.claude/hooks/tdd-freeze-tests.sh")" -eq 1 ]] || return 1
+    [[ "$(grep -cF -- "$rec" "$ROOT/addons/fastapi/hooks/tdd_py_lib.py")" -eq 1 ]]
+}
+pk RFC1 rfc1_same
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK71: failing, see above' >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'

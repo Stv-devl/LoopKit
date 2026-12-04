@@ -363,17 +363,33 @@ def main() -> None:
         sys.exit(0)
 
     rows = {}
+    id_rows = id_line_inert = False
     auto, granted, refused_ids = lib.loop_auto(file_path)
     if auto:
         if lib.is_unfrozen(file_path) or lib.rows_entry(file_path):
             rows = {**granted, **lib.loop_rows(file_path)}
-    elif lib.is_unfrozen(file_path):
-        rows = lib.loop_rows(file_path)
-        if not rows:
-            sys.exit(0)
-    elif lib.rows_entry(file_path):
-        rows = lib.loop_rows(file_path)
-    rows_mode = bool(rows) or bool(refused_ids)
+    else:
+        kind, whole = lib.listing_kind(file_path), True
+        if kind == "none":
+            kind, whole = lib.listing_kind(file_path, worktree=True), False
+        if kind == "bare":
+            rows = lib.loop_rows(file_path)
+            if not rows and whole:
+                sys.exit(0)
+        elif kind == "ids":
+            if lib.record_valid(file_path):
+                rows = lib.loop_rows(file_path)
+                id_rows = True
+            else:
+                id_line_inert = True
+    rows_mode = bool(rows) or bool(refused_ids) or id_rows
+    inert_note = (
+        "'.claude/.tdd-unfrozen' names this file only by case-id lines, and an id line unfreezes "
+        "nothing without its pass's valid loop record (absent, invalid, another branch or a detached "
+        "HEAD). Outside a pass, unfreeze the whole file with a bare path line and a reason — "
+        "'%s  <reason>', no case id (that write asks you).\n\n" % file_path
+        if id_line_inert else ""
+    )
 
     try:
         with open(abs_test, encoding="utf-8") as fh:
@@ -414,6 +430,7 @@ def main() -> None:
         if rows_mode:
             rows_verdict()
         lib.deny(
+            inert_note +
             "TDD: %s is frozen — it was validated at the /loop:plan gate and proved red, "
             "and a wholesale overwrite rewrites assertions with nothing watching.\n\n"
             "Adding a case is allowed, as an Edit that inserts after the last line of "
@@ -453,6 +470,7 @@ def main() -> None:
         rows_verdict()
     if refused:
         lib.deny(
+            inert_note +
             "TDD: %s is frozen and this edit is not a pure insertion — %s.\n\n"
             "Allowed: appending a case. Anchor on the WHOLE last line of the previous "
             "case (an `assert` line is fine — that is what the last line of a case is), "

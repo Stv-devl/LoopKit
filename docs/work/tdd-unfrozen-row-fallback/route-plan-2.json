@@ -1,0 +1,11 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "Q7", "severity": "Major", "claim": "step 5bis rewrites ship.md:251-252 (4bis-local, record still valid) on the false premise that the record is gone; the id line already works there and a bare line breaks or widens the recovery", "p1_class": "d", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "step 5bis, Pour toi and the Files row drop the ship.md rewrite; ship.md:251-252 stays as is", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q8", "severity": "Minor", "claim": "bash unfrozen_kind must return none for an absent list (LP56 pins it)", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q9", "severity": "Minor", "claim": "a Python crash becomes an ask via _crash_envelope, not exit 1; the moi branch must call listing_kind, not is_unfrozen, for RFP8 to deny", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q10", "severity": "Minor", "claim": "listed ids come from ROWS_LIST, not the list that named the file; contract wording implicit", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q11", "severity": "Minor", "claim": "the new comment_row_lines docstring understates why commenting matters (a live id line revives under the next valid record)", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}
