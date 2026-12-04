@@ -69,7 +69,19 @@ deny() { decide "deny" "$1"; }
 # `ask` is not a block: it forces the permission prompt back in front of the user
 # even when the command would otherwise be auto-approved. Same idiom as
 # enforce-git-workflow.sh.
-ask()  { decide "ask"  "$1"; }
+ask()  { decide "ask"  "$1$(guard_ledger_note)"; }
+
+# guard_ledger_note: the paragraph an ask carries when the command also writes ledgered auto targets
+# (GUARD_AUTO_LEDGER, set below); an asking command records none of them (the ledger is written last).
+guard_ledger_note() {
+    local n="${#GUARD_AUTO_LEDGER_SHOW[@]}" i list=""
+    [[ "$n" -gt 0 ]] || return 0
+    for ((i = 0; i < n && i < 3; i++)); do
+        list+="${list:+, }${GUARD_AUTO_LEDGER_SHOW[$i]}"
+    done
+    [[ "$n" -le 3 ]] || list+=", …"
+    printf '\\n\\nAlso written by this command, with no auto ledger row since it asks: %s.' "$list"
+}
 
 # =============================================================================
 # WORKTREES - a worktree is deleted by git, never by rm
@@ -232,14 +244,19 @@ HOOK_DIR="$(dirname "${BASH_SOURCE[0]}")"
 GUARD_BASE="$(jq -r '.cwd // empty' <<<"$INPUT")"
 [[ -n "$GUARD_BASE" ]] || GUARD_BASE="${CLAUDE_PROJECT_DIR:-}"
 [[ -n "$GUARD_BASE" ]] || GUARD_BASE="$PWD"
-# Auto mode (docs/specs/auto-mode.md V8), read once from the command's tree: a `denied` target is
-# denied, a `ledgered` one is written with no guarded ask and recorded, `.tdd-unfrozen` is never
-# written from the shell, and every other guard ask below becomes a blocked stop.
-GUARD_AUTO=0 GUARD_AUTO_DENY="" GUARD_AUTO_LEDGER=()
+# Auto mode (docs/specs/auto-mode.md V8). A guarded write target follows the record of the tree that
+# owns it (guard_guarded): a `denied` target is denied, a `ledgered` one is written with no guarded
+# ask and recorded in its own tree's record, `.tdd-unfrozen` is never written from the shell, and
+# any other guarded target in an auto tree is a blocked stop. GUARD_AUTO is the command's own (cwd)
+# tree: it decides the asks that are not about one target (ask_or_block). The ledger is written last,
+# only for a command that goes ahead.
+GUARD_AUTO=0 GUARD_AUTO_DENY="" GUARD_AUTO_LEDGER=() GUARD_AUTO_LEDGER_ABS=() GUARD_AUTO_LEDGER_SHOW=()
+GUARD_ASK_G_AUTO=0 GUARD_ASK_G_AUTO_SHOW="" GUARD_TREE_MODES=""
 if GUARD_AUTO_TREE="$(git -C "$GUARD_BASE" rev-parse --show-toplevel 2>/dev/null)" \
     && [[ -f "$GUARD_AUTO_TREE/.claude/.loop-record.json" ]] && cwk_auto_mode "$GUARD_AUTO_TREE"; then
     GUARD_AUTO=1
 fi
+[[ -z "$GUARD_AUTO_TREE" ]] || GUARD_TREE_MODES="$GUARD_AUTO_TREE"$'\t'"$GUARD_AUTO"$'\n'
 SECRET_DENY="" SECRET_ASK=""
 # A resolver of another guard API (a partial merge of the .new files) is not trusted: its line 2
 # must be exactly this guard's API, else both calls are skipped and the failure paths below run.
@@ -653,16 +670,61 @@ guard_note_deny() {
     GUARD_DENY_WHY="$2"
 }
 
-# guard_guarded <rel> <verb>: a write to a guarded path. Outside auto mode, the guarded ask. In
-# auto mode: a `denied` path or `.tdd-unfrozen` is a blocked stop, a `ledgered` one is recorded
-# instead of asked (GUARD_AUTO_LEDGER), any other guarded path keeps the ask that becomes a
-# blocked stop below.
+# guard_target_tree <abs>: the tree that owns a resolved target. The project's main tree or a direct
+# child of its .claude/worktrees (the set tdd-freeze-tests.sh accepts), from the deepest existing
+# folder of the path; any other toplevel (a nested repo, no repo, a git failure) gives the command's
+# own tree, GUARD_AUTO_TREE.
+guard_target_tree() {
+    local d="$1" top
+    while [[ "$d" != / && ! -d "$d" ]]; do
+        d="${d%/*}"
+        [[ -n "$d" ]] || d=/
+    done
+    if [[ -n "$GUARD_PROJECT_REAL" ]] && top="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)"; then
+        if [[ "$top" == "$GUARD_PROJECT_REAL" ]] \
+            || [[ "$top" == "$GUARD_PROJECT_REAL"/.claude/worktrees/* \
+                  && "${top#"$GUARD_PROJECT_REAL"/.claude/worktrees/}" != */* ]]; then
+            printf '%s' "$top"
+            return 0
+        fi
+    fi
+    printf '%s' "$GUARD_AUTO_TREE"
+}
+
+# guard_tree_auto <tree>: success when <tree>'s loop record proves auto mode. Read once per tree per
+# command (GUARD_TREE_MODES, seeded with the command's own tree); never call it in a subshell.
+guard_tree_auto() {
+    local tree="$1" line v=0
+    [[ -n "$tree" ]] || return 1
+    while IFS= read -r line; do
+        [[ -n "$line" && "${line%$'\t'*}" == "$tree" ]] || continue
+        [[ "${line##*$'\t'}" == 1 ]]
+        return
+    done <<<"$GUARD_TREE_MODES"
+    if [[ -f "$tree/.claude/.loop-record.json" ]] && cwk_auto_mode "$tree"; then
+        v=1
+    fi
+    GUARD_TREE_MODES+="$tree"$'\t'"$v"$'\n'
+    [[ "$v" == 1 ]]
+}
+
+# guard_guarded <rel> <verb> <abs>: a write to a guarded path, judged by the tree that owns <abs>.
+# Outside auto mode, the guarded ask. In auto mode: a `denied` path or `.tdd-unfrozen` is a blocked
+# stop, a `ledgered` one is recorded instead of asked (GUARD_AUTO_LEDGER, with <abs>), any other
+# guarded path asks, and that ask is a blocked stop (GUARD_ASK_G_AUTO). A target in another tree is
+# shown by its path from the project root.
 guard_guarded() {
-    local rel="$1" verb="$2" class
-    if [[ "$GUARD_AUTO" == 1 ]]; then
+    local rel="$1" verb="$2" abs="${3:-}" class tree="$GUARD_AUTO_TREE" shown auto=0
+    [[ -z "$abs" ]] || tree="$(guard_target_tree "$abs")"
+    guard_tree_auto "$tree" && auto=1
+    shown="$(guard_show "$rel")"
+    if [[ -n "$abs" && "$tree" != "$GUARD_AUTO_TREE" ]]; then
+        shown="${abs#"$GUARD_PROJECT_REAL"/}"
+    fi
+    if [[ "$auto" == 1 ]]; then
         class="$(cwk_auto_class "$rel")"
         if [[ "$class" == denied ]]; then
-            [[ -n "$GUARD_AUTO_DENY" ]] || GUARD_AUTO_DENY="$rel (written by $verb) is not written in auto mode (docs/specs/auto-mode.md V8); a pass that needs it ends in a blocked stop."
+            [[ -n "$GUARD_AUTO_DENY" ]] || GUARD_AUTO_DENY="$shown (written by $verb) is not written in auto mode (docs/specs/auto-mode.md V8); a pass that needs it ends in a blocked stop."
             return 0
         fi
         if [[ "$rel" == .claude/.tdd-unfrozen ]]; then
@@ -671,10 +733,14 @@ guard_guarded() {
         fi
         if [[ "$class" == ledgered ]]; then
             GUARD_AUTO_LEDGER+=("$rel")
+            GUARD_AUTO_LEDGER_ABS+=("${abs:-$tree/$rel}")
+            GUARD_AUTO_LEDGER_SHOW+=("$shown")
             return 0
         fi
+        GUARD_ASK_G_AUTO=1
+        [[ -n "$GUARD_ASK_G_AUTO_SHOW" ]] || GUARD_ASK_G_AUTO_SHOW="$shown written by $verb"
     fi
-    [[ -n "$GUARD_ASK_G" ]] || GUARD_ASK_G="$(guard_show "$rel") written by $verb"
+    [[ -n "$GUARD_ASK_G" ]] || GUARD_ASK_G="$shown written by $verb"
 }
 
 # ask_or_block <message>: the ask, or in auto mode a deny opening `auto mode — blocked stop:`.
@@ -706,6 +772,7 @@ guard_classify_tool() {
                 guard_note_deny "$rel written by $verb" "$GUARD_TEST_WHY"
             elif cwk_is_guarded "$rel"; then
                 [[ -n "$GUARD_ASK_G" ]] || GUARD_ASK_G="$(guard_show "$rel") written by $verb"
+                [[ "$GUARD_AUTO" != 1 ]] || GUARD_ASK_G_AUTO=1
             elif [[ "$verb" == flag-r || "$rel" =~ $GUARD_PROTECTED_RE ]]; then
                 [[ -n "$GUARD_ASK_F" ]] || GUARD_ASK_F="$rel ($verb)"
             fi
@@ -906,7 +973,7 @@ guard_classify() {
                 [[ -n "$GUARD_DENY_CG" ]] || GUARD_DENY_CG="$rel"
             fi
         elif cwk_is_guarded "$rel"; then
-            guard_guarded "$rel" "$verb"
+            guard_guarded "$rel" "$verb" "$target"
         elif [[ "$codegen" != 1 ]]; then
             [[ -n "$GUARD_SHELL_WRITE" ]] || GUARD_SHELL_WRITE="$rel written by $verb"
         fi
@@ -922,7 +989,7 @@ guard_classify() {
     elif [[ "$verb" == flag-r || "$verb" == flag-w || "$verb" == cfg ]]; then
         guard_classify_tool "$verb" "$target" "$rel"
     elif cwk_is_guarded "$rel"; then
-        guard_guarded "$rel" "$verb"
+        guard_guarded "$rel" "$verb" "$target"
     elif [[ "$verb" == mv &&"$rel" =~ $GUARD_PROTECTED_RE ]]; then
         [[ -n "$GUARD_ASK_M" ]] || GUARD_ASK_M="$rel"
     elif [[ ( "$verb" == rm-r || "$verb" == find-delete ) && "$rel" =~ $GUARD_PROTECTED_RE ]]; then
@@ -1087,14 +1154,11 @@ fi
 if [[ "$GUARD_FAILED" == 1 ]] && guard_text_writes; then
     ask "shell guard unavailable: shell_targets.py is missing, broken or python3 is absent, so the write targets of this command cannot be resolved.\\n\\nApprove only if it writes nothing under the kit's guardrails (.claude/, package.json, tsconfig*, vite/vitest/eslint configs, .github/workflows/, the root launchers install.sh, workflow.py, workflow.sh, codex-handoff.sh, addons/). Run /kit:doctor."
 fi
-for GUARD_AUTO_REL in ${GUARD_AUTO_LEDGER[@]+"${GUARD_AUTO_LEDGER[@]}"}; do
-    jq -cn --arg rel "$GUARD_AUTO_REL" --arg abs "$GUARD_AUTO_TREE/$GUARD_AUTO_REL" \
-        '{loop_record_op: "guarded", path: $rel, abs: $abs, tool: "shell"}' \
-        | python3 -I "$HOOK_DIR/loop-record.py" >/dev/null 2>&1 \
-        || deny "auto mode — blocked stop: the shell write of $GUARD_AUTO_REL could not be recorded in the loop record's guarded ledger, so it is not allowed unrecorded."
-done
 if [[ -n "$GUARD_ASK_G" ]]; then
-    ask_or_block "guarded path: $GUARD_ASK_G (kit guardrail; approve only if you meant to change it).\\n\\nWrite files with the Write/Edit tool instead."
+    if [[ "$GUARD_ASK_G_AUTO" == 1 ]]; then
+        deny "auto mode — blocked stop: guarded path: ${GUARD_ASK_G_AUTO_SHOW:-$GUARD_ASK_G} (kit guardrail; approve only if you meant to change it).\\n\\nWrite files with the Write/Edit tool instead."
+    fi
+    ask "guarded path: $GUARD_ASK_G (kit guardrail; approve only if you meant to change it).\\n\\nWrite files with the Write/Edit tool instead."
 fi
 if [[ -n "$GUARD_ASK_S" ]]; then
     ask "This test run rewrites the snapshots ($GUARD_ASK_S).\\n\\n.claude/rules/05-testing.md forbids snapshot updates that bypass Write/Edit. Approve only if the user asked for it."
@@ -1222,6 +1286,19 @@ fi
 # (no readable project.json) keeps its ask in place of a pass, as before.
 if [[ -n "$GUARD_SHELL_WRITE" && "${CWK_CFG_DEGRADED:-0}" != 1 ]]; then
     deny "BLOCKED: shell write into the project: $GUARD_SHELL_WRITE. Write files with the Write/Edit tool."
+fi
+
+# The auto ledger, last: only a command that goes ahead is recorded, each row in the record of the
+# tree that owns its target (loop-record.py finds it from `abs`). A degraded config turns this exit
+# into an ask (hook-lib.sh), so nothing is recorded then.
+if [[ "${CWK_CFG_DEGRADED:-0}" != 1 ]]; then
+    for ((GUARD_AUTO_I = 0; GUARD_AUTO_I < ${#GUARD_AUTO_LEDGER[@]}; GUARD_AUTO_I++)); do
+        GUARD_AUTO_REL="${GUARD_AUTO_LEDGER[$GUARD_AUTO_I]}"
+        jq -cn --arg rel "$GUARD_AUTO_REL" --arg abs "${GUARD_AUTO_LEDGER_ABS[$GUARD_AUTO_I]}" \
+            '{loop_record_op: "guarded", path: $rel, abs: $abs, tool: "shell"}' \
+            | python3 -I "$HOOK_DIR/loop-record.py" >/dev/null 2>&1 \
+            || deny "auto mode — blocked stop: the shell write of $GUARD_AUTO_REL could not be recorded in the loop record's guarded ledger, so it is not allowed unrecorded."
+    done
 fi
 
 exit 0

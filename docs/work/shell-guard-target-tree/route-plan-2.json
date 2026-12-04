@@ -1,0 +1,8 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F14", "severity": "Major", "claim": "step 1 requires every TT case but TT11 to fail today, yet TT9, TT9.2 and TT10 are pins of unchanged behaviour that pass on 3953436", "p1_class": "c", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "step 1 and Vigilance F7 list the cases expected to pass on 3953436 (TT9, TT9.2, TT10, TT11) apart from those expected to fail (TT1-TT8, TT6.2, TT12, TT13); the observed run matches that split", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F15", "severity": "Minor", "claim": "expected abs uses the literal mktemp path while the ledger abs is physical", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}
