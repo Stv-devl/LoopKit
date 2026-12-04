@@ -1,0 +1,9 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {"id": "N1", "severity": "Minor", "dimension": "correctness", "class": "maintainability", "path": ".claude/hooks/prevent-destructive-commands.sh", "line": 75, "problem": "guard_ledger_note's comment still names GUARD_AUTO_LEDGER; it reads GUARD_AUTO_LEDGER_SHOW", "scenario": "a reader edits the wrong array", "regression": false, "status": "new", "closure": null},
+    {"id": "N2", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-hooks.sh", "line": 8533, "problem": "TT15 passes an empty needle, so the case does not say which ask fires; its separate blocked-stop check is redundant with the ask verdict", "scenario": "another ask path carrying the ledger note passes TT15", "regression": false, "status": "new", "closure": null},
+    {"id": "N3", "severity": "Minor", "dimension": "tests", "class": "maintainability", "path": ".claude/hooks/test-hooks.sh", "line": 8426, "problem": "run_target_tree_cases header comment says TT1-TT13; it holds TT1-TT17", "scenario": "a reader misses TT14-TT17", "regression": false, "status": "new", "closure": null}
+  ]
+}

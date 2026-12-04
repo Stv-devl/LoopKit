@@ -8396,7 +8396,168 @@ run_row_fallback_cases() {
     rm -rf "$tmp"
 }
 
+# tt_record <tree> <branch> <auto|moi>: the loop record of one tree, on <branch> (written by the
+# test, never by a hook), in am_tree's shape.
+tt_record() {
+    local extra='{}'
+    [[ "$3" == auto ]] && extra='{mode: "auto", contract_go: {at: "2026-11-20T00:00:00Z", tool_use_id: "toolu_c"}}'
+    mkdir -p "$1/.claude"
+    jq -n --arg branch "$2" --arg sha "$(git -C "$1" rev-parse HEAD)" "
+        {version: 1, slug: \"s1\", plan: \"docs/work/s1/plan.md\", branch: \$branch, base: \"audit/x\",
+         base_sha: \$sha, repo: \"o/r\", default_branch: \"main\", barrier: true, base_ok: true,
+         rows: [], verdicts: [], guarded: [], at: \"2026-11-20T00:00:00Z\", tool_use_id: \"toolu_c\"}
+        + $extra" >"$1/.claude/.loop-record.json"
+}
+
+# tt_trees <main> <main mode> <s1 mode>: am_tree's repo with the main tree on `feat/m` and a real
+# worktree `.claude/worktrees/s1` on `feat/s1`, each with its own record (auto | moi | none) and its
+# own package.json content (`m` / `s1`), so a ledger row's `before` names the file it hashed.
+tt_trees() {
+    local m="$1" s="$1/.claude/worktrees/s1"
+    am_tree "$m" none
+    git -C "$m" switch -q -c feat/m audit/x
+    git -C "$m" worktree add -q "$s" feat/s1
+    printf 'm\n' >"$m/package.json"
+    printf 's1\n' >"$s/package.json"
+    [[ "$2" == none ]] || tt_record "$m" feat/m "$2"
+    [[ "$3" == none ]] || tt_record "$s" feat/s1 "$3"
+}
+
+# TT1-TT13 (shell-guard-target-tree): a shell write is classified by the tree that owns its target
+# (the main tree or .claude/worktrees/<x>), never by the command's cwd tree; the ledger is written
+# last, only for a command that goes ahead, in the target tree's record.
+run_target_tree_cases() {
+    local tmp m s out shm shs
+    tmp="$(mktemp -d)"
+    shm="$(am_sha $'m\n')"
+    shs="$(am_sha $'s1\n')"
+    tt_guarded() { am_guarded "$1" '.guarded | length' "$2" "$3" "$4"; }
+
+    m="$tmp/t1"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto moi
+    out="$(pd_probe "$m" 'echo x > .claude/worktrees/s1/package.json')"
+    g15_expect TT1 ask "$out" "guarded path" ".claude/worktrees/s1/package.json"
+    tt_guarded "$m" 0 TT1 'no row in main'
+    tt_guarded "$s" 0 TT1 'no row in s1'
+
+    m="$tmp/t2"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
+    out="$(pd_probe "$m" 'echo x > .claude/worktrees/s1/package.json')"
+    g15_expect TT2 pass "$out"
+    am_guarded "$s" '[.guarded[] | {path, before, tool}]' "[{\"path\":\"package.json\",\"before\":\"$shs\",\"tool\":\"shell\"}]" TT2 's1 row names s1 file'
+    tt_guarded "$m" 0 TT2 'no row in main'
+
+    m="$tmp/t3"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
+    out="$(pd_probe "$m" "touch $m/vite.config.ts" .claude/worktrees/s1)"
+    g15_expect TT3 ask "$out" "guarded path"
+    tt_guarded "$s" 0 TT3 'no row in s1'
+    tt_guarded "$m" 0 TT3 'no row in main'
+
+    m="$tmp/t4"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto moi
+    out="$(pd_probe "$m" 'cp /tmp/a .claude/worktrees/s1/.claude/settings.json')"
+    g15_expect TT4 ask "$out" "guarded path"
+    CASES=$((CASES + 1))
+    [[ "$out" != *"is not written in auto mode"* ]] || fail prevent-destructive-commands.sh TT4 "a moi target must not get the auto deny: '${out:0:200}'"
+
+    m="$tmp/t5"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto auto
+    out="$(pd_probe "$m" 'echo x > .claude/worktrees/s1/package.json')"
+    g15_expect TT5 pass "$out"
+    am_guarded "$s" '[.guarded[] | {path, before}]' "[{\"path\":\"package.json\",\"before\":\"$shs\"}]" TT5 's1 row'
+    tt_guarded "$m" 0 TT5 'main unchanged'
+
+    m="$tmp/t6"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto moi
+    out="$(pd_probe "$m" 'echo x > package.json; echo y > .claude/worktrees/s1/package.json')"
+    g15_expect TT6 ask "$out" "guarded path" "Also written by this command" "with no auto ledger row since it asks: package.json."
+    tt_guarded "$m" 0 TT6 'no row in main for an asking command'
+    tt_guarded "$s" 0 TT6 'no row in s1'
+
+    m="$tmp/t62"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto auto
+    out="$(pd_probe "$m" 'echo x > package.json; echo y > .claude/worktrees/s1/package.json')"
+    g15_expect TT6.2 pass "$out"
+    am_guarded "$m" '[.guarded[] | {path, before}]' "[{\"path\":\"package.json\",\"before\":\"$shm\"}]" TT6.2 'one main row'
+    am_guarded "$s" '[.guarded[] | {path, before}]' "[{\"path\":\"package.json\",\"before\":\"$shs\"}]" TT6.2 'one s1 row'
+
+    m="$tmp/t7"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
+    out="$(pd_probe "$m" "printf 'src/a/x.utils.test.ts  # U2: r\n' >> .claude/worktrees/s1/.claude/.tdd-unfrozen")"
+    g15_expect TT7 deny "$out" "auto mode — blocked stop:"
+    am_guarded "$s" '[.guarded[] | select(.path == ".claude/.tdd-unfrozen")] | length' 0 TT7 'no row'
+
+    m="$tmp/t8"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
+    out="$(pd_probe "$m" 'cp /tmp/a .claude/worktrees/s1/.claude/settings.json')"
+    g15_expect TT8 deny "$out" "is not written in auto mode"
+
+    m="$tmp/t9"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto moi
+    out="$(pd_probe "$m" 'cp /tmp/a "$X"')"
+    g15_expect TT9 deny "$out" "unresolved write target"
+    out="$(pd_probe "$m" 'npx tsc --init')"
+    g15_expect TT9 deny "$out" "auto mode — blocked stop:"
+    m="$tmp/t92"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
+    out="$(pd_probe "$m" 'npx tsc --init')"
+    g15_expect TT9.2 ask "$out"
+    CASES=$((CASES + 1))
+    [[ "$out" != *"blocked stop"* ]] || fail prevent-destructive-commands.sh TT9.2 "a moi cwd's command-level ask must not be a stop: '${out:0:200}'"
+
+    # TT10 runs outside /tmp: an outside-project write under /tmp passes by design (guard_classify_outside).
+    local vt
+    vt="$(mktemp -d /var/tmp/tt10.XXXXXX)"
+    m="$vt/t10"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
+    out="$(pd_probe "$s" "echo x > $m/package.json")"
+    g15_expect TT10 ask "$out" "This writes outside the project"
+    tt_guarded "$s" 0 TT10 'no row in s1'
+    rm -rf "$vt"
+
+    m="$tmp/t11"; tt_trees "$m" moi none
+    git -C "$m/frontend" init -q -b fe
+    git -C "$m/frontend" -c user.email=fixture@loopkit.invalid -c user.name=Fixture commit -q --allow-empty -m fe
+    tt_record "$m/frontend" fe auto
+    out="$(pd_probe "$m" 'echo x > frontend/package.json')"
+    g15_expect TT11 ask "$out" "guarded path"
+    tt_guarded "$m/frontend" 0 TT11 'no row in the nested repo'
+
+    m="$tmp/t12"; tt_trees "$m" auto none
+    out="$(pd_probe "$m" 'echo x > package.json; rm -r src/a')"
+    g15_expect TT12 deny "$out" "auto mode — blocked stop:"
+    tt_guarded "$m" 0 TT12 'no row for a denied command'
+
+    m="$tmp/t13"; tt_trees "$m" auto none
+    out="$(pd_probe "$m" 'mv /tmp/a vite.config.ts')"
+    g15_expect TT13 ask "$out"
+    tt_guarded "$m" 0 TT13 'no row for an asking command'
+
+    m="$tmp/t14"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
+    out="$(pd_probe "$m" 'echo x > package.json; echo y > .claude/worktrees/s1/package.json')"
+    g15_expect TT14 ask "$out" "guarded path" "with no auto ledger row since it asks: .claude/worktrees/s1/package.json."
+    tt_guarded "$m" 0 TT14 'no row in main'
+    tt_guarded "$s" 0 TT14 'no row in s1'
+
+    m="$tmp/t15"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
+    out="$(pd_probe "$m" 'echo x > .claude/worktrees/s1/package.json; npx tsc --init')"
+    g15_expect TT15 ask "$out" "" "Also written by this command"
+    CASES=$((CASES + 1))
+    [[ "$out" != *"blocked stop"* ]] || fail prevent-destructive-commands.sh TT15 "a moi cwd's command-level ask must not be a stop: '${out:0:200}'"
+    tt_guarded "$m" 0 TT15 'no row in main'
+    tt_guarded "$s" 0 TT15 'no row in s1'
+
+    m="$tmp/t16"; tt_trees "$m" auto none
+    out="$(pd_probe "$m" 'pnpm exec tsc --outFile vite.config.ts')"
+    g15_expect TT16 deny "$out" "auto mode — blocked stop: guarded path:"
+
+    m="$tmp/t17"
+    am_tree "$m" auto
+    rm -f "$m/.claude/project.json"
+    out="$(pd_probe "$m" 'echo x > package.json')"
+    g15_expect TT17 deny "$out" "auto mode — blocked stop:"
+    tt_guarded "$m" 0 TT17 'no row for a degraded config'
+
+    unset -f tt_guarded
+    rm -rf "$tmp"
+}
+
 set -e
+if [[ "${1:-}" == --tt-only ]]; then
+    run_target_tree_cases
+    [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
+    printf 'Hook fixtures (target tree only): %d case(s), all green.\n' "$CASES"
+    exit 0
+fi
 if [[ "${1:-}" == --rf-only ]]; then
     run_row_fallback_cases
     [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
@@ -8569,6 +8730,7 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_loop_to_pr_review5_cases
     run_loop_to_pr_review6_cases
     run_row_fallback_cases
+    run_target_tree_cases
     run_auto_mode_step1_cases
     run_auto_mode_step2_cases
     run_auto_mode_step3_cases
