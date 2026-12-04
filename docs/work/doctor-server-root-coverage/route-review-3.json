@@ -1,0 +1,7 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {"id": "N1", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-kit-doctor.sh", "line": 522, "problem": "the KD45 skip covers any write or git add failure, not only a refused name, and silences git's stderr", "scenario": "a leftover index.lock on Linux prints the skip line and leaves KD45 untested while the suite is green", "regression": false, "status": "new", "closure": "the skip is decided by the write alone or by a pathspec miss; other git add failures stay loud"}
+  ]
+}

@@ -405,6 +405,157 @@ fi
 rm -r "$SCRATCH/backend"
 rm "$KD_ARCH" "$SCRATCH/.claude/project.json"
 
+# KD31-KD42 (doctor-server-root-coverage) with the FastAPI addon's marker, a git-tracked module_root
+# folder under no declared server root is MISSING, at any depth and marker-less; tracked files only,
+# segment-bounded, nested segments read as the twin `_split_root` reads them, per-file coverage; no git or a failing git is a skip row, never a
+# crash. Failures are collected so the whole block runs (its RED list is read off one run).
+KD_FAIL=()
+KC_LINE='tracked files under no server root'
+KC_MARKER="$SCRATCH/.claude/skills/patterns/FASTAPI-ADDON.md"
+mkdir -p "$(dirname "$KC_MARKER")"
+printf 'x\n' > "$KC_MARKER"
+kc_arch() {
+    if [[ -z "$1" ]]; then
+        printf '# Arch\n\n## Backend\n\nServer roots: none.\n\n## Router\n' > "$KD_ARCH"
+    else
+        printf '# Arch\n\n## Backend\n\nServer roots: `%s`.\n\n## Router\n' "$1" > "$KD_ARCH"
+    fi
+}
+kc_track() {
+    local f
+    for f in "$@"; do
+        mkdir -p "$(dirname "$SCRATCH/$f")"
+        printf 'x\n' > "$SCRATCH/$f"
+        git -C "$SCRATCH" add -- "$f"
+    done
+}
+kc_clean() {
+    local d
+    git -C "$SCRATCH" rm -q --cached -r --ignore-unmatch -- . >/dev/null
+    for d in "$@"; do rm -r "${SCRATCH:?}/$d"; done
+}
+kc_count() { sed -n 's/^\([0-9][0-9]*\) divergence.*/\1/p' <<<"$1" | head -1; }
+
+kc_arch ''
+KC_BASE="$(kc_count "$(kd_roots '[]')")"
+KC_BASE="${KC_BASE:-0}"
+
+kc_track services/api/app/main.py services/api/app/routes.py
+KD_OUT="$(kd_roots '[]')"
+KC_N="$(kc_count "$KD_OUT")"
+grep -Eq 'MISSING +server-roots' <<<"$KD_OUT" \
+    && [[ "$(grep -cF "services/api/app: $KC_LINE" <<<"$KD_OUT" || true)" -eq 1 ]] \
+    && grep -F "services/api/app: $KC_LINE" <<<"$KD_OUT" | grep -Fq 'add it to server_roots in .claude/project.json' \
+    && [[ "${KC_N:-0}" -eq $((KC_BASE + 1)) ]] \
+    || KD_FAIL+=(KD31)
+kc_clean services
+
+kc_track backend/app/routes.py
+grep -Fq "backend/app: $KC_LINE" <<<"$(kd_roots '[]')" || KD_FAIL+=(KD32)
+
+kc_arch backend/app
+KD_OUT="$(kd_roots '["backend/app"]')"
+grep -Eq 'ok +server-roots' <<<"$KD_OUT" && ! grep -Fq "$KC_LINE" <<<"$KD_OUT" || KD_FAIL+=(KD33)
+kc_arch backend
+grep -Fq "$KC_LINE" <<<"$(kd_roots '["backend"]')" && KD_FAIL+=(KD34)
+kc_clean backend
+
+kc_arch ''
+rm "$KC_MARKER"
+kc_track services/api/app/main.py
+grep -Fq "$KC_LINE" <<<"$(kd_roots '[]')" && KD_FAIL+=(KD35)
+printf 'x\n' > "$KC_MARKER"
+kc_clean services
+
+mkdir -p "$SCRATCH/services/api/app"
+printf 'x\n' > "$SCRATCH/services/api/app/main.py"
+grep -Fq "$KC_LINE" <<<"$(kd_roots '[]')" && KD_FAIL+=(KD36)
+kc_clean services
+
+kc_track webapp/x.py apps/y.py app.py myapp/z.py src/app_x/w.py
+grep -Fq "$KC_LINE" <<<"$(kd_roots '[]')" && KD_FAIL+=(KD37)
+kc_clean webapp apps app.py myapp src
+
+kc_track svc/src_app/a.py svc/app/b.py
+python3 -I -B "$HOOKS_DIR/project_config.py" defaults \
+    | jq '.server_roots = [] | .fastapi.module_root = "src_app"' > "$SCRATCH/.claude/project.json"
+KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
+grep -Fq "svc/src_app: $KC_LINE" <<<"$KD_OUT" && ! grep -Fq "svc/app: $KC_LINE" <<<"$KD_OUT" \
+    || KD_FAIL+=(KD38)
+kc_clean svc
+
+kc_arch backend/ap
+kc_track backend/app/routes.py
+grep -Fq "backend/app: $KC_LINE" <<<"$(kd_roots '["backend/ap"]')" || KD_FAIL+=(KD39)
+kc_clean backend
+
+kc_arch backend/app/api
+kc_track backend/app/api/r.py backend/app/models.py
+grep -Fq "backend/app: $KC_LINE" <<<"$(kd_roots '["backend/app/api"]')" || KD_FAIL+=(KD40a)
+kc_clean backend
+kc_track backend/app/api/r.py
+grep -Fq "$KC_LINE" <<<"$(kd_roots '["backend/app/api"]')" && KD_FAIL+=(KD40b)
+kc_clean backend
+
+kc_arch ''
+kc_track backend/app/app/x.py
+KD_OUT="$(kd_roots '[]')"
+grep -Fq "backend/app: $KC_LINE" <<<"$KD_OUT" && ! grep -Fq "backend/app/app: $KC_LINE" <<<"$KD_OUT" \
+    || KD_FAIL+=(KD42)
+kc_clean backend
+
+kc_track x/app/y/app/c.py
+KD_OUT="$(kd_roots '[]')"
+grep -Fq "x/app/y/app: $KC_LINE" <<<"$KD_OUT" && ! grep -Fq "x/app: $KC_LINE" <<<"$KD_OUT" \
+    || KD_FAIL+=(KD43)
+kc_clean x
+
+kc_arch backend/app
+kc_track backend/app/routes.py frontend/src/app/store.ts android/app/build.gradle
+KD_OUT="$(kd_roots '["backend/app"]')"
+grep -Eq 'ok +server-roots' <<<"$KD_OUT" && ! grep -Fq "$KC_LINE" <<<"$KD_OUT" || KD_FAIL+=(KD44)
+kc_clean backend frontend android
+
+kc_arch ''
+KC_LATIN="$(printf 'latin/app/caf\351.py')"
+mkdir -p "$SCRATCH/latin/app"
+if { printf 'x\n' > "$SCRATCH/$KC_LATIN"; } 2>/dev/null && git -C "$SCRATCH" add -- "$KC_LATIN" 2>/dev/null; then
+    KD_OUT="$(kd_roots '[]' 2>&1)"
+    ! grep -q Traceback <<<"$KD_OUT" \
+        && grep -Fq "latin/app: $KC_LINE" <<<"$KD_OUT" \
+        && grep -Eq 'divergence\(s\)|No divergence\.' <<<"$KD_OUT" \
+        || KD_FAIL+=(KD45)
+else
+    echo 'KD45 skipped: this filesystem refuses non-UTF-8 names' >&2
+fi
+kc_clean latin || true
+rm "$KC_MARKER" "$KD_ARCH" "$SCRATCH/.claude/project.json"
+
+KD41_DIR="$(mktemp -d /var/tmp/kd41.XXXXXX)"
+trap 'rm -r "$SCRATCH" "$KD41_DIR"' EXIT
+mkdir -p "$KD41_DIR/.claude/hooks" "$KD41_DIR/.claude/rules" "$KD41_DIR/.claude/skills/patterns" \
+    "$KD41_DIR/app" "$KD41_DIR/bin"
+cp "$HOOKS_DIR/kit-doctor.py" "$HOOKS_DIR/project_config.py" "$KD41_DIR/.claude/hooks/"
+printf 'x\n' > "$KD41_DIR/.claude/skills/patterns/FASTAPI-ADDON.md"
+python3 -I -B "$HOOKS_DIR/project_config.py" defaults | jq '.server_roots = []' > "$KD41_DIR/.claude/project.json"
+printf '# Arch\n\n## Router\n' > "$KD41_DIR/.claude/rules/02-architecture.md"
+printf 'x\n' > "$KD41_DIR/app/main.py"
+ln -s "$(python3 -I -c 'import sys; print(sys.executable)')" "$KD41_DIR/bin/python3"
+KD_OUT="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    python3 "$KD41_DIR/.claude/hooks/kit-doctor.py" 2>&1 || true)"
+grep -Eq 'skip +server-roots +app folders not checked: not a git repository' <<<"$KD_OUT" \
+    && grep -Eq 'ok +server-roots +no Backend section, no server root' <<<"$KD_OUT" \
+    && ! grep -q Traceback <<<"$KD_OUT" \
+    || KD_FAIL+=(KD41)
+KD_OUT="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE PATH="$KD41_DIR/bin" \
+    python3 "$KD41_DIR/.claude/hooks/kit-doctor.py" 2>&1 || true)"
+grep -Eq 'skip +server-roots +app folders not checked: git missing' <<<"$KD_OUT" \
+    && grep -Eq 'ok +server-roots +no Backend section, no server root' <<<"$KD_OUT" \
+    && ! grep -q Traceback <<<"$KD_OUT" \
+    || KD_FAIL+=(KD41b)
+
+(( ${#KD_FAIL[@]} == 0 )) || { echo "KD block failed: ${KD_FAIL[*]}" >&2; exit 1; }
+
 # kp_tree <dir> <installed|source>: a tmp root holding the kit's own copies of the prompts the
 # twins read; `installed` adds the stamp, `source` the kit markers (install.sh + addons/).
 KIT="$(cd "$HOOKS_DIR/../.." && pwd)"

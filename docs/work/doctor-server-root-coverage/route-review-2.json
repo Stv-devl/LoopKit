@@ -1,0 +1,9 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {"id": "R1", "severity": "Major", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-kit-doctor.sh", "line": 521, "problem": "KD45 creates a non-UTF-8 file name unguarded under set -e; a filesystem refusing the name (macOS APFS EILSEQ, HFS+ escaping then git add pathspec miss) aborts the whole suite before the KD summary", "scenario": "running test-kit-doctor.sh on macOS: the printf redirect or git add fails, set -e exits 1, KD41/KD41b and later cases never run", "regression": true, "status": "new", "closure": "KD45's setup is guarded: a refused name records a skip line and the suite continues; on Linux KD45 still fails on the base kit-doctor.py and passes now"},
+    {"id": "R2", "severity": "Minor", "dimension": "correctness", "class": "maintainability", "path": ".claude/hooks/kit-doctor.py", "line": 174, "problem": "except OSError labels every OS error (PermissionError, ENOEXEC) as git missing", "scenario": "a non-executable git reports git missing", "regression": false, "status": "new", "closure": "FileNotFoundError keeps git missing; another OSError reads git not runnable: <errno name>"},
+    {"id": "R3", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-kit-doctor.sh", "line": 520, "problem": "the evidence re-encode (backslashreplace) is unpinned: KD45's folder is ASCII", "scenario": "reverting the re-encode crashes print on a non-UTF-8 folder name and KD45 still passes", "regression": false, "status": "new", "closure": "a case with the invalid byte in the folder name asserts no Traceback and an escaped folder line"}
+  ]
+}

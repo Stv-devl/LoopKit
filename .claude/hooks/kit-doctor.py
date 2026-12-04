@@ -25,6 +25,7 @@ dropped a template, and that is not a divergence.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -153,7 +154,41 @@ def check_server_roots() -> list[Finding]:
     on_disk = [Finding("server-roots", MISSING, "a declared server root is not on disk",
                        [f"{root}: not a directory  →  move it back, or correct server_roots in {PROJECT_JSON}"
                         for root in absent])] if absent else []
-    return server_roots_rule(config) + on_disk
+    return server_roots_rule(config) + on_disk + app_folder_coverage(config)
+
+
+FASTAPI_MARKER = ".claude/skills/patterns/FASTAPI-ADDON.md"
+
+
+def app_folder_coverage(config) -> list[Finding]:
+    """With the FastAPI addon installed (its install marker), every git-tracked .py file under a
+    `fastapi.module_root` segment must lie under a declared server root, or a ship touching it never
+    arms the authorization audit. The segment is matched like `tdd_py_lib._split_root` (its twin):
+    `(^|/)<root>/`, the last of its non-overlapping matches, any depth; coverage like `kit-audit-surface.py`: the path equals
+    a root or sits below it. No git, or a failing git, is a skip row, never a failure."""
+    if not (ROOT / FASTAPI_MARKER).is_file():
+        return []
+    try:
+        result = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(ROOT), "ls-files", "-z"],
+                                capture_output=True)
+    except OSError:
+        return [Finding("server-roots", SKIP, "app folders not checked: git missing")]
+    if result.returncode != 0:
+        return [Finding("server-roots", SKIP, "app folders not checked: not a git repository")]
+    segment = re.compile(r"(?:^|/)%s/" % re.escape(config.fastapi["module_root"]))
+    roots = tuple(config.server_roots)
+    uncovered: set[str] = set()
+    for raw in filter(None, result.stdout.split(b"\0")):
+        path = os.fsdecode(raw)
+        matches = list(segment.finditer(path)) if path.endswith(".py") else []
+        if not matches or any(path == r or path.startswith(r + "/") for r in roots):
+            continue
+        uncovered.add(os.fsencode(path[:matches[-1].end() - 1]).decode("utf-8", "backslashreplace"))
+    if not uncovered:
+        return []
+    return [Finding("server-roots", MISSING, "a FastAPI app folder is under no declared server root",
+                    [f"{folder}: tracked files under no server root  →  add it to server_roots in {PROJECT_JSON}"
+                     for folder in sorted(uncovered)])]
 
 
 def server_roots_rule(config) -> list[Finding]:
