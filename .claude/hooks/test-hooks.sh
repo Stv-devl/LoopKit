@@ -5584,9 +5584,10 @@ run_loop_to_pr_step5_cases() {
     p="$tmp/norow"
     lp_freeze_project "$p" feat/s1 "$(jq -cn --arg h "$h" '[{path: "src/b/y.utils.test.ts", id: "U2", sha256: $h}]')" \
         "$x  # U2: r"
-    lp_freeze LP42 pass "$p" Edit "$(jq -cn --arg o "$u3" --arg n "$u3new" '{old_string:$o, new_string:$n}')"
+    lp_freeze LP42 deny "$p" Edit "$(jq -cn --arg o "$u3" --arg n "$u3new" '{old_string:$o, new_string:$n}')" "U3"
     p="$tmp/norec"; lp_freeze_project "$p" - '[]' "$x  # U2: r"
-    lp_freeze LP42.2 pass "$p" Edit "$(jq -cn --arg o "$u3" --arg n "$u3new" '{old_string:$o, new_string:$n}')"
+    lp_freeze LP42.2 deny "$p" Edit "$(jq -cn --arg o "$u3" --arg n "$u3new" '{old_string:$o, new_string:$n}')" \
+        "unfreezes nothing without"
 
     p="$tmp/nohash"; lp_freeze_project "$p" - '[]' "$x reason without a hash sign"
     lp_freeze LP43 pass "$p" Edit "$(jq -cn --arg o "$u3" --arg n "$u3new" '{old_string:$o, new_string:$n}')"
@@ -5615,12 +5616,14 @@ run_loop_to_pr_step5_cases() {
     pv_expect LP33.3 deny "$out" "U3"
 
     # LP30.4-LP30.5: on the base branch the record holds only while its base commit is an ancestor of
-    # HEAD. Valid: rows mode denies the U3 edit. The base rewritten: no record, the whole-file line applies.
+    # HEAD. Valid: rows mode denies the U3 edit. The base rewritten: the record is invalid, the id line
+    # unfreezes nothing.
     p="$tmp/basevalid"; lp_freeze_project "$p" feat/s1 "$rows" "$x  # U2: empty input is an error"
     git -C "$p" switch -q audit/x
     lp_freeze LP30.4 deny "$p" Edit "$(jq -cn --arg o "$u3" --arg n "$u3new" '{old_string:$o, new_string:$n}')" "U3"
     git -C "$p" -c user.email=fixture@loopkit.invalid -c user.name=Fixture commit -q --amend --allow-empty -m rewritten
-    lp_freeze LP30.5 pass "$p" Edit "$(jq -cn --arg o "$u3" --arg n "$u3new" '{old_string:$o, new_string:$n}')"
+    lp_freeze LP30.5 deny "$p" Edit "$(jq -cn --arg o "$u3" --arg n "$u3new" '{old_string:$o, new_string:$n}')" \
+        "unfreezes nothing without"
 
     p="$tmp/py"
     lp_unfrozen_repo "$p" feat/s1 "$(jq -cn \
@@ -5668,7 +5671,7 @@ run_loop_to_pr_step5_cases() {
     git -C "$p" switch -q audit/x
     pv_expect LP30.6 deny "$(pyw "$p" "$p/tests/services/test_b.py" "$b1" "$b1new")" "B1"
     git -C "$p" -c user.email=fixture@loopkit.invalid -c user.name=Fixture commit -q --amend --allow-empty -m rewritten
-    pv_expect LP30.7 pass "$(pyw "$p" "$p/tests/services/test_b.py" "$b1" "$b1new")"
+    pv_expect LP30.7 deny "$(pyw "$p" "$p/tests/services/test_b.py" "$b1" "$b1new")" "unfreezes nothing without"
     p="$tmp/pynest"; lp_py_project "$p"
     rm -f "$p/.claude/.tdd-unfrozen" "$p/.claude/.loop-record.json"
     local pn="$p/libs/core"
@@ -5868,7 +5871,7 @@ run_loop_to_pr_review3_cases() {
     pv_expect LP56 deny "$out" unfreeze-queue.md 'rows mode'
 
     # LP57 (TM1, kills the worktree-exemption mutants): a worktree's own list naming a file the record holds
-    # no row for is rows-mode entry only, never a whole-file exemption.
+    # no row for is rows-mode entry with its listed ids only, never a whole-file exemption.
     p="$tmp/wtnorow"
     lp_freeze_project "$p" feat/s1 "$(jq -cn --arg h "$h3" '[{path: "src/b/y.utils.test.ts", id: "U2", sha256: $h}]')" \
         "$x  # U2: r"
@@ -5876,7 +5879,7 @@ run_loop_to_pr_review3_cases() {
     out="$(project_hook_probe tdd-freeze-tests.sh "$p" "$(jq -cn --arg f "$p/.claude/worktrees/s1/$x" \
         --arg c "$p/.claude/worktrees/s1" --arg o '    expect(f(3)).toBe(3)' --arg n '    expect(f(3)).toBe(99)' \
         '{tool_name:"Edit", cwd:$c, tool_input:{file_path:$f, old_string:$o, new_string:$n}}')")"
-    pv_expect LP57 deny "$out" unfreeze-queue.md 'rows mode'
+    pv_expect LP57 deny "$out" U3
 
     # LP58 (S3): `--clear` drops the record, and the row-backed line goes with it instead of turning into a
     # whole-file exemption; a line that is no row stays.
@@ -5917,7 +5920,7 @@ run_loop_to_pr_review3_cases() {
         'def test_b2_returns_err():' '    assert g(0) == 0' >"$p/tests/services/test_b.py"
     printf '%s\n' 'tests/services/test_b.py  # B2: r' >"$p/.claude/.tdd-unfrozen"
     lp_worktree "$p"
-    pv_expect LP57.2 deny "$(lp3_pyw "$p" "$p/.claude/worktrees/s1/tests/services/test_b.py")" unfreeze-queue.md 'rows mode'
+    pv_expect LP57.2 deny "$(lp3_pyw "$p" "$p/.claude/worktrees/s1/tests/services/test_b.py")" B1
 
     p="$tmp/pycleared"; lp_py_project "$p"
     set +e
@@ -8246,7 +8249,160 @@ run_blank_kit_am_cases() {
     rm -rf "$tmp"
 }
 
+# RF1-RFP8 (tdd-unfrozen-row-fallback): a `.tdd-unfrozen` line carrying case ids unfreezes only those cases,
+# and only under a valid loop record; without one it is inert and the file stays frozen. A bare path line
+# keeps today's rule: rows mode when the valid record holds rows for the file, else a whole-file exemption.
+run_row_fallback_cases() {
+    local tmp p x='src/a/x.utils.test.ts' addon inert='unfreezes nothing without'
+    tmp="$(mktemp -d)"
+    addon="${CWK_ADDON_HOOKS:-$HOOKS_DIR/../../addons/fastapi/hooks}"
+    rf_edit() { jq -cn --arg o "$1" --arg n "$2" '{old_string:$o, new_string:$n}'; }
+    rf_py_project() {
+        lp_unfrozen_repo "$1" "$2" "$3"
+        pv_addon_project "$1"
+        mkdir -p "$1/tests/services"
+        printf '%s\n' 'from app.services.b import g' '' '' 'def test_b1_returns_ok():' '    assert g(1) == 1' '' '' \
+            'def test_b2_returns_err():' '    assert g(0) == 0' >"$1/tests/services/test_b.py"
+        [[ -z "$4" ]] || printf '%s\n' "$4" >"$1/.claude/.tdd-unfrozen"
+    }
+    rf_py() {
+        rv2_pair "$addon" tdd-freeze-tests-py.py "$1" "$(jq -cn --arg f "$1/tests/services/test_b.py" --arg c "$1" \
+            --arg o "$2" --arg n "$3" '{tool_name:"Edit", cwd:$c, tool_input:{file_path:$f, old_string:$o, new_string:$n}}')"
+    }
+
+    p="$tmp/rf1"; lp_freeze_project "$p" - '[]' "$x  # U2: r"
+    lp_freeze RF1 deny "$p" Edit "$(rf_edit '    expect(f(0)).toBe(0)' '    expect(f(0)).toBe(-1)')" "$inert"
+
+    p="$tmp/rfp1"; rf_py_project "$p" - '[]' 'tests/services/test_b.py  # B2: r'
+    pv_expect RFP1 deny "$(rf_py "$p" '    assert g(0) == 0' '    assert g(0) == -1')" "$inert"
+
+    local h='9168773984070c306b4b682d4a383e3ab211ebe641e4b7d5321ddec058880bb5' rowsx rowsy rowsb rowsc
+    local u2o='    expect(f(0)).toBe(0)' u2n='    expect(f(0)).toBe(-1)' u3o='    expect(f(3)).toBe(3)'
+    local u3n='    expect(f(3)).toBe(99)' b1o='    assert g(1) == 1' b1n='    assert g(1) == 2'
+    local b2o='    assert g(0) == 0' b2n='    assert g(0) == -1' wt out
+    local bare="$x  # reason without ids" yb='tests/services/test_b.py'
+    rf_rows() { jq -cn --arg p "$1" --arg i "$2" --arg h "$h" '[{path: $p, id: $i, sha256: $h}]'; }
+    rowsx="$(rf_rows "$x" U2)"; rowsy="$(rf_rows src/b/y.utils.test.ts U2)"
+    rowsb="$(rf_rows "$yb" B2)"; rowsc="$(rf_rows tests/services/test_c.py B2)"
+
+    # Core behaviour: an inert id line is the plain freeze, which still lets a pure new case in.
+    p="$tmp/rf2"; lp_freeze_project "$p" - '[]' "$x  # U2: r"
+    lp_freeze RF2 pass "$p" Edit "$(rf_edit $'  })\n})' $'  })\n\n  it(\'U4 keeps four\', () => {\n    expect(f(4)).toBe(4)\n  })\n})')"
+    lp_freeze RF3 deny "$p" Write "$(jq -cn '{content: "export {}\n"}')" "$inert"
+
+    p="$tmp/rf4"; lp_freeze_project "$p" feat/s1 "$rowsx" "$x  # U2: r"
+    git -C "$p" checkout -q --detach
+    lp_freeze RF4 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")" "$inert"
+    p="$tmp/rf42"; lp_freeze_project "$p" feat/s1 "$rowsx" "$x  # U2: r"
+    git -C "$p" switch -q -c other
+    lp_freeze RF4.2 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")" "$inert"
+    p="$tmp/rf43"; lp_freeze_project "$p" feat/s1 "$rowsx" "$x  # U2: r"
+    printf '{\n' >"$p/.claude/.loop-record.json"
+    lp_freeze RF4.3 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")" "$inert"
+    p="$tmp/rf44"; lp_freeze_project "$p" feat/s1 "$rowsx" "$x  # U2: r"
+    jq '.version = 2' "$p/.claude/.loop-record.json" >"$p/.claude/rec.tmp"
+    mv "$p/.claude/rec.tmp" "$p/.claude/.loop-record.json"
+    lp_freeze RF4.4 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")" "$inert"
+    p="$tmp/rf5"; lp_freeze_project "$p" feat/s1 "$rowsy" "$x  # U2: r"
+    lp_freeze RF5 pass "$p" Edit "$(rf_edit "$u2o" "$u2n")"
+
+    # Business rules: a bare line keeps today's rule; any line not of the id shape is bare.
+    p="$tmp/rf6"; lp_freeze_project "$p" - '[]' "$bare"
+    lp_freeze RF6 pass "$p" Edit "$(rf_edit "$u3o" "$u3n")"
+    p="$tmp/rf62"; lp_freeze_project "$p" feat/s1 "$rowsy" "$bare"
+    lp_freeze RF6.2 pass "$p" Edit "$(rf_edit "$u3o" "$u3n")"
+    p="$tmp/rf63"; lp_freeze_project "$p" feat/s1 "$rowsy" "$x reason"
+    lp_freeze RF6.3 pass "$p" Edit "$(rf_edit "$u3o" "$u3n")"
+    p="$tmp/rf64"; lp_freeze_project "$p" feat/s1 "$rowsx" "$bare"
+    lp_freeze RF6.4 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")" "U3"
+    p="$tmp/rf7"; lp_freeze_project "$p" - '[]' "$x  # U2: r"$'\n'"$x  reason"
+    lp_freeze RF7 pass "$p" Edit "$(rf_edit "$u3o" "$u3n")"
+    p="$tmp/rf72"; lp_freeze_project "$p" feat/s1 "$rowsy" "$x  # U2: r"$'\n'"$x  reason"
+    lp_freeze RF7.2 pass "$p" Edit "$(rf_edit "$u3o" "$u3n")"
+    p="$tmp/rf73"; lp_freeze_project "$p" feat/s1 "$rowsx" "$x  # U2: r"$'\n'"$x  reason"
+    lp_freeze RF7.3 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")" "U3"
+    p="$tmp/rf8"; lp_freeze_project "$p" - '[]' "$x  # u2: r"
+    lp_freeze RF8 deny "$p" Edit "$(rf_edit "$u2o" "$u2n")" "$inert"
+    p="$tmp/rf82"; lp_freeze_project "$p" - '[]' "$x  # U2!, U3: r"
+    lp_freeze RF8.2 deny "$p" Edit "$(rf_edit "$u2o" "$u2n")" "$inert"
+    p="$tmp/rf83"; lp_freeze_project "$p" - '[]' "$x  # U2 r"
+    lp_freeze RF8.3 pass "$p" Edit "$(rf_edit "$u3o" "$u3n")"
+
+    # Edge cases: a worktree's own list, and a bare line naming another file.
+    p="$tmp/rf9"; lp_freeze_project "$p" feat/s1 "$rowsy" "$x  # U2: r"
+    lp_worktree "$p"
+    wt="$p/.claude/worktrees/s1"
+    rm -f "$wt/.claude/.loop-record.json"
+    rf_wt() {
+        project_hook_probe tdd-freeze-tests.sh "$1" "$(jq -cn --arg f "$1/.claude/worktrees/s1/$x" \
+            --arg c "$1/.claude/worktrees/s1" --argjson i "$2" '{tool_name:"Edit", cwd:$c, tool_input:($i + {file_path:$f})}')"
+    }
+    pv_expect RF9 deny "$(rf_wt "$p" "$(rf_edit "$u3o" "$u3n")")" "$inert"
+    pv_expect RF9.2 pass "$(rf_wt "$p" "$(rf_edit $'  })\n})' $'  })\n\n  it(\'U4 keeps four\', () => {\n    expect(f(4)).toBe(4)\n  })\n})')")"
+    p="$tmp/rf10"; lp_freeze_project "$p" - '[]' "src/a/y.utils.test.ts  reason"$'\n'"$x  # U2: r"
+    lp_freeze RF10 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")" "$inert"
+    p="$tmp/rf11"; lp_freeze_project "$p" feat/s1 "$rowsy" "$x  # U2: r"
+    lp_worktree "$p"
+    pv_expect RF11 pass "$(rf_wt "$p" "$(rf_edit "$u2o" "$u2n")")"
+
+    # The Python twin.
+    p="$tmp/rfp2"; rf_py_project "$p" - '[]' "$yb  # B2: r"
+    pv_expect RFP2 pass "$(rf_py "$p" "$b2o" $'    assert g(0) == 0\n\n\ndef test_b3_keeps_three():\n    assert g(3) == 3')"
+    p="$tmp/rfp3"; rf_py_project "$p" feat/s1 "$rowsb" "$yb  # B2: r"
+    git -C "$p" checkout -q --detach
+    pv_expect RFP3 deny "$(rf_py "$p" "$b1o" "$b1n")" "$inert"
+    p="$tmp/rfp32"; rf_py_project "$p" feat/s1 "$rowsb" "$yb  # B2: r"
+    git -C "$p" switch -q -c other
+    pv_expect RFP3.2 deny "$(rf_py "$p" "$b1o" "$b1n")" "$inert"
+    p="$tmp/rfp33"; rf_py_project "$p" feat/s1 "$rowsb" "$yb  # B2: r"
+    printf '{\n' >"$p/.claude/.loop-record.json"
+    pv_expect RFP3.3 deny "$(rf_py "$p" "$b1o" "$b1n")" "$inert"
+    p="$tmp/rfp4"; rf_py_project "$p" - '[]' "$yb  # reason without ids"
+    pv_expect RFP4 pass "$(rf_py "$p" "$b1o" "$b1n")"
+    p="$tmp/rfp42"; rf_py_project "$p" feat/s1 "$rowsc" "$yb reason"
+    pv_expect RFP4.2 pass "$(rf_py "$p" "$b1o" "$b1n")"
+    p="$tmp/rfp43"; rf_py_project "$p" feat/s1 "$rowsc" "$yb  # reason without ids"
+    pv_expect RFP4.3 pass "$(rf_py "$p" "$b1o" "$b1n")"
+    p="$tmp/rfp44"; rf_py_project "$p" feat/s1 "$rowsb" "$yb reason"
+    pv_expect RFP4.4 deny "$(rf_py "$p" "$b1o" "$b1n")" "B1"
+    p="$tmp/rfp5"; rf_py_project "$p" - '[]' "$yb  # B2: r"$'\n'"$yb  reason"
+    pv_expect RFP5 pass "$(rf_py "$p" "$b1o" "$b1n")"
+    p="$tmp/rfp52"; rf_py_project "$p" feat/s1 "$rowsc" "$yb  # B2: r"$'\n'"$yb  reason"
+    pv_expect RFP5.2 pass "$(rf_py "$p" "$b1o" "$b1n")"
+    p="$tmp/rfp6"; rf_py_project "$p" feat/s1 "$rowsc" "$yb  # B2: r"
+    pv_expect RFP6 pass "$(rf_py "$p" "$b2o" "$b2n")"
+    pv_expect RFP6.2 deny "$(rf_py "$p" "$b1o" "$b1n")" "B1"
+    p="$tmp/rfp7"; rf_py_project "$p" feat/s1 "$rowsb" "$yb  # B2: r"
+    lp_worktree "$p"
+    wt="$p/.claude/worktrees/s1"
+    rm -f "$wt/.claude/.loop-record.json"
+    out="$(rv2_pair "$addon" tdd-freeze-tests-py.py "$p" "$(jq -cn --arg f "$wt/$yb" --arg c "$wt" --arg o "$b1o" \
+        --arg n "$b1n" '{tool_name:"Edit", cwd:$c, tool_input:{file_path:$f, old_string:$o, new_string:$n}}')")"
+    pv_expect RFP7 deny "$out" "$inert"
+    p="$tmp/rfp8"; rf_py_project "$p" - '[]' "$yb  # B2: r"
+    printf '\xff\xfe latin\n' >>"$p/.claude/.tdd-unfrozen"
+    pv_expect RFP8 deny "$(rf_py "$p" "$b1o" "$b1n")"
+
+    # Review round 1: the list is read the way the bash path test reads it, and an undecodable list fails closed.
+    p="$tmp/rf12"; lp_freeze_project "$p" - '[]' "$x  # U2: r"
+    printf '\xff\xfe latin\n' >>"$p/.claude/.tdd-unfrozen"
+    lp_freeze RF12 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")" "$inert"
+    p="$tmp/rf13"; lp_freeze_project "$p" - '[]' "$x"$'\xc2\xa0'"# U2: r"
+    lp_freeze RF13 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")"
+    p="$tmp/rf132"; lp_freeze_project "$p" - '[]' "src/b/y.utils.test.ts"$'\r'"$x  reason"
+    lp_freeze RF13.2 deny "$p" Edit "$(rf_edit "$u3o" "$u3n")"
+
+    unset -f rf_edit rf_py_project rf_py rf_rows rf_wt
+    rm -rf "$tmp"
+}
+
 set -e
+if [[ "${1:-}" == --rf-only ]]; then
+    run_row_fallback_cases
+    [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
+    printf 'Hook fixtures (row fallback only): %d case(s), all green.\n' "$CASES"
+    exit 0
+fi
 if [[ "${1:-}" == --bk-only ]]; then
     run_blank_kit_args_cases
     run_blank_kit_am_cases
@@ -8412,6 +8568,7 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_loop_to_pr_review4_cases
     run_loop_to_pr_review5_cases
     run_loop_to_pr_review6_cases
+    run_row_fallback_cases
     run_auto_mode_step1_cases
     run_auto_mode_step2_cases
     run_auto_mode_step3_cases

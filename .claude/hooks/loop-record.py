@@ -645,8 +645,8 @@ UNFROZEN_LINE_RE = re.compile(r"(\S+)[ \t]+#[ \t]*([UMRBumrb][0-9]+!?(?:[ \t]*,[
 
 def comment_row_lines(tree: str, rows: object, verdicts: object = None) -> None:
     """Comments out the `.tdd-unfrozen` lines whose every (path, id) is a row or a frozen-case
-    verdict of the record being dropped: with the record gone such a line would read as a
-    whole-file exemption."""
+    verdict of the record being dropped: with the record gone such a line unfreezes nothing, but
+    it would come back to life under the next pass's valid record, so it is commented."""
     pairs = {(r.get("path"), r.get("id")) for r in rows if isinstance(r, dict)} if isinstance(rows, list) else set()
     if isinstance(verdicts, list):
         pairs |= {(v.get("path"), v.get("id")) for v in verdicts

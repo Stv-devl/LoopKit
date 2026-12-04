@@ -433,6 +433,54 @@ def _rows_listing(path: str) -> str:
     return _project_listing()
 
 
+UNFROZEN_LINE_RE = re.compile(r"(\S+)[ \t]+#[ \t]*([UMRBumrb][0-9]+!?(?:[ \t]*,[ \t]*[UMRBumrb][0-9]+!?)*)[ \t]*:.*")
+
+
+def listing_kind(path: str, worktree: bool = False) -> str:
+    """`bare` when a line of the list naming `path` (the `_names_path` test) is not an id line, else
+    `ids` when an id line names it, else `none`. The list is the project dir's, or with `worktree` the
+    file's own worktree tree's (`none` when that is the project dir's list). A list that exists but
+    cannot be read or decoded is `ids`: the caller fails closed, never into a whole-file exemption.
+    Never raises.
+
+    An id line is `UNFROZEN_LINE_RE` (`<path>  # U2,U5: <reason>`), the same string as
+    `.claude/hooks/loop-record.py` UNFROZEN_LINE_RE and `tdd-freeze-tests.sh` UNFROZEN_LINE_RE;
+    `test-workflow-contracts.sh` pins the three equal.
+    """
+    try:
+        target = abs_path(path)
+        listing = _project_listing()
+        if worktree:
+            own = _rows_listing(path)
+            if own == listing:
+                return "none"
+            listing = own
+        if not os.path.isfile(listing):
+            return "none"
+        with open(listing, encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except Exception:
+        return "ids"
+    kind = "none"
+    for line in lines:
+        entry = line.split("#", 1)[0].strip().split()
+        if not entry or "/" not in entry[0] or entry[0] not in target:
+            continue
+        if not UNFROZEN_LINE_RE.fullmatch(line.strip()):
+            return "bare"
+        kind = "ids"
+    return kind
+
+
+def record_valid(path: str) -> bool:
+    """True when the tree holding this test has a valid loop record, whether or not it holds rows for
+    the test. Never raises."""
+    try:
+        return _loop_record(path) is not None
+    except Exception:
+        return False
+
+
 def _names_path(listing: str, path: str) -> bool:
     """True when a path line of `listing` names `path`: one field with a `/`, a fragment of the path."""
     target = abs_path(path)
@@ -467,7 +515,8 @@ def is_unfrozen(path: str) -> bool:
     several deny texts say "add '<path>' + a one-line reason" with no `#`, and
     that spelling used to parse as a path containing a space and match nothing,
     silently. Semantically identical to the bash parser in
-    `.claude/hooks/tdd-freeze-tests.sh` — change the three together.
+    `.claude/hooks/tdd-freeze-tests.sh` — change the three together. Path-level only:
+    whether the naming line carries case ids is `listing_kind`'s question.
     """
     return _names_path(_project_listing(), path)
 
@@ -559,8 +608,7 @@ def unfrozen_ids(path: str) -> set:
     except OSError:
         return ids
     for line in lines:
-        match = re.fullmatch(r"(\S+)[ \t]+#[ \t]*([UMRBumrb][0-9]+!?(?:[ \t]*,[ \t]*[UMRBumrb][0-9]+!?)*)[ \t]*:.*",
-                             line.strip())
+        match = UNFROZEN_LINE_RE.fullmatch(line.strip())
         if match and "/" in match.group(1) and match.group(1) in target:
             ids.update(tok.rstrip("!").upper() for tok in re.split(r"[ \t]*,[ \t]*", match.group(2)))
     return ids

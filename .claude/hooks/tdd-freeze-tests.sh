@@ -33,7 +33,9 @@
 # spellings are read, because both are prescribed by the deny texts below.
 # Making the exception visible is the point — it is a plan-level correction, not
 # a silent edit. The same list exempts an implementation file from
-# tdd-require-red.sh.
+# tdd-require-red.sh. A line carrying case ids (`<path>  # U2,U5: <reason>`,
+# the shape UNFROZEN_LINE_RE below) is never a whole-file exemption: it narrows
+# the freeze to those cases under a valid loop record, and is inert without one.
 #
 
 set -e
@@ -143,8 +145,13 @@ if [[ ! -f "$FILE_PATH" ]]; then
     exit 0
 fi
 
+# The id-line shape of .tdd-unfrozen, one copy in this file (loop-record.py UNFROZEN_LINE_RE and
+# addons/fastapi/hooks/tdd_py_lib.py hold the same string; test-workflow-contracts.sh pins them equal).
+UNFROZEN_LINE_RE='(\S+)[ \t]+#[ \t]*([UMRBumrb][0-9]+!?(?:[ \t]*,[ \t]*[UMRBumrb][0-9]+!?)*)[ \t]*:.*'
+
 # Rows mode (docs/specs/loop-to-pr.md, step 5). A path the tree's valid loop record holds rows for
-# is not exempted whole by its .tdd-unfrozen line: `has` says whether it has rows, `check` reads
+# is not exempted whole by its bare .tdd-unfrozen line, and an id line never exempts it whole:
+# `valid` says whether the record holds at all, `has` whether it has rows for the path, `check` reads
 # the Edit and decides it case by case. Every case whose span in the current file meets the
 # replaced text must be a row, whose title in the resulting file is a plain-quoted literal hashing
 # to the row, or an id listed on a .tdd-unfrozen line for this path (a batch the user approved).
@@ -182,6 +189,8 @@ if head != rec.get("branch"):
         sys.exit(1)
     if git("merge-base", "--is-ancestor", sha, "HEAD") is None:
         sys.exit(1)
+if mode == "valid":
+    sys.exit(0)
 rel = os.path.relpath(os.path.realpath(path), os.path.realpath(tree))
 rows = {r.get("id"): r.get("sha256") for r in rec["rows"] if isinstance(r, dict) and r.get("path") == rel}
 auto = sys.argv[4] == "1"
@@ -202,7 +211,7 @@ listed = set()
 try:
     with open(listing, encoding="utf-8") as fh:
         for line in fh:
-            m = re.fullmatch(r"(\S+)[ \t]+#[ \t]*([UMRBumrb][0-9]+!?(?:[ \t]*,[ \t]*[UMRBumrb][0-9]+!?)*)[ \t]*:.*", line.strip())
+            m = re.fullmatch(sys.argv[5], line.strip())
             if m and "/" in m.group(1) and m.group(1) in path:
                 for tok in re.split(r"[ \t]*,[ \t]*", m.group(2)):
                     listed.add(tok.rstrip("!").upper())
@@ -444,7 +453,7 @@ for cid in sorted(ids):
         refuse("case %s is neither a plan-gate row nor listed on a .tdd-unfrozen line for this path" % cid
                if not auto else "case %s has neither a plan-gate row nor an unfreeze verdict in the loop record (auto mode: a .tdd-unfrozen line alone unfreezes nothing)" % cid)
 sys.exit(0)
-' "$1" "$FILE_PATH" "$ROWS_LIST" "$FREEZE_AUTO" <<<"$INPUT"
+' "$1" "$FILE_PATH" "$ROWS_LIST" "$FREEZE_AUTO" "$UNFROZEN_LINE_RE" <<<"$INPUT"
 }
 
 # Rows mode's verdict on an edit the insertion rules would deny.
@@ -492,7 +501,30 @@ unfrozen_names() {
     done < "$1"
     return 1
 }
+# unfrozen_kind <list>: `bare` when a line of <list> naming FILE_PATH (the path test above) is not an id
+# line, else `ids` when an id line names it, else `none`. A list that exists but cannot be read is `ids`:
+# the decision fails closed, never into a whole-file exemption.
+unfrozen_kind() {
+    [[ -f "$1" ]] || { echo none; return 0; }
+    python3 -I -c '
+import re, sys
+listing, path, pattern = sys.argv[1], sys.argv[2], sys.argv[3]
+kind = "none"
+ws = " \t\n\v\f\r"
+with open(listing, encoding="utf-8", newline="\n") as fh:
+    for line in fh:
+        entry = [f for f in re.split("[" + ws + "]+", line.split("#", 1)[0].strip(ws)) if f]
+        if not entry or "/" not in entry[0] or entry[0] not in path:
+            continue
+        if not re.fullmatch(pattern, line.strip(ws)):
+            print("bare")
+            sys.exit(0)
+        kind = "ids"
+print(kind)
+' "$1" "$FILE_PATH" "$UNFROZEN_LINE_RE" 2>/dev/null || echo ids
+}
 ROWS_MODE=0
+ID_LINE_INERT=0
 # Auto mode (docs/specs/auto-mode.md, step 4): no whole-file exemption; a listed file is always in rows
 # mode, whose rows add the arbiter's `unfreeze` verdicts and whose listed-id fallback is off.
 FREEZE_AUTO=0
@@ -501,12 +533,32 @@ if [[ "$FREEZE_AUTO" == 1 ]]; then
     if unfrozen_names "$UNFROZEN_LIST" || unfrozen_names "$ROWS_LIST"; then
         ROWS_MODE=1
     fi
-elif unfrozen_names "$UNFROZEN_LIST"; then
-    freeze_rows has </dev/null || exit 0
-    ROWS_MODE=1
-elif [[ "$ROWS_LIST" != "$UNFROZEN_LIST" ]] && unfrozen_names "$ROWS_LIST"; then
-    ! freeze_rows has </dev/null || ROWS_MODE=1
+else
+    # moi: a bare line keeps its rule (rows mode under record rows for the path; otherwise a whole-file
+    # exemption from the project list, nothing from a worktree list). Id lines alone are rows mode under
+    # any valid record, inert without one: they never fall back to a whole-file exemption.
+    LIST_KIND="$(unfrozen_kind "$UNFROZEN_LIST")"
+    LIST_WHOLE=1
+    if [[ "$LIST_KIND" == none && "$ROWS_LIST" != "$UNFROZEN_LIST" ]]; then
+        LIST_KIND="$(unfrozen_kind "$ROWS_LIST")"
+        LIST_WHOLE=0
+    fi
+    if [[ "$LIST_KIND" == bare ]]; then
+        if freeze_rows has </dev/null; then
+            ROWS_MODE=1
+        elif [[ "$LIST_WHOLE" == 1 ]]; then
+            exit 0
+        fi
+    elif [[ "$LIST_KIND" != none ]]; then
+        if freeze_rows valid </dev/null; then
+            ROWS_MODE=1
+        else
+            ID_LINE_INERT=1
+        fi
+    fi
 fi
+INERT_NOTE=""
+[[ "$ID_LINE_INERT" == 0 ]] || INERT_NOTE="'.claude/.tdd-unfrozen' names this file only by case-id lines, and an id line unfreezes nothing without its pass's valid loop record (absent, invalid, another branch or a detached HEAD). Outside a pass, unfreeze the whole file with a bare path line and a reason — '$FILE_PATH  <reason>', no case id (that write asks you).\n\n"
 
 # An identical re-save changes nothing and is the only way to ask tdd-prove-red
 # for a fresh verdict — needed when the RED was observed in a subagent whose
@@ -753,8 +805,8 @@ if [[ -n "$OLD_STRING" && "$OLD_STRING" != *"expect("* && "$NEW_STRING" == *"$OL
     fi
 
     [[ "$ROWS_MODE" == 0 ]] || rows_verdict
-    deny "Frozen test: this edit to '$FILE_PATH' looks like an insertion, but $REFUSED (.claude/rules/05-testing.md).\n\nAdding a case is allowed; opening a way into a case that already runs is not — an inserted 'return;' leaves every assertion intact and kills the case anyway, and the lint cannot see it.\n\nA real append: anchor on a line outside any case body (the closing '});' of the previous one), keep that anchor verbatim, and let the added block carry its own 'expect('. Add its fixtures in the same edit.\n\nIf you genuinely need to change what an existing case asserts, that is a plan-level correction. A subagent stops and reports the case id and why. The main thread records it: it queues it in docs/work/<slug>/unfreeze-queue.md (case id, old and new line, reason, hunk), keeps working on what does not depend on it, then stops once for the whole batch: one .tdd-unfrozen write (this write will ask the user), a line per path in this shape:\n\n    $FILE_PATH  # <case id>: <one-line reason>\n\neach plan line rewritten with the same id, an 'amended' line in plan.md's ## Gate; the amended cases are listed in the PR body (Frozen cases) (orchestrate.md, Phase 4). Then edit."
+    deny "${INERT_NOTE}Frozen test: this edit to '$FILE_PATH' looks like an insertion, but $REFUSED (.claude/rules/05-testing.md).\n\nAdding a case is allowed; opening a way into a case that already runs is not — an inserted 'return;' leaves every assertion intact and kills the case anyway, and the lint cannot see it.\n\nA real append: anchor on a line outside any case body (the closing '});' of the previous one), keep that anchor verbatim, and let the added block carry its own 'expect('. Add its fixtures in the same edit.\n\nIf you genuinely need to change what an existing case asserts, that is a plan-level correction. A subagent stops and reports the case id and why. The main thread records it: it queues it in docs/work/<slug>/unfreeze-queue.md (case id, old and new line, reason, hunk), keeps working on what does not depend on it, then stops once for the whole batch: one .tdd-unfrozen write (this write will ask the user), a line per path in this shape:\n\n    $FILE_PATH  # <case id>: <one-line reason>\n\neach plan line rewritten with the same id, an 'amended' line in plan.md's ## Gate; the amended cases are listed in the PR body (Frozen cases) (orchestrate.md, Phase 4). Then edit."
 fi
 
 [[ "$ROWS_MODE" == 0 ]] || rows_verdict
-deny "Frozen test: '$FILE_PATH' is a test-first file (.claude/rules/05-testing.md).\n\nIt was validated at the /loop:plan gate and the implementation is written against it. Adjusting a test so it agrees with the code is exactly what the freeze prevents. The fix is almost always in the implementation, not here.\n\nTwo different situations, and this edit is neither:\n\n  ADDING a case — allowed without any ceremony, but only as a pure insertion: anchor the edit on a line outside any case body and carrying no 'expect(', keep that anchor verbatim, and let the added block carry its own 'expect('. Rewriting an 'it()' title is not an insertion.\n\n  CORRECTING an assertion — a plan-level correction, so:\n    1. a subagent stops and reports the case id and why; the main thread goes on\n    2. the main thread queues it in docs/work/<slug>/unfreeze-queue.md (case id, old and new line, reason, hunk) and stops once for the whole batch\n    3. one .tdd-unfrozen write for the batch (this write will ask the user), a line per path in this shape:\n         $FILE_PATH  # <case id>: <one-line reason>\n    4. for each case, rewrite the plan line (same id), append 'amended' to plan.md's ## Gate; the amended cases are listed in the PR body (Frozen cases) (orchestrate.md, Phase 4)\n    5. then edit"
+deny "${INERT_NOTE}Frozen test: '$FILE_PATH' is a test-first file (.claude/rules/05-testing.md).\n\nIt was validated at the /loop:plan gate and the implementation is written against it. Adjusting a test so it agrees with the code is exactly what the freeze prevents. The fix is almost always in the implementation, not here.\n\nTwo different situations, and this edit is neither:\n\n  ADDING a case — allowed without any ceremony, but only as a pure insertion: anchor the edit on a line outside any case body and carrying no 'expect(', keep that anchor verbatim, and let the added block carry its own 'expect('. Rewriting an 'it()' title is not an insertion.\n\n  CORRECTING an assertion — a plan-level correction, so:\n    1. a subagent stops and reports the case id and why; the main thread goes on\n    2. the main thread queues it in docs/work/<slug>/unfreeze-queue.md (case id, old and new line, reason, hunk) and stops once for the whole batch\n    3. one .tdd-unfrozen write for the batch (this write will ask the user), a line per path in this shape:\n         $FILE_PATH  # <case id>: <one-line reason>\n    4. for each case, rewrite the plan line (same id), append 'amended' to plan.md's ## Gate; the amended cases are listed in the PR body (Frozen cases) (orchestrate.md, Phase 4)\n    5. then edit"
