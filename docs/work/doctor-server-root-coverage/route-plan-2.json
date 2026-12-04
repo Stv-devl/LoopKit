@@ -1,0 +1,8 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F9", "severity": "Minor", "claim": "KD31's exit-1 check cannot fail in $SCRATCH (stamp divergence already exits 1) and kd_roots swallows the code", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": "KD31 asserts the divergence count is one more than KD33's run instead of a bare exit code", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F10", "severity": "Minor", "claim": "a bare n=$(grep -c ...) aborts under set -e when the count is 0", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": "counts live inside [[ ... ]] || KD_FAIL+=(...), never as standalone assignments", "hook": null, "leg": "claude", "test_path": null}
+  ]
+}
