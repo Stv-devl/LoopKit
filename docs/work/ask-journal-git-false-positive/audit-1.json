@@ -1,0 +1,39 @@
+{
+  "findings": [
+    {
+      "surface": "authz",
+      "severity": "Major",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2441,
+      "problem": "pre-existing (also at dc55891): a wrapper outside PREFIXES plus a git global option hides push — timeout 120 git -C . push origin feat/x passes the git guard (fallback_rows covers only add/commit/switch/checkout, the push regex needs push right after git); no ask in auto mode or under a broad allow"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1811,
+      "problem": "after a walked sh -c, the positional arguments are never checked for a git word: sh -c 'timeout 30 \"$@\"' _ git commit --amend -m x and sh -c 'stdbuf -oL \"$@\"' _ git add -A lost the grammar ask dc55891 gave (commit denies and push/merge text rules still hold)"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2536,
+      "problem": "the quoted-text rule matches the literal letters git: inner quotes hide it, sudo sh -c 'g\"\"it${IFS}commit' asked at dc55891 and now passes (deliberate obfuscation, sibling of the split-span follow-up)"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/hook-lib.sh",
+      "line": 157,
+      "problem": "every guard now appends to .claude/.kit-health.jsonl before printing its decision and the path is not guarded: a symlink to /dev/stdout would add a second JSON line to the hook output (deliberate contortion; append only to a regular or absent file, or guard the path)"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/hook-lib.sh",
+      "line": 157,
+      "problem": "a FIFO at the journal path blocks the hook before it prints; onFailure block with 5-20 s timeouts should fail closed, not verified at runtime"
+    }
+  ]
+}

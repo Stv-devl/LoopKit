@@ -1,0 +1,8 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {"id": "F13", "severity": "Minor", "claim": "G24.53 does not isolate the apostrophe-in-double-quotes clause", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F14", "severity": "Minor", "claim": "write-chain step 2 says G24.46-G24.52 while the test plan goes to G24.54", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

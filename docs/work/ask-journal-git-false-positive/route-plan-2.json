@@ -1,0 +1,10 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F9", "severity": "Major", "claim": "AJ24 runs in a non-auto tree where the trap decision is already ask and only asserts no deny line, so it cannot fail: the printf-fallback logging rule has no discriminating case", "p1_class": "b", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "AJ24 runs in the DG1 setup (am_tree auto, project.json removed, git add x) with a jq shim failing on -n, asserts the printed ask with reason 'the project config could not be read', exactly 1 ask line hook:enforce-git-workflow and 0 deny, classed RED", "hook": null, "leg": "claude", "test_path": ".claude/hooks/test-hooks.sh"},
+    {"id": "F10", "severity": "Minor", "claim": "step 9 lets `echo 'g\\it commit --amend' | sh` and `echo 'git${IFS}commit' | sh` pass where they ask today; contract line 'everything else is unchanged' overstated", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F11", "severity": "Minor", "claim": "G24.50 and G24.52 do not isolate the scanner clauses; no pin for an apostrophe inside double quotes", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F12", "severity": "Minor", "claim": "AJ9, AJ12-AJ15, AJ20 name no reason needle; stale tdd_py_lib line wrongly says it raises", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

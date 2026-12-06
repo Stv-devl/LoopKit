@@ -45,8 +45,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/hook-lib.sh"
 cwk_require_jq
 # shellcheck disable=SC2034  # read by hook-lib.sh's exit trap
 CWK_DEGRADED_ASK=1
-if ! declare -F cwk_config cwk_tdd_load cwk_cfg_reason >/dev/null 2>&1; then
-    echo "BLOCKED: hook-lib.sh is older than this hook (no cwk_config/cwk_tdd_load), so this guard refuses rather than passes. The user re-copies the kit's .claude/hooks/ files from a terminal." >&2
+if ! declare -F cwk_config cwk_tdd_load cwk_cfg_reason cwk_log_health >/dev/null 2>&1; then
+    echo "BLOCKED: hook-lib.sh is older than this hook (no cwk_config/cwk_tdd_load/cwk_log_health), so this guard refuses rather than passes. The user re-copies the kit's .claude/hooks/ files from a terminal." >&2
     exit 2
 fi
 
@@ -84,6 +84,7 @@ deny() {
 notice() {
     cwk_cfg_reason "$1"
     if [[ "${CWK_CFG_DEGRADED:-0}" == 1 ]]; then
+        cwk_log_health ask "$CWK_CFG_OUT"
         jq -n --arg r "$CWK_CFG_OUT" '{hookSpecificOutput: {hookEventName: "PreToolUse",
             permissionDecision: "ask", permissionDecisionReason: $r}}'
     else

@@ -79,9 +79,15 @@ __cwk_exit() {
               && cwk_auto_mode "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1; then
             decision=deny reason="auto mode — blocked stop: $CWK_CFG_REASON"
         fi
-        jq -n --arg d "$decision" --arg r "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse",
-            permissionDecision: $d, permissionDecisionReason: $r}}' 2>/dev/null \
-            || printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"the project config could not be read"}}\n'
+        local out
+        if out=$(jq -n --arg d "$decision" --arg r "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse",
+            permissionDecision: $d, permissionDecisionReason: $r}}' 2>/dev/null); then
+            cwk_log_health "$decision" "$reason"
+            printf '%s\n' "$out"
+        else
+            cwk_log_health ask "the project config could not be read"
+            printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"the project config could not be read"}}\n'
+        fi
     fi
     if declare -F __cwk_record >/dev/null 2>&1; then
         __cwk_record "$code"
@@ -131,26 +137,33 @@ cwk_require_jq() {
     exit 2
 }
 
-# --------------------------------------------------------- cwk_log_health_deny
-# One JSON line per REAL refusal — never per invocation, an allowed call says
-# nothing a health summary needs. Feeds `.claude/.kit-health.jsonl`, gitignored,
-# the same local-only status as the timing log above. Best-effort: a failure to
-# append (missing jq, read-only disk) must never turn an observability probe
-# into a second reason to block the call the caller already decided to deny.
+# ------------------------------------------------------------ cwk_log_health
+# One JSON line per REAL decision a hook prints, deny or ask — never per
+# invocation, an allowed call says nothing a health summary needs. Feeds
+# `.claude/.kit-health.jsonl`, gitignored, the same local-only status as the
+# timing log above. Best-effort: a failure to append (missing jq, read-only
+# disk) must never turn an observability probe into a second reason to block
+# the call the caller already decided on. The event logged is the decision
+# PRINTED (an auto-mode ask turned deny logs deny).
 # Read back, and its schema implied, by kit-doctor.py check_kit_health.
-# CWK_HEALTH_LOG=0 turns it off: test-hooks.sh sets it, so fixture denies are
-# not recorded as real refusals.
-cwk_log_health_deny() {
-    local reason="$1" root="${CLAUDE_PROJECT_DIR:-$PWD}"
+# Writers: every guard hook through this function, tdd_py_lib.py and
+# no-any-type-py.py (fastapi addon), kit-attempts.py and kit-health.py.
+# CWK_HEALTH_LOG=0 turns it off: test-hooks.sh sets it, so fixture decisions
+# are not recorded as real ones.
+cwk_log_health() {
+    local event="$1" reason="$2" root="${CLAUDE_PROJECT_DIR:-$PWD}"
     [[ "${CWK_HEALTH_LOG:-1}" == 0 ]] && return 0
     command -v jq &> /dev/null || return 0
     jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
            --arg hook "$(basename "$0" .sh)" \
+           --arg event "$event" \
            --arg reason "$reason" \
            --arg file "${FILE_PATH:-}" \
-           '{ts: $ts, source: ("hook:" + $hook), event: "deny", reason: $reason, file: $file}' \
+           '{ts: $ts, source: ("hook:" + $hook), event: $event, reason: $reason, file: $file}' \
         >> "$root/.claude/.kit-health.jsonl" 2>/dev/null || true
 }
+cwk_log_health_deny() { cwk_log_health deny "$1"; }
+cwk_log_health_ask() { cwk_log_health ask "$1"; }
 
 # ------------------------------------------------------------------ cwk_bin
 # `pnpm exec <tool>` costs a Node boot + a workspace resolution before the tool

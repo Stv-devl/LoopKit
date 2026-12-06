@@ -761,3 +761,36 @@
 {"id":"G24.43","verdict":"ask","command":"git diff <(git commit -am x)","reason":"not a plain git call"}
 {"id":"G24.44","verdict":"ask","command":"git log -p <(git add -A)","reason":"not a plain git call"}
 {"id":"G24.45","verdict":"ask","command":"bash run.sh git add -A","reason":"not a plain git call"}
+{"id":"G24.46","verdict":"pass","command":"grep -nF '[[ \"$msg\" == \"chore(pr-assets): add $branch \"* ]] || return 1' .claude/hooks/enforce-git-workflow.sh"}
+{"id":"G24.47","verdict":"ask","command":"echo \"$x\" add .claude/hooks/enforce-git-workflow.sh","reason":"let the user decide"}
+{"id":"G24.48","verdict":"ask","command":"echo $'\\x41' add .claude/hooks/enforce-git-workflow.sh","reason":"let the user decide"}
+{"id":"G24.49","verdict":"ask","command":"grep -n 'add'$x .claude/hooks/enforce-git-workflow.sh","reason":"let the user decide"}
+{"id":"G24.50","verdict":"ask","command":"grep -n add .claude/hooks/enforce-git-workflow.sh # don't $x won't","reason":"let the user decide"}
+{"id":"G24.51","verdict":"ask","command":"env -Sgit commit -m x","reason":"let the user decide"}
+{"id":"G24.52","verdict":"ask","command":"grep -n 'add $x' .claude/hooks/enforce-git-workflow.sh && echo 'x","reason":"let the user decide"}
+{"id":"G24.53","verdict":"ask","command":"echo \"it's $x won't\" add .claude/hooks/enforce-git-workflow.sh","reason":"let the user decide"}
+{"id":"G24.54","verdict":"ask","command":"grep -n 'add \\d$' .claude/hooks/enforce-git-workflow.sh","reason":"let the user decide"}
+{"id":"G24.55","verdict":"ask","command":"eval 'git${IFS}add -A'","reason":"let the user decide"}
+{"id":"G24.56","verdict":"ask","command":"bash -c 'cd x; git${IFS}add -A'","reason":"let the user decide"}
+{"id":"G24.57","verdict":"ask","command":"bash -c '\"${GIT:-git}\" commit -m x'","reason":"let the user decide"}
+{"id":"G24.58","verdict":"ask","command":"eval '${G:-git} switch main'","reason":"let the user decide"}
+{"id":"G24.59","verdict":"ask","command":"env -S'git commit -m ${M}'","reason":"let the user decide"}
+{"id":"G24.60","verdict":"ask","command":"trap 'git${IFS}add -A' EXIT","reason":"let the user decide"}
+{"id":"G24.61","verdict":"ask","command":"G=git bash -c '$G commit -m x'","reason":"let the user decide"}
+{"id":"G24.62","verdict":"pass","command":"grep -n 'a`b' .claude/hooks/enforce-git-workflow.sh"}
+{"id":"G24.63","verdict":"ask","command":"timeout 5 sh -c 'git${IFS}commit -m x'","reason":"let the user decide"}
+{"id":"G24.64","verdict":"ask","command":"sudo sh -c 'git${IFS}commit'","reason":"let the user decide"}
+{"id":"G24.65","verdict":"ask","command":"xargs sh -c '\"${GIT:-git}\" commit -m x'","reason":"let the user decide"}
+{"id":"G24.66","verdict":"ask","command":"find . -exec sh -c 'git${IFS}commit' {} +","reason":"let the user decide"}
+{"id":"G24.67","verdict":"ask","command":"flock /tmp/l -c 'git${IFS}commit -m x'","reason":"let the user decide"}
+{"id":"G24.68","verdict":"ask","command":"env -S 'git${IFS}add -A'","reason":"let the user decide"}
+{"id":"G24.69","verdict":"ask","command":"env -i sh -c 'git${IFS}add -A'","reason":"let the user decide"}
+{"id":"G24.70","verdict":"ask","command":"watch 'git${IFS}add -A'","reason":"let the user decide"}
+{"id":"G24.71","verdict":"ask","command":"echo 'git${IFS}commit' | sh","reason":"let the user decide"}
+{"id":"G24.72","verdict":"pass","command":"trap 'rm -f \"$tmp\"' EXIT; grep -n commit docs/git.md"}
+{"id":"G24.73","verdict":"pass","command":"grep -n 'add $b' .claude/hooks/enforce-git-workflow.sh"}
+{"id":"G24.74","verdict":"ask","command":"su -c 'git${IFS}commit'","reason":"let the user decide"}
+{"id":"G24.75","verdict":"ask","command":"doas sh -c 'git${IFS}commit'","reason":"let the user decide"}
+{"id":"G24.76","verdict":"ask","command":"nice -n 5 stdbuf -o0 sh -c 'git${IFS}add -A'","reason":"let the user decide"}
+{"id":"G24.77","verdict":"ask","command":"parallel 'git${IFS}commit' ::: a","reason":"let the user decide"}
+{"id":"G24.78","verdict":"ask","command":"script -c 'git${IFS}commit'","reason":"let the user decide"}

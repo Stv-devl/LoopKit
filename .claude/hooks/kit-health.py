@@ -4,6 +4,8 @@
 `kit-health.py finding --dim <d> --verdict confirmed|refuted|minor --summary <text>` appends
 one JSON line `{ts, source: "review:<d>", event: "finding", verdict, summary}` under the
 project root (the current directory). Its reader is `kit-doctor.py` `check_kit_health`.
+With CWK_HEALTH_LOG=0 nothing is written (the other writers: hook-lib.sh cwk_log_health,
+kit-attempts.py, the fastapi addon).
 Best-effort: a log that cannot be written prints one English line on stderr and exits 0.
 A verdict outside the three exits 2 and appends nothing.
 """
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,6 +45,8 @@ def main(argv: list[str] | None = None) -> int:
         "verdict": args.verdict,
         "summary": args.summary,
     }
+    if os.environ.get("CWK_HEALTH_LOG") == "0":
+        return 0
     try:
         with LOG.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(event, ensure_ascii=False) + "\n")

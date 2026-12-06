@@ -3,6 +3,7 @@ set -euo pipefail
 
 HOOKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRATCH="$(mktemp -d)"
+export CLAUDE_PROJECT_DIR="$SCRATCH" CWK_HEALTH_LOG=0
 trap 'rm -r "$SCRATCH"' EXIT
 mkdir -p "$SCRATCH/docs/work/example"
 ARTIFACT="$SCRATCH/docs/work/example/plan.md"
@@ -71,4 +72,20 @@ cp "$SCRATCH/docs/work/example/attempts.json" "$SCRATCH/attempts.before"
 refused board fail "$ARTIFACT" boardgate three --board src/a.md --unit 'Example bug'
 [[ "$(cat "$SCRATCH/a/b/src/a.md")" == untouched ]]
 cmp -s "$SCRATCH/attempts.before" "$SCRATCH/docs/work/example/attempts.json"
+
+# HJ2 then HJ1 (ask-journal-git-false-positive), last so a red HJ1 cannot hide HJ2: the journal on
+# writes exactly one gate line; CWK_HEALTH_LOG=0 writes none.
+mkdir -p "$SCRATCH/hj2/.claude" "$SCRATCH/hj2/docs/work/hj"
+touch "$SCRATCH/hj2/docs/work/hj/plan.md"
+env -u CWK_HEALTH_LOG CLAUDE_PROJECT_DIR="$SCRATCH/hj2" \
+    python3 "$HOOKS_DIR/kit-attempts.py" fail "$SCRATCH/hj2/docs/work/hj/plan.md" tests x >/dev/null
+jq -e -s 'length == 1 and .[0].source == "gate:tests" and .[0].event == "fail" and .[0].reason == "x"' \
+    "$SCRATCH/hj2/.claude/.kit-health.jsonl" >/dev/null \
+    || { echo 'HJ2: expected exactly one gate:tests fail line with reason x' >&2; exit 1; }
+mkdir -p "$SCRATCH/hj1/.claude" "$SCRATCH/hj1/docs/work/hj"
+touch "$SCRATCH/hj1/docs/work/hj/plan.md"
+CLAUDE_PROJECT_DIR="$SCRATCH/hj1" CWK_HEALTH_LOG=0 \
+    python3 "$HOOKS_DIR/kit-attempts.py" fail "$SCRATCH/hj1/docs/work/hj/plan.md" tests x >/dev/null
+[[ ! -e "$SCRATCH/hj1/.claude/.kit-health.jsonl" ]] \
+    || { echo 'HJ1: CWK_HEALTH_LOG=0 still wrote the journal' >&2; exit 1; }
 echo 'attempt counter fixtures: green.'

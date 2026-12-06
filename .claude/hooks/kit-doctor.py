@@ -1542,9 +1542,11 @@ def check_rules_budget() -> list[Finding]:
 def check_kit_health() -> list[Finding]:
     """Not a twin comparison, unlike every check above — a summary of events
     accumulated in `.claude/.kit-health.jsonl` (gate pass/fail, real hook
-    refusals, review findings + verdicts). Never fails the gate: informational
+    refusals and asks, review findings + verdicts). Never fails the gate: informational
     only, same footing as the FILL findings below. The writers are
-    hook-lib.sh cwk_log_health_deny, kit-attempts.py and /loop:review."""
+    hook-lib.sh cwk_log_health, enforce-architecture.py, english-comments.py, the
+    fastapi addon's tdd_py_lib.py and no-any-type-py.py, kit-attempts.py,
+    kit-health.py and /loop:review."""
     raw = read(".claude/.kit-health.jsonl")
     if raw is None or not raw.strip():
         return skip("health", ".claude/.kit-health.jsonl")
@@ -1552,6 +1554,7 @@ def check_kit_health() -> list[Finding]:
     gate_fail: dict[str, int] = {}
     gate_pass: dict[str, int] = {}
     hook_deny: dict[str, int] = {}
+    hook_ask: dict[str, int] = {}
     review_confirmed: dict[str, int] = {}
     review_refuted: dict[str, int] = {}
     malformed = 0
@@ -1573,6 +1576,9 @@ def check_kit_health() -> list[Finding]:
         elif source.startswith("hook:") and kind == "deny":
             hook = source[len("hook:"):]
             hook_deny[hook] = hook_deny.get(hook, 0) + 1
+        elif source.startswith("hook:") and kind == "ask":
+            hook = source[len("hook:"):]
+            hook_ask[hook] = hook_ask.get(hook, 0) + 1
         elif source.startswith("review:") and kind == "finding":
             dim = source[len("review:"):]
             verdict = event.get("verdict")
@@ -1592,6 +1598,11 @@ def check_kit_health() -> list[Finding]:
         findings.append(Finding("health", OK,
                                 f"hook refusing most often: {worst[0]} ({worst[1]}x)",
                                 [f"{h}: {n} deny(s)" for h, n in sorted(hook_deny.items())]))
+    if hook_ask:
+        worst = max(hook_ask.items(), key=lambda kv: kv[1])
+        findings.append(Finding("health", OK,
+                                f"hook asking most often: {worst[0]} ({worst[1]}x)",
+                                [f"{h}: {n} ask(s)" for h, n in sorted(hook_ask.items())]))
     if review_confirmed or review_refuted:
         dims = sorted(set(review_confirmed) | set(review_refuted))
         findings.append(Finding("health", OK, "review dimensions — confirmed vs refuted", [

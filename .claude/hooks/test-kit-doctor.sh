@@ -531,6 +531,29 @@ fi
 kc_clean latin || true
 rm "$KC_MARKER" "$KD_ARCH" "$SCRATCH/.claude/project.json"
 
+# KD46-KD47 (ask-journal-git-false-positive): the health check counts hook asks beside hook denies,
+# and a journal of asks alone is a recognised event.
+KH_LOG="$SCRATCH/.claude/.kit-health.jsonl"
+printf '%s\n' \
+    '{"ts":"2026-12-01T10:00:00Z","source":"hook:protect-files","event":"ask","reason":"a","file":""}' \
+    '{"ts":"2026-12-01T10:01:00Z","source":"hook:protect-files","event":"ask","reason":"b","file":""}' \
+    '{"ts":"2026-12-01T10:02:00Z","source":"hook:enforce-git-workflow","event":"ask","reason":"c","file":""}' \
+    '{"ts":"2026-12-01T10:03:00Z","source":"hook:protect-files","event":"deny","reason":"d","file":""}' \
+    > "$KH_LOG"
+KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
+grep -Fq 'hook asking most often: protect-files (2x)' <<<"$KD_OUT" \
+    && grep -Fq 'protect-files: 2 ask(s)' <<<"$KD_OUT" \
+    && grep -Fq 'enforce-git-workflow: 1 ask(s)' <<<"$KD_OUT" \
+    && grep -Fq 'hook refusing most often: protect-files (1x)' <<<"$KD_OUT" \
+    || KD_FAIL+=(KD46)
+printf '%s\n' \
+    '{"ts":"2026-12-01T10:00:00Z","source":"hook:protect-files","event":"ask","reason":"a","file":""}' \
+    '{"ts":"2026-12-01T10:01:00Z","source":"hook:enforce-git-workflow","event":"ask","reason":"b","file":""}' \
+    > "$KH_LOG"
+KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
+grep -Fq 'records no recognised event yet' <<<"$KD_OUT" && KD_FAIL+=(KD47)
+rm "$KH_LOG"
+
 KD41_DIR="$(mktemp -d /var/tmp/kd41.XXXXXX)"
 trap 'rm -r "$SCRATCH" "$KD41_DIR"' EXIT
 mkdir -p "$KD41_DIR/.claude/hooks" "$KD41_DIR/.claude/rules" "$KD41_DIR/.claude/skills/patterns" \
