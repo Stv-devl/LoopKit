@@ -1,0 +1,39 @@
+{
+  "findings": [
+    {
+      "surface": "authz",
+      "severity": "Major",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2240,
+      "problem": "git cherry-pick / git revert on a protected branch pass (plain and wrapped) and create commits on main, while a plain git commit there is denied; pre-existing, not a regression"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1850,
+      "problem": "a push with a global option inside a quoted script behind a wrapper (timeout 5 sh -c 'git -C /r push origin main') gets no row and passes; documented limit, out of scope"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1904,
+      "problem": "fallback_target walks -c values but does not flag -c alias.X=... (timeout 5 git -c alias.p=push p passes; the plain path asks via hides_config)"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": null,
+      "problem": "find <repo> -execdir git merge feat ; changes folder without a cd word and passes from a feature tree (same class as env -C / sudo -D)"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2494,
+      "problem": "a wrapped -C into a foreign repo skips the plain path's foreign-repo ask and kit-bring check (nice -n 5 git -C <foreign> merge feat, timeout 5 git -C <foreign> reset --hard pass)"
+    }
+  ]
+}

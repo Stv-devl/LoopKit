@@ -1,0 +1,7 @@
+{
+  "contract": {
+    "count": 1,
+    "last": "2026-12-06T12:42:21.550480Z",
+    "reason": "amended: Q2 carve-out in Business logic (a git word passed to the wrapped program reads as a git call)"
+  }
+}

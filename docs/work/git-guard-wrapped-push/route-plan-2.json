@@ -1,0 +1,45 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "G25.16 (timeout 5 grep git -C x push f asks) contradicts spec:51 'Nothing that passes today without a git write starts asking'; the Pour toi names it as Q2, spec:51 unchanged",
+      "p1_class": "d",
+      "kind": "interpretation",
+      "status": "not-fixed",
+      "in_rewritten_section": true,
+      "closure": "the user answers Q2 at the gate: spec:51 amended with the carve-out, or G25.16 becomes pass with a command-position rule",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F12",
+      "severity": "Minor",
+      "claim": "step 3b joined --work-tree/--git-dir onto base instead of the -C folder (fixed in place: joined onto the dir after every -C, case G25.23)",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": "review checks --work-tree/--git-dir resolve relative to -C (G25.23)",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F13",
+      "severity": "Minor",
+      "claim": "Q2 also covers timeout 5 grep git -C x merge f asking 'not a git work tree' on any branch (added to the Q2 text)",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": "review checks the header limit line names both shapes",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

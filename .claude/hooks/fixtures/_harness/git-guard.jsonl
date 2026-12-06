@@ -794,3 +794,31 @@
 {"id":"G24.76","verdict":"ask","command":"nice -n 5 stdbuf -o0 sh -c 'git${IFS}add -A'","reason":"let the user decide"}
 {"id":"G24.77","verdict":"ask","command":"parallel 'git${IFS}commit' ::: a","reason":"let the user decide"}
 {"id":"G24.78","verdict":"ask","command":"script -c 'git${IFS}commit'","reason":"let the user decide"}
+{"id":"G25.01","verdict":"ask","setup":"lp","command":"timeout 120 git -C . push origin feat/s1","reason":"pushes to a remote"}
+{"id":"G25.02","verdict":"ask","setup":"lp","command":"sudo git --no-pager push","reason":"pushes to a remote"}
+{"id":"G25.03","verdict":"ask","setup":"lp","command":"xargs git -c a=b push origin feat/s1","reason":"pushes to a remote"}
+{"id":"G25.04","verdict":"ask","setup":"lp","command":"stdbuf -oL git -C /r send-pack x","reason":"pushes to a remote"}
+{"id":"G25.05","verdict":"ask","setup":"lp","command":"timeout 120 git -C . push --force origin feat/s1","reason":"FORCE push"}
+{"id":"G25.06","verdict":"ask","setup":"lp","command":"timeout 120 git --no-pager push -f origin feat/s1","reason":"FORCE push"}
+{"id":"G25.07","verdict":"ask","setup":"lp","command":"sudo git -C . push origin +feat/s1","reason":"FORCE push"}
+{"id":"G25.18","verdict":"ask","setup":"lp","command":"timeout 5 git -C . push --force-with-lease origin feat/s1","reason":"FORCE push"}
+{"id":"G25.19","verdict":"ask","setup":"lp","command":"git status && timeout 5 git -C . push origin feat/s1","reason":"pushes to a remote"}
+{"id":"G25.08","verdict":"ask","cwd":"__MAIN_TREE__","command":"timeout 5 git -C . merge feat/x","reason":"integrates into 'main'"}
+{"id":"G25.09","verdict":"ask","cwd":"__MAIN_TREE__","command":"sudo git -c a=b rebase main","reason":"integrates into 'main'"}
+{"id":"G25.10","verdict":"ask","cwd":"__FEAT_TREE__","command":"timeout 5 git -C __MAIN_TREE__ merge feat/x","reason":"integrates into 'main'"}
+{"id":"G25.11","verdict":"pass","cwd":"__FEAT_TREE__","command":"timeout 5 git -C . merge main"}
+{"id":"G25.12","verdict":"pass","cwd":"__MAIN_TREE__","command":"timeout 5 git -C __FEAT_TREE__ merge main"}
+{"id":"G25.20","verdict":"ask","cwd":"__MAIN_TREE__","command":"timeout 5 git -C . merge --ff-only feat/x","reason":"integrates into 'main'"}
+{"id":"G25.22","verdict":"ask","cwd":"__FEAT_TREE__","command":"sudo git --work-tree=__MAIN_TREE__ --git-dir=__MAIN_TREE__/.git merge feat/x","reason":"integrates into 'main'"}
+{"id":"G25.23","verdict":"ask","cwd":"__FEAT_TREE__","command":"sudo git -C __MAIN_TREE__ --work-tree=. merge feat/x","reason":"integrates into 'main'"}
+{"id":"G25.17","verdict":"ask","cwd":"__MAIN_TREE__","command":"timeout 5 git -C $D merge feat/x","reason":"not a git work tree the hook can read"}
+{"id":"G25.21","verdict":"ask","cwd":"__MAIN_TREE__","command":"timeout 5 git -C /nonexistent merge x","reason":"/nonexistent"}
+{"id":"G25.13","verdict":"pass","command":"timeout 5 git -C . log"}
+{"id":"G25.14","verdict":"pass","command":"sudo git status"}
+{"id":"G25.15","verdict":"pass","command":"timeout 60 git -C . fetch origin"}
+{"id":"G25.16","verdict":"ask","command":"timeout 5 grep git -C x push f","reason":"pushes to a remote"}
+{"id":"G25.24","verdict":"ask","cwd":"__FEAT_TREE__","command":"sudo git --git-dir=__MAIN_TREE__/.git merge feat/x","reason":"integrates into 'main'"}
+{"id":"G25.25","verdict":"ask","cwd":"__FEAT_TREE__","command":"cd __MAIN_TREE__ && timeout 5 git merge feat/x","reason":"follows a cd earlier"}
+{"id":"G25.26","verdict":"ask","cwd":"__FEAT_TREE__","command":"(cd __MAIN_TREE__; timeout 5 git merge feat/x)","reason":"follows a cd earlier"}
+{"id":"G25.27","verdict":"ask","cwd":"__FEAT_TREE__","command":"pushd __MAIN_TREE__ && sudo git rebase main","reason":"follows a cd earlier"}
+{"id":"G25.28","verdict":"pass","cwd":"__FEAT_TREE__","command":"cd __MAIN_TREE__ && timeout 5 git status"}

@@ -58,9 +58,18 @@
 # Deliberate limits:
 #   - the branch is read from the tool call's cwd, or from each git call's own
 #     `-C`. A bare `cd` is not followed: a `cd` before a `git add` denies it,
-#     before any other git call asks (the foreign rule).
+#     before any other git call asks (the foreign rule). A wrapped merge / rebase
+#     after a cd asks the same; other wrapped git calls (status, log) after a cd
+#     are not caught by the foreign rule.
 #   - wrappers that take options (`nice -n 5 git`, `env -i git`, `sudo git`) are
-#     not unwrapped; the whole-text rules decide them.
+#     not unwrapped; the whole-text rules decide them. When git is its own token
+#     behind such a wrapper, a raw scan also gives its push / send-pack (the push
+#     asks) and merge / rebase (the plain path's work-tree and protected-branch
+#     asks, on its `-C` / `--work-tree` / `--git-dir` target). That scan reads
+#     words, not command positions: a `git` word passed to the wrapped program
+#     (`timeout 5 grep git -C x push f`, `… merge f`) asks too. Git inside a
+#     quoted script behind a wrapper (`sudo sh -c 'git -C . push'`) and a
+#     wrapped alias (`timeout 5 git p`) get no such row.
 #   - a `$(...)` or `bash -c` string shlex cannot read is skipped by the parsing
 #     rules (a commit message with an apostrophe is the normal case), but when
 #     the call names the four words the grammar ask now decides it; a top-level
@@ -239,7 +248,9 @@ dir_protected() {
 # of a `git add` (`-` for any other call). Only codes in the last two columns,
 # never user text, except the paths of a `secret:` verdict, which come last.
 # A command shlex cannot read prints UNPARSABLE. When it cannot read a call, a
-# fallback scan of the raw text adds `?fb-add` / `?fb-flags` rows.
+# fallback scan of the raw text adds `?fb-add` / `?fb-flags` rows, and, behind an
+# unread wrapper only, `?fb-push` (force in its 4th column) / `?fb-merge` (merge or
+# rebase in its flags column) rows on the call's target directory.
 parse_segments() {
     python3 -I - "$1" "$2" "$CWK_TDD_SHELL_TARGET_RE" "$CWK_TDD_SHELL_FROZEN_TEST_RE" "$CWK_CFG_ENV_SUFFIX_ERE" \
         "$KIT_INSTALLED" "$KIT_PATTERNS" "$CWK_KIT_DENY" <<'PY'
@@ -1890,7 +1901,26 @@ def heredoc_free_lines(text):
     return logical_lines("\n".join(kept))
 
 
-def fallback_rows(text, base, strict=False):
+def fallback_target(seg, k, base):
+    j, directory, tree = k + 1, base, None
+    while j < len(seg) and seg[j].startswith("-"):
+        opt = seg[j]
+        name, eq, value = opt.partition("=")
+        if opt in WITH_VALUE:
+            value, eq = (seg[j + 1] if j + 1 < len(seg) else ""), "="
+        if eq and name == "-C":
+            directory = os.path.join(directory, value)
+        elif eq and name == "--work-tree":
+            tree = ("work", value)
+        elif eq and name == "--git-dir" and (tree is None or tree[0] != "work"):
+            tree = ("git", value)
+        j += 2 if opt in WITH_VALUE else 1
+    if tree is not None:
+        directory = os.path.join(directory, tree[1])
+    return j, directory.replace("\t", " ").replace("\n", " ")
+
+
+def fallback_rows(text, base, strict=False, remote=False, moved=False):
     found = []
     for line in heredoc_free_lines(text):
         try:
@@ -1901,13 +1931,16 @@ def fallback_rows(text, base, strict=False):
             for k, tok in enumerate(seg):
                 if tok != "git" and not tok.endswith("/git"):
                     continue
-                j = k + 1
-                while j < len(seg) and seg[j].startswith("-"):
-                    j += 2 if seg[j] in WITH_VALUE else 1
+                j, target = fallback_target(seg, k, base)
                 if j >= len(seg):
                     continue
                 sub, rest = seg[j], strip_redirections(seg[j + 1:])
-                if sub in ADD_SUBS:
+                if remote and sub in ("push", "send-pack"):
+                    force = 1 if sub == "push" and is_force(rest) else 0
+                    found.append(f"?fb-push\t{target}\t0\t{force}\t-\t-")
+                elif remote and sub in ("merge", "rebase"):
+                    found.append(f"?fb-merge\t{target}\t0\t0\t{sub}\t-\t{'cd' if moved else '-'}")
+                elif sub in ADD_SUBS:
                     found.append(f"?fb-add\t{base}\t0\t0\t-\t-")
                 elif sub in ("commit", "switch", "checkout"):
                     family = COMMIT if sub == "commit" else SWITCH
@@ -1956,7 +1989,7 @@ else:
     out = rows
     if state["unread"]:
         out.append("?unread\t.\t0\t0\t-\t-")
-        out.extend(fallback_rows(sys.argv[1], base_dir))
+        out.extend(fallback_rows(sys.argv[1], base_dir, remote=True, moved=state["cd"]))
     if state["capped"]:
         out.extend(fallback_rows(sys.argv[1], base_dir, strict=True))
         out.extend(raw_rows(sys.argv[1], base_dir) + ["UNPARSABLE"])
@@ -2197,7 +2230,8 @@ fi
 
 while IFS=$'\t' read -r SUB DIR _ _ _ ADDV DESTR; do
     [[ "$SUB" == "?fb-add" ]] && deny "$ADD_UNREADABLE_REASON"
-    [[ -z "$SUB" || "$SUB" == UNPARSABLE || "$SUB" == "?unread" || "$SUB" == "?fb-flags" || "$SUB" == "?fb-cap" ]] && continue
+    [[ -z "$SUB" || "$SUB" == UNPARSABLE || "$SUB" == "?unread" || "$SUB" == "?fb-flags" || "$SUB" == "?fb-cap" \
+       || "$SUB" == "?fb-push" || "$SUB" == "?fb-merge" ]] && continue
     if [[ -n "$ADDV" && "$ADDV" != "-" && "$ADDV" != ok && "$ADDV" != unsafe:* ]]; then
         deny "$(add_reason "$ADDV")"
     fi
@@ -2452,6 +2486,18 @@ while IFS=$'\t' read -r SUB DIR ALIAS_CFG FORCE FLAGS ADDV DESTR; do
     if [[ "$SUB" == "?fb-cap" ]]; then
         CAP_ITEMS="${FLAGS#*:}"
         ask "The hook could not read this whole call (more than 50 git calls); this git ${FLAGS%%:*} carries ${CAP_ITEMS:-nothing the hook could check}. Show the exact call, then let the user decide."
+    fi
+    if [[ "$SUB" == "?fb-push" ]]; then
+        [[ "$FORCE" == 1 ]] && ask "$FORCE_REASON"
+        ask "$PUSH_REASON"
+    fi
+    if [[ "$SUB" == "?fb-merge" ]]; then
+        [[ "$DESTR" == cd ]] && ask "'git $FLAGS' follows a cd earlier in the same call: the hook cannot tell which repository it lands in, and another repository's own config can run programs (core.fsmonitor, filters, hooks). Run it alone, with -C <dir> if needed."
+        if ! git -C "$DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            ask "'git $FLAGS' targets '$DIR', which is not a git work tree the hook can read. Check the path and the branch, then let the user decide."
+        fi
+        dir_protected "$DIR" && ask "$(merge_reason "$SEG_BRANCH")"
+        continue
     fi
     [[ -z "$SUB" || "$SUB" == UNPARSABLE || "$SUB" == "?unread" || "$SUB" == "?fb-add" ]] && continue
     [[ "$SUB" == "?hidden" ]] && ask "The git subcommand is built from an expansion, so it is hidden. Show the expanded command, then let the user decide."
