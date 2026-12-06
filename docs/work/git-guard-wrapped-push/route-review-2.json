@@ -1,0 +1,45 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "F9",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "correctness",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1992,
+      "problem": "moved is state['cd'] after the whole walk, not in walk order: a cd AFTER the wrapped merge also asks 'follows a cd earlier' (over-ask, fails closed); no fixture pins the order",
+      "scenario": "cwd __FEAT_TREE__, timeout 5 git merge feat/y && cd docs passed at fix-base, now asks 'follows a cd earlier'; plain git merge feat/y && cd docs passes",
+      "regression": true,
+      "status": "new",
+      "closure": "the cd state is recorded per unread segment in walk order and that command passes again, or the header and ask text say 'a cd anywhere in the call' with a pinning fixture"
+    },
+    {
+      "id": "F10",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "maintainability",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 246,
+      "problem": "the row-format comment and plan Contracts still give the 6-column ?fb-merge shape (no 7th cd column), and the header cd line says 'after a cd' while any cd in the call triggers it",
+      "scenario": "a reader trusts the comment and misreads the row",
+      "regression": false,
+      "status": "new",
+      "closure": "the row-format comment names the 7th cd column and its real scope"
+    },
+    {
+      "id": "F11",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "other",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 64,
+      "problem": "a wrapper that changes folder without a cd word (env -C <main> git merge, sudo -D) is not followed; the plain path behaves the same (known limit)",
+      "scenario": "cwd __FEAT_TREE__, env -C __MAIN_TREE__ git merge feat/x passes",
+      "regression": false,
+      "status": "new",
+      "closure": "the header's limits line names chdir wrappers (env -C, sudo -D)"
+    }
+  ]
+}

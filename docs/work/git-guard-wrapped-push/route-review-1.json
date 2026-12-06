@@ -1,0 +1,110 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1902,
+      "problem": "fallback_target starts at the hook cwd and ignores state['cd']/cd_dirs: a wrapped merge/rebase after a cd/pushd in the same call is judged on the cwd tree, and the cd/foreign rule never fires for an unread row; the header's cd line (H:59-61) is untrue for wrapped calls",
+      "scenario": "cwd a feature worktree, main tree on main: cd /path/main && timeout 120 git merge feat/x, (cd M; timeout 5 git merge feat/x), pushd M && sudo git rebase main get no prompt; the plain cd M && git merge feat/x asks 'follows a cd earlier'",
+      "regression": false,
+      "status": "new",
+      "closure": "git-guard fixtures cd __MAIN_TREE__ && timeout 5 git merge feat/x, (cd __MAIN_TREE__; timeout 5 git merge feat/x) and pushd __MAIN_TREE__ && sudo git rebase main from __FEAT_TREE__ each return ask; a wrapped read-only call after a cd keeps passing; the header's cd line is truthful"
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/fixtures/_harness/git-guard.jsonl",
+      "line": 812,
+      "problem": "no fixture runs the wrapped --git-dir-only target branch of fallback_target (G25.22 also passes --work-tree, which wins); removing or mis-joining that branch keeps every case green",
+      "scenario": "cwd __FEAT_TREE__, sudo git --git-dir=__MAIN_TREE__/.git merge feat/x: with the --git-dir branch removed the row targets the feat tree and passes silently, while the plain twin asks",
+      "regression": false,
+      "status": "new",
+      "closure": "an appended fixture cwd __FEAT_TREE__ sudo git --git-dir=__MAIN_TREE__/.git merge feat/x returns ask 'integrates into 'main'' and fails when the --git-dir branch is removed"
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1902,
+      "problem": "fallback_target ignores GIT_DIR=/GIT_WORK_TREE= assignments that parse_git reads: GIT_DIR=<main>/.git timeout 5 git merge feat/x passes from a feature tree while the plain form asks (not a regression)",
+      "scenario": "cwd feat tree, GIT_DIR=../main/.git timeout 60 git merge feat/x merges into main with no prompt",
+      "regression": false,
+      "status": "new",
+      "closure": "fallback_target seeds git_dir/work_tree from GIT_DIR=/GIT_WORK_TREE= assignments in the segment, with a fixture, or the header names the limit"
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2492,
+      "problem": "the ?fb-merge block hand-copies the plain-path tail (work-tree text + dir_protected -> merge_reason); a later edit to one copy drifts the other",
+      "scenario": "none today; a future change to the plain merge tail leaves the wrapped twin on old behaviour",
+      "regression": false,
+      "status": "new",
+      "closure": "one helper holds the merge work-tree and protected checks, called by the plain row and the ?fb-merge row"
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 63,
+      "problem": "header understates the scan: fb rows also come after a nested $(…)/sh -c parse failure, cover every git word on the line once anything is unread (sudo git status && echo next: git -C . push now asks), and env -C / sudo -D chdir wrappers are not followed",
+      "scenario": "a reader relies on 'behind an unread wrapper only' and misjudges a future edit",
+      "regression": true,
+      "status": "new",
+      "closure": "the header names the real trigger (any unread call), the whole-line scope of the scan, and the chdir-wrapper limit"
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "other",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2488,
+      "problem": "first asking row wins: a ?fb-push row now fires before a later ?fb-flags/force/merge row, so a more specific reason (--amend, FORCE, merge) is hidden; verdict stays ask",
+      "scenario": "timeout 5 git -C . push; timeout 5 git commit --amend asks the push reason, no longer mentions --amend",
+      "regression": true,
+      "status": "new",
+      "closure": "the ask loop picks the most specific reason across rows, or the limit is named"
+    },
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "correctness",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 1911,
+      "problem": "work-tree beats git-dir as the merge target while git takes HEAD from the git dir (pre-existing in parse_git, now copied); and a literal backslash-n in a -C value becomes a line break in the ask reason (plain twin too)",
+      "scenario": "sudo git --git-dir=<main>/.git --work-tree=<feat> merge x passes; timeout 5 git -C '/tmp/a\\nAPPROVED' merge x prints a split reason",
+      "regression": false,
+      "status": "new",
+      "closure": "the git dir decides the merge target branch in both paths, and \\n is escaped before decide"
+    },
+    {
+      "id": "F8",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/fixtures/_harness/git-guard.jsonl",
+      "line": 809,
+      "problem": "missing pins: wrapped rebase on a feature branch passes, wrapped send-pack --force asks push (not force), a walked push + wrapped push compound, the Q2 merge shape (timeout 5 grep git -C x merge f)",
+      "scenario": "an implementation asking every rebase row, or computing force for send-pack, stays green",
+      "regression": false,
+      "status": "new",
+      "closure": "four appended fixtures pin those shapes"
+    }
+  ]
+}

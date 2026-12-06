@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {
+      "id": "F14",
+      "severity": "Minor",
+      "claim": "step 3b claimed a --git-dir target fails the work-tree check; rev-parse --is-inside-work-tree exits 0 there, dir_protected decides from the git dir's HEAD, as the plain path (wording fixed in place)",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": "review checks no comment or header claims a fail-closed --git-dir",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}
