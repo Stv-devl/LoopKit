@@ -69,7 +69,31 @@ REASON = (
 )
 
 
+def log_health(event: str, reason: str) -> None:
+    """Inline copy of tdd_py_lib.log_health (this hook does not import it): one JSONL line
+    per decision printed, read back by kit-doctor.py check_kit_health. CWK_HEALTH_LOG=0 writes
+    nothing. Best-effort."""
+    if os.environ.get("CWK_HEALTH_LOG") == "0":
+        return
+    name = os.path.basename(sys.argv[0] if sys.argv else "")
+    if name.endswith(".py"):
+        name = name[:-3]
+    log = os.path.join(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()), ".claude", ".kit-health.jsonl")
+    try:
+        with open(log, "a") as fh:
+            fh.write(json.dumps({
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "source": f"hook:{name}",
+                "event": event,
+                "reason": reason,
+                "file": "",
+            }) + "\n")
+    except OSError:
+        pass
+
+
 def deny(reason: str) -> None:
+    log_health("deny", reason)
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

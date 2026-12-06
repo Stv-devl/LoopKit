@@ -1,0 +1,19 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "F14",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 2536,
+      "problem": "the quoted-text rule reads each single-quoted span alone, so git and the $ split across two spans of one word behind a wrapper hide a re-parsed git; the header does not name this limit",
+      "scenario": "sudo sh -c git'${IFS}commit' and timeout 5 sh -c 'git''${IFS}commit' get no prompt; dc55891 asked (a deliberate contortion, careless-agent threat model)",
+      "regression": true,
+      "status": "new",
+      "closure": "the hook header names the split-span limit, or a git-guard fixture sudo sh -c git'${IFS}commit' returns ask"
+    }
+  ]
+}

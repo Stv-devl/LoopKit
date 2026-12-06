@@ -223,7 +223,8 @@ dimension.
 1. Aggregate the **surviving** findings: Critical / Major / Minor.
 1bis. **Log every finding, survivor or refuted**, one JSON line each, to
    `.claude/.kit-health.jsonl` (gitignored, local-only —
-   its reader is `kit-doctor.py` `check_kit_health`). `reviewer`/`verifier`
+   its reader is `kit-doctor.py` `check_kit_health`; the hooks write there too, one
+   line per deny and per ask they print). `reviewer`/`verifier`
    are read-only, so this runs here, on the main thread, once their verdicts are
    in — not inside either agent, and never a shell write into the project:
    ```bash

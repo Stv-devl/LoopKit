@@ -8148,6 +8148,318 @@ run_kit_health_cases() {
     [[ "$code" -eq 0 && "$err" == kit-health:* && "$(printf '%s\n' "$err" | wc -l)" -eq 1 ]] \
         || fail kit-health.py KH3 "expected exit 0 and one stderr line, got exit $code '${err:0:120}'"
     rm -r "$tmp"
+    # KH4 (ask-journal-git-false-positive): CWK_HEALTH_LOG=0 turns kit-health.py off like every writer.
+    tmp="$(mktemp -d)"
+    mkdir -p "$tmp/.claude"
+    CASES=$((CASES + 1))
+    set +e
+    (cd "$tmp" && CWK_HEALTH_LOG=0 python3 -I -B "$HOOKS_DIR/kit-health.py" finding --dim tests --verdict confirmed --summary x) >/dev/null 2>&1
+    code=$?
+    set -e
+    [[ "$code" -eq 0 && ! -e "$tmp/.claude/.kit-health.jsonl" ]] \
+        || fail kit-health.py KH4 "CWK_HEALTH_LOG=0: expected exit 0 and no journal, got exit $code, journal $([[ -e "$tmp/.claude/.kit-health.jsonl" ]] && echo present || echo absent)"
+    rm -r "$tmp"
+}
+
+# ---- ask-journal (AJ, docs/work/ask-journal-git-false-positive/plan.md): every printed ask or deny
+# leaves exactly one line in <project>/.claude/.kit-health.jsonl; an allow or a systemMessage none.
+AJ_FASTAPI="$HOOKS_DIR/../../addons/fastapi/hooks"
+
+# aj_run <hook path> <dir> <input json> [VAR=val…]: the input gains `cwd: <dir>`; the hook runs from
+# <dir> with the journal on (CWK_HEALTH_LOG unset) and <dir> as CLAUDE_PROJECT_DIR. Prints the verdict,
+# the exit code, stdout, then stderr, one block per line group.
+aj_run() {
+    local hook="$1" dir="$2" input="$3" out code errf err
+    shift 3
+    local -a cmd=("$hook")
+    [[ "$hook" == *.py ]] && cmd=(python3 "$hook")
+    input="$(jq -c --arg cwd "$dir" '. + {cwd: $cwd}' <<<"$input")"
+    errf="$(mktemp)"
+    set +e
+    out="$(cd "$dir" && printf '%s' "$input" | env -u CWK_HEALTH_LOG CLAUDE_PROJECT_DIR="$dir" CWK_HOOK_TIMING=0 "$@" \
+        ${CASE_TIMEOUT[@]+"${CASE_TIMEOUT[@]}"} "${cmd[@]}" 2>"$errf")"
+    code=$?
+    set -e
+    err="$(cat "$errf")"
+    rm -f "$errf"
+    printf '%s\n%s\n%s\n%s\n' "$(semantic_verdict "$code" <(printf '%s' "$out"))" "$code" "$out" "$err"
+}
+
+# aj_lines <dir> <event> <source>: how many journal lines carry that event and source with an ISO-Z ts
+# (0 when the journal is absent or not a file).
+aj_lines() {
+    local f="$1/.claude/.kit-health.jsonl" n
+    [[ -f "$f" ]] || { printf 0; return 0; }
+    n="$(jq -s --arg e "$2" --arg s "$3" '[.[] | select(.event == $e and .source == $s
+        and ((.ts // "") | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")))] | length' "$f" 2>/dev/null)"
+    printf '%s' "${n:-0}"
+}
+
+# aj_reason <dir> <event> <source> <needle>: true when a line with that event and source has <needle>
+# in its reason.
+aj_reason() {
+    local f="$1/.claude/.kit-health.jsonl"
+    [[ -f "$f" ]] || return 1
+    jq -e -s --arg e "$2" --arg s "$3" --arg n "$4" \
+        'any(.[]; .event == $e and .source == $s and ((.reason // "") | contains($n)))' "$f" >/dev/null 2>&1
+}
+
+# aj_dump <dir>: the journal's head, for a failure message.
+aj_dump() {
+    if [[ -f "$1/.claude/.kit-health.jsonl" ]]; then
+        head -c 400 "$1/.claude/.kit-health.jsonl"
+    else
+        printf '(no journal file)'
+    fi
+    return 0
+}
+
+# aj_check <id> <hook> <out> <verdict> <dir> <event> <source> <n> <needle>: one case. The verdict is
+# <verdict>, exactly <n> <event> lines from <source>; <needle> is in that line's reason (n > 0), or in
+# the printed output (n = 0).
+aj_check() {
+    local id="$1" hook="$2" out="$3" want="$4" dir="$5" ev="$6" src="$7" n="$8" needle="$9" got
+    CASES=$((CASES + 1))
+    if [[ "${out%%$'\n'*}" != "$want" ]]; then
+        fail "$hook" "$id" "expected $want, got '${out:0:300}'"
+        return 0
+    fi
+    got="$(aj_lines "$dir" "$ev" "$src")"
+    if [[ "$got" != "$n" ]]; then
+        fail "$hook" "$id" "expected $n '$ev' line(s) from $src, got $got: $(aj_dump "$dir")"
+        return 0
+    fi
+    if [[ "$n" == 0 ]]; then
+        [[ "$out" == *"$needle"* ]] || fail "$hook" "$id" "printed reason lacks '$needle': '${out:0:300}'"
+    else
+        aj_reason "$dir" "$ev" "$src" "$needle" || fail "$hook" "$id" "journal reason lacks '$needle': $(aj_dump "$dir")"
+    fi
+    return 0
+}
+
+# aj_none <id> <hook> <dir> <event> <source>: no <event> line from <source> (part of the case above).
+aj_none() {
+    local got
+    got="$(aj_lines "$3" "$4" "$5")"
+    [[ "$got" == 0 ]] || fail "$2" "$1" "expected no '$4' line from $5, got $got: $(aj_dump "$3")"
+    return 0
+}
+
+# aj_absent <id> <hook> <dir>: no journal file at all (part of the case above).
+aj_absent() {
+    [[ ! -e "$3/.claude/.kit-health.jsonl" ]] || fail "$2" "$1" "expected no journal, got: $(aj_dump "$3")"
+    return 0
+}
+
+aj_bash() { jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}'; }
+aj_write() { jq -cn --arg f "$1" --arg c "$2" '{tool_name:"Write",tool_input:{file_path:$f,content:$c}}'; }
+
+# AJ1-AJ24 (ask-journal-git-false-positive step 2).
+run_ask_journal_cases() {
+    local tmp p out pd eg pf tf ea t reason realjq stale hook input rc err
+    tmp="$(mktemp -d)"
+    pd="$HOOKS_DIR/prevent-destructive-commands.sh"
+    eg="$HOOKS_DIR/enforce-git-workflow.sh"
+    pf="$HOOKS_DIR/protect-files.sh"
+    tf="$HOOKS_DIR/tdd-freeze-tests.sh"
+    ea="$HOOKS_DIR/enforce-architecture.py"
+    reason="rerun install.sh"
+    t='it("U1 a", () => { expect(1).toBe(1) })'
+
+    # Core behaviour: each ask-emitting hook journals its ask.
+    p="$tmp/aj1"
+    pv_project "$p"
+    mkdir -p "$p/build"
+    out="$(aj_run "$pd" "$p" "$(aj_bash 'rm -r build')")"
+    aj_check AJ1 prevent-destructive-commands.sh "$out" ask "$p" ask hook:prevent-destructive-commands 1 "This rm deletes recursively"
+    [[ -f "$p/.claude/.kit-health.jsonl" && "$(wc -l <"$p/.claude/.kit-health.jsonl")" -eq 1 ]] \
+        || fail prevent-destructive-commands.sh AJ1 "expected exactly 1 journal line in all, got: $(aj_dump "$p")"
+
+    p="$tmp/aj2"
+    am_tree "$p" none
+    out="$(aj_run "$eg" "$p" "$(aj_bash 'git switch main')")"
+    aj_check AJ2 enforce-git-workflow.sh "$out" ask "$p" ask hook:enforce-git-workflow 1 "not a plain git call"
+
+    p="$tmp/aj3"
+    am_tree "$p" none
+    out="$(aj_run "$pf" "$p" "$(aj_write "$p/package.json" '{}')")"
+    aj_check AJ3 protect-files.sh "$out" ask "$p" ask hook:protect-files 1 "guarded path"
+
+    p="$tmp/aj4"
+    am_tree "$p" none
+    rm -f "$p/.claude/project.json"
+    printf 'x\n' >"$p/x"
+    out="$(aj_run "$eg" "$p" "$(aj_bash 'git add x')")"
+    aj_check AJ4 enforce-git-workflow.sh "$out" ask "$p" ask hook:enforce-git-workflow 1 "$reason"
+
+    p="$tmp/aj5"
+    pv_project "$p"
+    rm -f "$p/.claude/project.json"
+    out="$(aj_run "$ea" "$p" "$(aj_write "$p/src/features/a/x.ts" 'export const x = 1')")"
+    aj_check AJ5 enforce-architecture.py "$out" ask "$p" ask hook:enforce-architecture 1 "$reason"
+
+    p="$tmp/aj6"
+    pv_project "$p"
+    rm -f "$p/.claude/project.json"
+    mkdir -p "$p/src/a"
+    printf '%s' "$t" >"$p/src/a/a.utils.test.ts"
+    out="$(aj_run "$tf" "$p" "$(aj_write "$p/src/a/a.utils.test.ts" "$t")")"
+    aj_check AJ6 tdd-freeze-tests.sh "$out" ask "$p" ask hook:tdd-freeze-tests 1 "identical re-save"
+    jq -e -s --arg f "$p/src/a/a.utils.test.ts" 'any(.[]; .event == "ask" and .file == $f)' \
+        "$p/.claude/.kit-health.jsonl" >/dev/null 2>&1 \
+        || fail tdd-freeze-tests.sh AJ6 "the ask line's file is not '$p/src/a/a.utils.test.ts': $(aj_dump "$p")"
+
+    p="$tmp/aj7"
+    pv_addon_project "$p"
+    printf '{"schema_version":2}\n' >"$p/.claude/project.json"
+    out="$(aj_run "$AJ_FASTAPI/enforce-backend-layers.py" "$p" "$(aj_write "$p/app/api/x.py" 'x = 1')")"
+    aj_check AJ7 enforce-backend-layers.py "$out" ask "$p" ask hook:enforce-backend-layers 1 "$reason"
+
+    p="$tmp/aj19"
+    pv_addon_project "$p"
+    printf '{"schema_version":2}\n' >"$p/.claude/project.json"
+    mkdir -p "$p/tests/services"
+    printf 'from app.services.a import f\n\ndef test_f():\n    assert f() == 1\n' >"$p/tests/services/test_a.py"
+    out="$(aj_run "$AJ_FASTAPI/tdd-freeze-tests-py.py" "$p" "$(aj_write "$p/tests/services/test_a.py" \
+        $'from app.services.a import f\n\ndef test_f():\n    assert f() == 1\n')")"
+    aj_check AJ19 tdd-freeze-tests-py.py "$out" ask "$p" ask hook:tdd-freeze-tests-py 1 "$reason"
+
+    # Business rules: what is logged, and how many times.
+    p="$tmp/aj8"
+    pv_project "$p"
+    out="$(aj_run "$pd" "$p" "$(aj_bash ls)")"
+    CASES=$((CASES + 1))
+    [[ "${out%%$'\n'*}" == pass ]] || fail prevent-destructive-commands.sh AJ8 "expected pass, got '${out:0:300}'"
+    aj_absent AJ8 prevent-destructive-commands.sh "$p"
+
+    p="$tmp/aj9"
+    pv_project "$p"
+    out="$(aj_run "$pd" "$p" "$(aj_bash 'chmod 777 x')")"
+    aj_check AJ9 prevent-destructive-commands.sh "$out" deny "$p" deny hook:prevent-destructive-commands 1 "chmod 777"
+    aj_none AJ9 prevent-destructive-commands.sh "$p" ask hook:prevent-destructive-commands
+
+    p="$tmp/aj10"
+    make_seed_repo "$p"
+    pv_project "$p"
+    out="$(aj_run "$eg" "$p" "$(aj_bash 'git commit -m x')")"
+    aj_check AJ10 enforce-git-workflow.sh "$out" deny "$p" deny hook:enforce-git-workflow 1 "never commit on 'main'"
+
+    p="$tmp/aj11"
+    am_tree "$p" auto
+    out="$(aj_run "$eg" "$p" "$(aj_bash 'git switch main')")"
+    aj_check AJ11 enforce-git-workflow.sh "$out" deny "$p" deny hook:enforce-git-workflow 1 "auto mode — blocked stop:"
+    aj_none AJ11 enforce-git-workflow.sh "$p" ask hook:enforce-git-workflow
+
+    p="$tmp/aj12"
+    am_tree "$p" auto
+    rm -f "$p/.claude/project.json"
+    printf 'x\n' >"$p/x"
+    out="$(aj_run "$eg" "$p" "$(aj_bash 'git add x')")"
+    aj_check AJ12 enforce-git-workflow.sh "$out" deny "$p" deny hook:enforce-git-workflow 1 "auto mode — blocked stop:"
+    aj_none AJ12 enforce-git-workflow.sh "$p" ask hook:enforce-git-workflow
+
+    p="$tmp/aj13"
+    am_tree "$p" auto
+    rm -f "$p/.claude/project.json"
+    out="$(aj_run "$pf" "$p" "$(aj_write "$p/src/a.ts" x)")"
+    aj_check AJ13 protect-files.sh "$out" deny "$p" deny hook:protect-files 1 "auto mode — blocked stop:"
+
+    p="$tmp/aj14"
+    pv_addon_project "$p"
+    printf '{"schema_version":2}\n' >"$p/.claude/project.json"
+    out="$(aj_run "$AJ_FASTAPI/tdd-require-red-py.py" "$p" "$(aj_write "$p/app/services/a.py" 'x = 1')")"
+    aj_check AJ14 tdd-require-red-py.py "$out" deny "$p" deny hook:tdd-require-red-py 1 "$reason"
+
+    p="$tmp/aj20"
+    pv_addon_project "$p"
+    out="$(aj_run "$AJ_FASTAPI/no-any-type-py.py" "$p" "$(aj_write "$p/app/x.py" 'x: Any = 1')")"
+    aj_check AJ20 no-any-type-py.py "$out" deny "$p" deny hook:no-any-type-py 1 "Any"
+
+    p="$tmp/aj15"
+    pv_project "$p"
+    out="$(aj_run "$ea" "$p" "$(aj_write "$p/src/features/orders/x.ts" "import { y } from '@/features/profile/y'")")"
+    aj_check AJ15 enforce-architecture.py "$out" deny "$p" deny hook:enforce-architecture 1 "Cross-feature import"
+    aj_none AJ15 enforce-architecture.py "$p" ask hook:enforce-architecture
+
+    # Stale library: a hook beside a hook-lib.sh without cwk_log_health refuses, never 127.
+    stale="$tmp/aj23-hooks"
+    mkdir -p "$stale"
+    cp "$HOOKS_DIR"/*.sh "$HOOKS_DIR"/*.py "$HOOKS_DIR/project-defaults.records" "$stale/"
+    git -C "$PROJECT_ROOT" show dc55891:.claude/hooks/hook-lib.sh >"$stale/hook-lib.sh"
+    p="$tmp/aj23"
+    am_tree "$p" none
+    mkdir -p "$p/build"
+    for hook in prevent-destructive-commands.sh enforce-git-workflow.sh protect-files.sh tdd-freeze-tests.sh; do
+        case "$hook" in
+            prevent-destructive-commands.sh) input="$(aj_bash 'rm -r build')" ;;
+            enforce-git-workflow.sh) input="$(aj_bash 'git switch main')" ;;
+            protect-files.sh) input="$(aj_write "$p/package.json" '{}')" ;;
+            tdd-freeze-tests.sh) input="$(aj_write "$p/src/a.utils.test.ts" "$t")" ;;
+        esac
+        input="$(jq -c --arg cwd "$p" '. + {cwd: $cwd}' <<<"$input")"
+        rc=0
+        err="$(cd "$p" && printf '%s' "$input" | CLAUDE_PROJECT_DIR="$p" CWK_HOOK_TIMING=0 CWK_HEALTH_LOG=0 \
+            ${CASE_TIMEOUT[@]+"${CASE_TIMEOUT[@]}"} "$stale/$hook" 2>&1 >/dev/null)" || rc=$?
+        CASES=$((CASES + 1))
+        [[ "$rc" == 2 && "$err" == *cwk_log_health* ]] \
+            || fail "$hook" AJ23 "beside a stale hook-lib.sh: expected exit 2 naming cwk_log_health, got rc $rc '${err:0:200}'"
+    done
+
+    # Edge cases.
+    p="$tmp/aj16"
+    pv_project "$p"
+    mkdir -p "$p/build"
+    out="$(aj_run "$pd" "$p" "$(aj_bash 'rm -r build')" CWK_HEALTH_LOG=0)"
+    aj_check AJ16 prevent-destructive-commands.sh "$out" ask "$p" ask hook:prevent-destructive-commands 0 "This rm deletes recursively"
+    aj_absent AJ16 prevent-destructive-commands.sh "$p"
+
+    p="$tmp/aj17"
+    pv_project "$p"
+    mkdir -p "$p/build" "$p/.claude/.kit-health.jsonl"
+    out="$(aj_run "$pd" "$p" "$(aj_bash 'rm -r build')")"
+    aj_check AJ17 prevent-destructive-commands.sh "$out" ask "$p" ask hook:prevent-destructive-commands 0 "This rm deletes recursively"
+    [[ "$(sed -n 2p <<<"$out")" == 0 ]] || fail prevent-destructive-commands.sh AJ17 "an unwritable journal changed the exit code: '${out:0:200}'"
+
+    p="$tmp/aj21"
+    pv_addon_project "$p"
+    printf '{"schema_version":2}\n' >"$p/.claude/project.json"
+    out="$(aj_run "$AJ_FASTAPI/enforce-backend-layers.py" "$p" "$(aj_write "$p/app/api/x.py" 'x = 1')" CWK_HEALTH_LOG=0)"
+    aj_check AJ21 enforce-backend-layers.py "$out" ask "$p" ask hook:enforce-backend-layers 0 "$reason"
+    aj_absent AJ21 enforce-backend-layers.py "$p"
+
+    p="$tmp/aj22"
+    pv_addon_project "$p"
+    printf '{"schema_version":2}\n' >"$p/.claude/project.json"
+    mkdir -p "$p/.claude/.kit-health.jsonl"
+    out="$(aj_run "$AJ_FASTAPI/enforce-backend-layers.py" "$p" "$(aj_write "$p/app/api/x.py" 'x = 1')")"
+    aj_check AJ22 enforce-backend-layers.py "$out" ask "$p" ask hook:enforce-backend-layers 0 "$reason"
+    [[ "$(sed -n 2p <<<"$out")" == 0 ]] || fail enforce-backend-layers.py AJ22 "an unwritable journal changed the exit code: '${out:0:200}'"
+
+    p="$tmp/aj18"
+    pv_project "$p"
+    mkdir -p "$p/src/a"
+    printf '%s' "$t" >"$p/src/a/a.utils.test.ts"
+    out="$(aj_run "$tf" "$p" "$(aj_write "$p/src/a/a.utils.test.ts" "$t")")"
+    CASES=$((CASES + 1))
+    [[ "${out%%$'\n'*}" == pass && "$out" == *systemMessage* && "$out" != *permissionDecision* ]] \
+        || fail tdd-freeze-tests.sh AJ18 "an identical re-save on a valid config is a systemMessage, got '${out:0:300}'"
+    aj_absent AJ18 tdd-freeze-tests.sh "$p"
+
+    p="$tmp/aj24"
+    am_tree "$p" auto
+    rm -f "$p/.claude/project.json"
+    printf 'x\n' >"$p/x"
+    realjq="$(command -v jq)"
+    mkdir -p "$tmp/aj24-bin"
+    printf '#!/usr/bin/env bash\n[[ "${1:-}" == -n ]] && exit 1\nexec %s "$@"\n' "$realjq" >"$tmp/aj24-bin/jq"
+    chmod +x "$tmp/aj24-bin/jq"
+    out="$(aj_run "$eg" "$p" "$(aj_bash 'git add x')" PATH="$tmp/aj24-bin:$PATH")"
+    aj_check AJ24 enforce-git-workflow.sh "$out" ask "$p" ask hook:enforce-git-workflow 1 "the project config could not be read"
+    aj_none AJ24 enforce-git-workflow.sh "$p" deny hook:enforce-git-workflow
+    [[ "$out" == *"the project config could not be read"* ]] \
+        || fail enforce-git-workflow.sh AJ24 "the printed ask lacks 'the project config could not be read': '${out:0:300}'"
+
+    rm -rf "$tmp"
 }
 
 # bk_run <input>: runs the blanking helper on <input>; sets BK_OUT (stdout) and BK_CODE (exit).
@@ -8577,6 +8889,12 @@ if [[ "${1:-}" == --kh-only ]]; then
     printf 'Hook fixtures (kit-health only): %d case(s), all green.\n' "$CASES"
     exit 0
 fi
+if [[ "${1:-}" == --aj-only ]]; then
+    run_ask_journal_cases
+    [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
+    printf 'Hook fixtures (ask journal only): %d case(s), all green.\n' "$CASES"
+    exit 0
+fi
 if [[ "${1:-}" == --gb-only ]]; then
     run_guarded_block_cases
     [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
@@ -8718,6 +9036,7 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_kit_prompts_step23_cases
     run_kit_prompts_step4_cases
     run_kit_health_cases
+    run_ask_journal_cases
     run_blank_kit_args_cases
     run_blank_kit_am_cases
     run_loop_to_pr_step2_cases

@@ -74,6 +74,12 @@
 #   - `ask` is not a block. It forces the permission prompt back in front of the
 #     user even when the command would otherwise be auto-approved. That IS the
 #     validation gate the convention asks for — the agent goes through it too.
+#   - a `$` or backtick inside single quotes makes a line "uncertain" only when that same quoted
+#     text holds `git` in any case (`sh -c 'git${IFS}commit'`, `echo 'git${IFS}commit' | sh`,
+#     perl -e, python -c, env -S, a wrapper that re-parses it): the word fallback asks then. A
+#     quoted `$` with no git in it (`grep -n 'add $b' f`, `trap 'rm -f "$tmp"' EXIT`) passes.
+#     Deliberate limit: a variable set OUTSIDE the quotes and expanded inside a re-parsed quoted
+#     text behind a wrapper (`G=git sudo sh -c '$G commit'`) is not seen.
 #
 
 set -e
@@ -83,8 +89,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/hook-lib.sh"
 cwk_require_jq
 # shellcheck disable=SC2034  # read by hook-lib.sh's exit trap
 CWK_DEGRADED_ASK=1
-if ! declare -F cwk_config cwk_tdd_load cwk_cfg_reason cwk_installed cwk_kit_patterns >/dev/null 2>&1 || [[ -z "${CWK_KIT_DENY:-}" ]]; then
-    echo "BLOCKED: hook-lib.sh or hook-guarded.sh is older than this hook (no cwk_config/cwk_tdd_load/cwk_installed/cwk_kit_patterns or kit-code list), so this guard refuses rather than passes. The user re-copies the kit's .claude/hooks/ files from a terminal." >&2
+if ! declare -F cwk_config cwk_tdd_load cwk_cfg_reason cwk_installed cwk_kit_patterns cwk_log_health >/dev/null 2>&1 || [[ -z "${CWK_KIT_DENY:-}" ]]; then
+    echo "BLOCKED: hook-lib.sh or hook-guarded.sh is older than this hook (no cwk_config/cwk_tdd_load/cwk_installed/cwk_kit_patterns/cwk_log_health or kit-code list), so this guard refuses rather than passes. The user re-copies the kit's .claude/hooks/ files from a terminal." >&2
     exit 2
 fi
 # Kit code (hook-guarded.sh): its writers are denied, and a call that brings it asks, only in a
@@ -130,6 +136,9 @@ decide() {
     cwk_cfg_reason "${2//\\n/$'\n'}"
     reason="$CWK_CFG_OUT"
     ((${#reason} > 4000)) && reason="${reason:0:$((4000 - ${#cut}))}$cut"
+    if [[ "$decision" == "deny" || "$decision" == "ask" ]]; then
+        cwk_log_health "$decision" "$reason"
+    fi
     jq -n --arg d "$decision" --arg r "$reason" '{
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
@@ -1784,6 +1793,8 @@ def walk(text, base, depth):
             continue
         pending = not quiet_git(seg, i)
         prog = seg[i]
+        if "$" in prog or "`" in prog:
+            state["loose"] = True
         if prog in ("cd", "pushd"):
             state["cd"] = True
             note_cd(seg[i + 1:], base)
@@ -2502,10 +2513,51 @@ grammar_words() {
     grammar_word "$BLANK" || grammar_word "$BLANK_NORM"
 }
 
+# True when $BLANK holds a character bash may still act on. A newline or `<<` (heredocs, multi-line)
+# keeps the raw test. Outside quotes a `\`, a backtick, a `$` (a `$'` too) or a `#` at word start is
+# live (a comment's apostrophe must never open a quote); inside double quotes a `\`, a backtick or a
+# `$`; inside single quotes a `\`, and a `$` or backtick when that same quoted text holds `git` in
+# any case (a wrapper may re-parse it); a line ending inside a quote is live.
+blank_has_live_special() {
+    local s="$BLANK"
+    if [[ "$s" == *$'\n'* || "$s" == *'<<'* ]]; then
+        [[ "$s" == *[\$\`\\]* ]]
+        return
+    fi
+    printf '%s' "$s" | LC_ALL=C awk '
+    BEGIN { q = ""; prev = ""; live = 0; span = ""; sp = 0 }
+    {
+        n = length($0)
+        for (i = 1; i <= n && !live; i++) {
+            c = substr($0, i, 1)
+            if (q == "\047") {
+                if (c == "\\") live = 1
+                else if (c == "\047") {
+                    if (sp && tolower(span) ~ /git/) live = 1
+                    q = ""
+                } else {
+                    span = span c
+                    if (c == "`" || c == "$") sp = 1
+                }
+            } else if (q == "\"") {
+                if (c == "\\" || c == "`" || c == "$") live = 1
+                else if (c == "\"") q = ""
+            } else {
+                if (c == "\\" || c == "`" || c == "$") live = 1
+                else if (c == "#" && (prev == "" || prev == " " || prev == "\t" || prev == ";" || prev == "&" || prev == "|" || prev == "(" || prev == ")")) live = 1
+                else if (c == "\047" || c == "\"") { q = c; span = ""; sp = 0 }
+            }
+            prev = c
+        }
+    }
+    END { exit (live || q != "") ? 0 : 1 }'
+}
+
 # True when the parsed rows may not list every git call: the word test decides then.
 grammar_uncertain() {
     [[ "$PARSE_TRUSTED" -ne 1 || "$PARSE_FAILED" -eq 1 || "$GIT_LOOSE" -eq 1 ]] && return 0
-    [[ "$BLANK" == *[\$\`\\]* || "$COMMAND" == *$'\r'* ]] && return 0
+    blank_has_live_special && return 0
+    [[ "$COMMAND" == *$'\r'* ]] && return 0
     printf '%s\n' "$PARSED" | awk -F'\t' '$1 ~ /^\?/ { found = 1 } END { exit !found }'
 }
 

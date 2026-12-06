@@ -136,8 +136,32 @@ def configure(ask_on_pass: bool = False) -> str:
     return reason
 
 
+def log_health(event: str, reason: str) -> None:
+    """One JSONL line per decision a hook prints, deny or ask — twin of hook-lib.sh
+    cwk_log_health, read back by kit-doctor.py check_kit_health. CWK_HEALTH_LOG=0 writes
+    nothing. Best-effort: never changes the decision or the exit code."""
+    if os.environ.get("CWK_HEALTH_LOG") == "0":
+        return
+    name = os.path.basename(sys.argv[0] if sys.argv else "")
+    if name.endswith(".py"):
+        name = name[:-3]
+    log = os.path.join(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()), ".claude", ".kit-health.jsonl")
+    try:
+        with open(log, "a") as fh:
+            fh.write(json.dumps({
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "source": f"hook:{name}",
+                "event": event,
+                "reason": reason,
+                "file": "",
+            }) + "\n")
+    except OSError:
+        pass
+
+
 def _ask_if_undecided() -> None:
     if not DECIDED:
+        log_health("ask", CONFIG_STATE[0])
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "ask",
@@ -1135,6 +1159,7 @@ def notice(message: str) -> None:
     DECIDED.append(True)
     reason = CONFIG_STATE[0] if CONFIG_STATE else ""
     if reason:
+        log_health("ask", f"{message}\n\n{reason}")
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "ask",
@@ -1149,6 +1174,7 @@ def deny(reason: str) -> None:
     DECIDED.append(True)
     if CONFIG_STATE and CONFIG_STATE[0]:
         reason = f"{reason}\n\n{CONFIG_STATE[0]}"
+    log_health("deny", reason)
     print(
         json.dumps(
             {

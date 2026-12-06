@@ -53,10 +53,10 @@ if os.environ.get("CWK_HOOK_TIMING", "1") == "1":
     atexit.register(_record)
 
 
-def _log_health_deny(reason: str, file_path: str = "") -> None:
-    """One JSONL line per real refusal — read back by
+def _log_health(event: str, reason: str, file_path: str = "") -> None:
+    """One JSONL line per real decision printed, deny or ask — read back by
     kit-doctor.py check_kit_health. Best-effort: never lets an observability write turn into
-    a second reason to fail a call already being denied."""
+    a second reason to fail a call already being decided."""
     if os.environ.get("CWK_HEALTH_LOG") == "0":
         return
     log = os.path.join(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()), ".claude", ".kit-health.jsonl")
@@ -65,7 +65,7 @@ def _log_health_deny(reason: str, file_path: str = "") -> None:
             fh.write(json.dumps({
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "source": "hook:enforce-architecture",
-                "event": "deny",
+                "event": event,
                 "reason": reason,
                 "file": file_path,
             }) + "\n")
@@ -133,8 +133,8 @@ def load_config() -> None:
 def decide(decision: str, reason: str) -> None:
     if DEGRADED:
         reason = f"{reason}\n\n{DEGRADED[0]}" if reason else DEGRADED[0]
-    if decision == "deny":
-        _log_health_deny(reason)
+    if decision in ("deny", "ask"):
+        _log_health(decision, reason)
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

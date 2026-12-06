@@ -16,8 +16,8 @@ CWK_DEGRADED_ASK=1
 
 # A hook-lib.sh older than this guard may not check cwk_app_roots: calling it would exit 127,
 # which a PreToolUse hook reads as "allow". Refuse instead.
-if ! declare -F cwk_app_roots cwk_config cwk_tdd_load cwk_installed cwk_is_kit_code cwk_real_rel >/dev/null 2>&1; then
-    echo "BLOCKED: hook-guarded.sh or hook-lib.sh lacks cwk_app_roots/cwk_config/cwk_tdd_load/cwk_installed/cwk_is_kit_code/cwk_real_rel (a stale hook-lib.sh or hook-guarded.sh next to this guard), so this guard refuses rather than passes. The user re-copies the kit's .claude/hooks/ files from a terminal." >&2
+if ! declare -F cwk_app_roots cwk_config cwk_tdd_load cwk_installed cwk_is_kit_code cwk_real_rel cwk_log_health >/dev/null 2>&1; then
+    echo "BLOCKED: hook-guarded.sh or hook-lib.sh lacks cwk_app_roots/cwk_config/cwk_tdd_load/cwk_installed/cwk_is_kit_code/cwk_real_rel/cwk_log_health (a stale hook-lib.sh or hook-guarded.sh next to this guard), so this guard refuses rather than passes. The user re-copies the kit's .claude/hooks/ files from a terminal." >&2
     exit 2
 fi
 
@@ -54,7 +54,9 @@ decide() {
     local decision="$1" reason
     cwk_cfg_reason "${2//\\n/$'\n'}"
     reason="$CWK_CFG_OUT"
-    [[ "$decision" == "deny" ]] && cwk_log_health_deny "$reason"
+    if [[ "$decision" == "deny" || "$decision" == "ask" ]]; then
+        cwk_log_health "$decision" "$reason"
+    fi
     jq -n --arg d "$decision" --arg r "$reason" '{
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
