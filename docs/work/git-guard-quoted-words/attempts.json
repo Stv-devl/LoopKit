@@ -1,0 +1,8 @@
+{
+  "plan-critic:round-1-blocked": {
+    "count": 3,
+    "last": "2026-12-07T12:55:58.347612Z",
+    "reason": "Q17: brace expansion injects options the reader/filter allowlists never see; Q18: BD21 contradicts step 3c",
+    "released": "2026-12-07 by the user (Re-entry: strict character rule, new plan-critic counter)"
+  }
+}

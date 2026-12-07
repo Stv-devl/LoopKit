@@ -1,0 +1,18 @@
+{
+  "findings": [
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/shell_targets.py",
+      "line": null,
+      "problem": "blank_data_args now trusts that no kit script runs its stdin (or argv) as a command; unpinned by any test/lint/doctor check: echo 'git push origin main' | bash .claude/scripts/kit-lint.sh passes today (harmless, kit-lint ignores stdin), a future runner script reading stdin or running \"$@\" would make it a hole"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 70,
+      "problem": "header comment says the wrapper raw scan reads BLANK; fallback_rows reads $COMMAND (stricter than stated); fix the comment, not the code"
+    }
+  ]
+}

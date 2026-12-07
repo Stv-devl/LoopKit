@@ -42,8 +42,10 @@
 #          anything else asks, as the last decision. When the parsed calls are
 #          uncertain (a call that is not read-only, a `-c` value, a hidden
 #          or unread call), the words `git` and add/stage/commit/switch
-#          trigger it. The parser keeps the denies and the specific asks;
-#          it never decides a pass for such a call.
+#          trigger it, read on BLANK: on a flat line the quoted text of a
+#          reader or of a kit script's arguments is blanked first, so a
+#          `grep -n 'git add' f` is data. The parser keeps the denies and the
+#          specific asks; it never decides a pass for such a call.
 #
 # When its parser cannot be trusted (python3 missing or failing, no end
 # marker, a top-level parse failure) or a call holds more than 50 git calls,
@@ -66,7 +68,8 @@
 #     behind such a wrapper, a raw scan also gives its push / send-pack (the push
 #     asks) and merge / rebase (the plain path's work-tree and protected-branch
 #     asks, on its `-C` / `--work-tree` / `--git-dir` target). That scan reads
-#     words, not command positions: a `git` word passed to the wrapped program
+#     BLANK, so a flat line's reader or kit-call quoted text is blanked first; it
+#     reads words, not command positions: a `git` word passed to the wrapped program
 #     (`timeout 5 grep git -C x push f`, `… merge f`) asks too. Git inside a
 #     quoted script behind a wrapper (`sudo sh -c 'git -C . push'`) and a
 #     wrapped alias (`timeout 5 git p`) get no such row.
@@ -87,6 +90,11 @@
 #     text holds `git` in any case (`sh -c 'git${IFS}commit'`, `echo 'git${IFS}commit' | sh`,
 #     perl -e, python -c, env -S, a wrapper that re-parses it): the word fallback asks then. A
 #     quoted `$` with no git in it (`grep -n 'add $b' f`, `trap 'rm -f "$tmp"' EXIT`) passes.
+#     On a flat line a reader's or kit call's quoted text (`$` included) is blanked before this
+#     reading; the `\` rule inside single quotes (`blank_has_live_special`) is unchanged.
+#   - text a reader wrote to a file in an EARLIER Bash call and a later call runs is not followed
+#     (write redirects are refused within one line); nor is a shell alias or function named like a
+#     reader in the user's profile, nor a file named by a glob.
 #     Deliberate limit: a variable set OUTSIDE the quotes and expanded inside a re-parsed quoted
 #     text behind a wrapper (`G=git sudo sh -c '$G commit'`) is not seen.
 #
@@ -122,12 +130,14 @@ NORM="${NORM//[\'\"\\]/}"
 # Nothing git-shaped in either reading → cheapest possible exit.
 printf '%s\n%s\n' "$COMMAND" "$NORM" | grep -qE 'git|\bgh\b' || exit 0
 
-# BLANK: the command with each multi-word quoted argument of a kit script turned into `_` (the same
-# helper as the shell guard). The checks that read a command as text read BLANK; the exact allow forms
-# (`record_allow`, `grammar_strict`) and `parse_segments` keep `$COMMAND`. Any doubt (a failing, missing
-# or stale helper, a length that does not match) leaves BLANK as the raw line.
+# BLANK: the command with the quoted text of a reader (grep, rg, jq, sed -n, echo, printf) and of a kit
+# script's arguments turned into `_`, on a flat line only (`--blank-data-args`: plain characters, readers,
+# filters, kit scripts, git/cd/ls/cat/pwd/true/: and `| || && ;`; anything else leaves the line raw). The
+# checks that read a command as text read BLANK; the exact allow forms (`record_allow`, `grammar_strict`)
+# and `parse_segments` keep `$COMMAND`. Any doubt (a failing, missing or stale helper, a length that does
+# not match) leaves BLANK as the raw line.
 BLANK="$COMMAND"
-BLANK_OUT="$(python3 -I -B "$(dirname "${BASH_SOURCE[0]}")/shell_targets.py" --blank-kit-args "$COMMAND" 2>/dev/null)" || BLANK_OUT=""
+BLANK_OUT="$(python3 -I -B "$(dirname "${BASH_SOURCE[0]}")/shell_targets.py" --blank-data-args "$COMMAND" "${CLAUDE_PROJECT_DIR:-}" 2>/dev/null)" || BLANK_OUT=""
 if [[ "${BLANK_OUT##*$'\n'}" == "#blank-end"$'\t'"${#COMMAND}" && "${#BLANK_OUT}" -gt "${#COMMAND}" ]]; then
     BLANK_TEXT="${BLANK_OUT%$'\n'*}"
     [[ "${#BLANK_TEXT}" -eq "${#COMMAND}" ]] && BLANK="$BLANK_TEXT"

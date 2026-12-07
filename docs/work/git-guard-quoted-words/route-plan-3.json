@@ -1,0 +1,13 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {"id": "Q17", "severity": "Critical", "claim": "brace expansion injects options the reader/filter allowlists never see: sed -n '/x/p' {,-e} 'e git push origin x' f is blanked and passes while sed runs the push", "p1_class": "d", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "a reader or filter segment with an unquoted { (or glob char) in any word is neither; BD cases unchanged; G26 pin asks push", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q18", "severity": "Major", "claim": "BD21 expects blanking beside an sh -c segment, contradicting step 3c (line not flat -> unchanged)", "p1_class": "c", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "BD21 expects the line unchanged or uses grep 'a' f; git add -A -> grep '_' f; git add -A", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q19", "severity": "Minor", "claim": "the named RED command runs neither G24.54 nor the BD cases", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q20", "severity": "Minor", "claim": ">& with a non-numeric target writes a file; no case, none for >|", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q21", "severity": "Minor", "claim": "the \\$ exception needs backslash parity", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q22", "severity": "Minor", "claim": "cd then a relative kit path resolves to a foreign kit", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q23", "severity": "Minor", "claim": "a glob operand can become an option word", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}
