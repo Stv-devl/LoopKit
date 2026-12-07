@@ -1,0 +1,12 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {"id": "R1", "severity": "Major", "claim": "Open question 6's refusal branch starts from blank_kit_args, which blanks BD20 (both lines) and BD29 line 2 that expect the line unchanged", "p1_class": "c", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "the refusal branch drops BD20 x2 and BD29 line 2 (or lists their blanked text); every BD case passes under either answer", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q20", "severity": "Minor", "claim": ">| has no case", "p1_class": null, "kind": "vigilance", "status": "not-fixed", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "R2", "severity": "Minor", "claim": "Vigilance '$' wording contradicts step 3c's \\$ in double quotes", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "R3", "severity": "Minor", "claim": "Pour toi says only to other readers; step 3e allows filters and kit calls", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "R4", "severity": "Minor", "claim": "sed rationale 'ignores brackets' is false", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "R5", "severity": "Minor", "claim": "regression net is BK1-BK27 not BK1-BK25", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

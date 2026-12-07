@@ -32,8 +32,8 @@ if [[ -z "$COMMAND" ]]; then
     exit 0
 fi
 
-# BLANK: the command with each multi-word quoted argument of a kit script turned into `_` (the same helper
-# as enforce-git-workflow.sh). The raw floors, SECRET_RE and the source-write segment checks read BLANK; the
+# BLANK: the command with each multi-word quoted argument of a kit script turned into `_` (the git guard uses
+# its own `--blank-data-args` mode). The raw floors, SECRET_RE and the source-write segment checks read BLANK; the
 # resolver, --release, the loop-record rules and every other segment check keep `$COMMAND`. Any doubt (a
 # failing, missing or stale helper, a length that does not match) leaves BLANK as the raw line.
 BLANK="$COMMAND"

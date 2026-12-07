@@ -2468,7 +2468,10 @@ def target(word, directory, follows=True):
 class BlankSegments:
     """Splits a command at its top-level separators, keeping every word's outermost quoted spans by position.
 
-    Only used by `blank_kit_args`. A `$(`, backtick, `<(` or `>(` is skipped as one opaque piece with
+    Used by `blank_kit_args` and `blank_data_args`. `run()` returns one `(words, live)` pair per segment and
+    records in `self.ops` the operator that ends each one: `|`, `||`, `&&`, `;`, `&`, `|&`, a newline, `(`,
+    `)` or `end` (`||`, `&&` and `|&` are one operator each). A redirect target word carries its operator
+    in `word["redirect_op"]`. A `$(`, backtick, `<(` or `>(` is skipped as one opaque piece with
     `Scan.region` and marks its segment live; a heredoc, an unterminated quote or an open region raises
     `Unreadable`.
     """
@@ -2476,14 +2479,17 @@ class BlankSegments:
     def __init__(self, text):
         self.text = text
         self.segments = []
+        self.ops = []
         self.words = []
         self.live = False
         self.word = None
         self.redirect = False
+        self.redirect_op = None
 
     def start_word(self):
         if self.word is None:
-            self.word = {"text": [], "spans": [], "plain": False, "redirect": self.redirect}
+            self.word = {"text": [], "spans": [], "plain": False, "redirect": self.redirect,
+                         "redirect_op": self.redirect_op if self.redirect else None}
             self.redirect = False
         return self.word
 
@@ -2492,9 +2498,10 @@ class BlankSegments:
             self.words.append(self.word)
             self.word = None
 
-    def end_segment(self):
+    def end_segment(self, op):
         self.end_word()
         self.segments.append((self.words, self.live))
+        self.ops.append(op)
         self.words, self.live, self.redirect = [], False, False
 
     def opaque(self, i, j):
@@ -2549,6 +2556,7 @@ class BlankSegments:
         else:
             j = i + 2 if text[i + 1:i + 2] in ("&", ">") else i + 1
         self.redirect = True
+        self.redirect_op = text[i:j]
         return j
 
     def run(self):
@@ -2574,13 +2582,16 @@ class BlankSegments:
             elif ch in " \t":
                 self.end_word()
                 i += 1
+            elif ch in "|&" and text[i:i + 2] in ("||", "&&", "|&"):
+                self.end_segment(text[i:i + 2])
+                i += 2
             elif ch == "\n" or ch in ";|()":
-                self.end_segment()
+                self.end_segment(ch)
                 i += 1
             elif ch == "&" and text[i + 1:i + 2] == ">":
                 i = self.redirect_operator(i)
             elif ch == "&":
-                self.end_segment()
+                self.end_segment("&")
                 i += 1
             elif text.startswith("<<<", i):
                 i = self.redirect_operator(i)
@@ -2612,19 +2623,33 @@ class BlankSegments:
                 word["plain"] = True
                 word["text"].append(ch)
                 i += 1
-        self.end_segment()
+        self.end_segment("end")
         return self.segments
 
 
-def kit_call_index(words):
+def kit_path_in(word, root):
+    """`kit_path(word)`, or an absolute path that literally starts with `<root>/.claude/hooks/` or `/scripts/`.
+
+    `root` must be a non-empty absolute directory, else only the relative rule applies. The prefix is
+    lexical: `os.path.normpath` on both sides, no symlink resolution.
+    """
+    if kit_path(word):
+        return True
+    if not root or not root.startswith("/"):
+        return False
+    base = os.path.normpath(root).rstrip("/")
+    return os.path.normpath(unhide(word)).startswith((base + "/.claude/hooks/", base + "/.claude/scripts/"))
+
+
+def kit_call_index(words, root=None):
     """Index in `words` (the quote-removed texts) of the kit path a segment runs, else None.
 
     The kit path is word 0, or the word after `python3`/`python` (optionally exactly `-I`) or `bash`/`sh`;
-    `loop-record.py` is never one.
+    `loop-record.py` is never one. With a `root`, an absolute path under it counts (`kit_path_in`).
     """
     if not words:
         return None
-    if kit_path(words[0]):
+    if kit_path_in(words[0], root):
         index = 0
     elif words[0] in ("python3", "python"):
         index = 2 if words[1:2] == ["-I"] else 1
@@ -2632,7 +2657,7 @@ def kit_call_index(words):
         index = 1
     else:
         return None
-    if index >= len(words) or not kit_path(words[index]):
+    if index >= len(words) or not kit_path_in(words[index], root):
         return None
     if os.path.basename(os.path.normpath(words[index])) == "loop-record.py":
         return None
@@ -2671,7 +2696,337 @@ def blank_kit_args(command):
     return "".join(chars)
 
 
+SAFE_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./=:,+-@")
+WORD_END = " \t|&;<>"
+SED_SCRIPT = re.compile(
+    r"^\s*(([0-9]+|\$|/[^/\\\n]*/)(,([0-9]+|\$|/[^/\\\n]*/))?)?\s*[p=]\s*"
+    r"(;\s*(([0-9]+|\$|/[^/\\\n]*/)(,([0-9]+|\$|/[^/\\\n]*/))?)?\s*[p=]\s*)*$")
+SED_OPTIONS = ("-n", "-E", "-r", "-s", "-u", "-z", "--")
+RG_CLUSTER = re.compile(r"-[nilwvcoFxsSuUHNIL0-9]+")
+RG_LONG_FLAGS = frozenset((
+    "line-number", "ignore-case", "smart-case", "case-sensitive", "word-regexp", "invert-match", "count",
+    "files-with-matches", "files-without-match", "fixed-strings", "hidden", "no-ignore", "no-heading", "heading",
+    "with-filename", "no-filename", "only-matching", "json", "vimgrep", "multiline", "files"))
+RG_LONG_VALUED = {
+    "sort": lambda v: v == "path", "type": bool, "type-not": bool, "glob": lambda v: True,
+    "regexp": lambda v: True, "max-count": is_fd, "max-depth": is_fd, "context": is_fd,
+    "before-context": is_fd, "after-context": is_fd}
+RG_SHORT_VALUED = {"e": lambda v: True, "g": lambda v: True, "t": lambda v: True, "T": lambda v: True,
+                   "A": is_fd, "B": is_fd, "C": is_fd, "m": is_fd, "M": is_fd,
+                   "d": is_fd}
+PLAIN_FIRST = ("git", "cd", "ls", "cat", "pwd", "true", ":")
+GH_WORD = re.compile(r"(^|[^A-Za-z0-9_])gh($|[^A-Za-z0-9_])")
+
+
+def safe_characters(command):
+    """True when `command` holds, outside quotes, only characters no shell expansion can reach a word through.
+
+    Outside quotes: `A-Za-z0-9 _ . / = : , + - @`, space, tab, and `| & ; < >` as operators (`&` only in `&&` or
+    `>&<digits>`). A quote opens only at a word start or right after `<safe>=`, closes on exactly one span,
+    and is followed by a word end. In double quotes `\\` consumes the next character and an unconsumed `$` or
+    backtick fails. Single quotes hold anything.
+    """
+    n, i, word_start = len(command), 0, 0
+    while i < n:
+        ch = command[i]
+        if ch in SAFE_CHARS:
+            i += 1
+        elif ch in " \t|;<>":
+            i += 1
+            word_start = i
+        elif ch == "&":
+            if command.startswith("&&", i):
+                i += 2
+            elif i and command[i - 1] == ">" and command[i + 1:i + 2] in tuple("0123456789"):
+                i += 1
+                while i < n and command[i] in "0123456789":
+                    i += 1
+                if i < n and command[i] not in WORD_END:
+                    return False
+            else:
+                return False
+            word_start = i
+        elif ch in "'\"":
+            if i != word_start and not command[word_start:i].endswith("="):
+                return False
+            if ch == "'":
+                j = command.find("'", i + 1)
+                if j < 0:
+                    return False
+            else:
+                j = i + 1
+                while j < n and command[j] != '"':
+                    if command[j] == "\\":
+                        j += 2
+                    elif command[j] in "$`":
+                        return False
+                    else:
+                        j += 1
+                if j >= n:
+                    return False
+            i = j + 1
+            if i < n and command[i] not in WORD_END:
+                return False
+            word_start = i
+        else:
+            return False
+    return True
+
+
+def escaped_live(body):
+    """True when a double-quoted body holds a `$` or backtick that no `\\` consumes."""
+    i = 0
+    while i < len(body):
+        if body[i] == "\\":
+            i += 2
+        elif body[i] in "$`":
+            return True
+        else:
+            i += 1
+    return False
+
+
+def short_options(args, flags, valued, operands, numeric=False):
+    """True when every word of `args` is a known short flag cluster, a known valued option (`-k X`, `-kX`), a
+    bare count with `numeric`, or, with `operands`, an operand. Long options never match."""
+    k = 0
+    while k < len(args):
+        word = args[k]
+        k += 1
+        if not word.startswith("-") or word == "-":
+            if not operands:
+                return False
+            continue
+        body = word[1:]
+        if word.startswith("--"):
+            return False
+        if numeric and is_fd(body):
+            continue
+        if all(c in flags for c in body):
+            continue
+        if body[0] not in valued:
+            return False
+        value = body[1:]
+        if not value:
+            if k >= len(args):
+                return False
+            value = args[k]
+            k += 1
+        if not valued[body[0]](value):
+            return False
+    return True
+
+
+def rg_reader(args):
+    """True when every option of an `rg` call is in the allowlist (none can run a program)."""
+    k = 0
+    while k < len(args):
+        word = args[k]
+        k += 1
+        if word == "--":
+            return True
+        if word.startswith("--"):
+            name, equals, value = word[2:].partition("=")
+            if name in RG_LONG_FLAGS:
+                if equals:
+                    return False
+            elif not equals or name not in RG_LONG_VALUED or not RG_LONG_VALUED[name](value):
+                return False
+        elif word.startswith("-") and word != "-" and not RG_CLUSTER.fullmatch(word):
+            if word[1] not in RG_SHORT_VALUED:
+                return False
+            value = word[2:]
+            if not value:
+                if k >= len(args):
+                    return False
+                value = args[k]
+                k += 1
+            if not RG_SHORT_VALUED[word[1]](value):
+                return False
+    return True
+
+
+def reader_segment(words):
+    """True when the quote-removed `words` are a call of a known reader with only safe options.
+
+    The first word matches exactly (no path, no prefix word). `grep`/`egrep`/`fgrep`/`jq` take any option; `rg`
+    an allowlist; `echo` only `-[neE]+`; `printf` at most a first `--`; `sed` only `-n -E -r -s -u -z --` with
+    `-n` and one address/`p`/`=` script.
+    """
+    if not words:
+        return False
+    verb, args = words[0], words[1:]
+    if verb in ("grep", "egrep", "fgrep", "jq"):
+        return True
+    if verb == "rg":
+        return rg_reader(args)
+    if verb == "echo":
+        stop = next((k for k, w in enumerate(args) if not w.startswith("-")), len(args))
+        return all(re.fullmatch(r"-[neE]+", w) for w in args[:stop])
+    if verb == "printf":
+        return not args or not args[0].startswith("-") or args[0] == "--"
+    if verb == "sed":
+        if any(w.startswith("-") and w not in SED_OPTIONS for w in args) or "-n" not in args:
+            return False
+        operands = [w for w in args if not w.startswith("-")]
+        return bool(operands) and SED_SCRIPT.fullmatch(operands[0]) is not None
+    return False
+
+
+def filter_segment(words):
+    """True for a reader, or a `head`/`tail`/`wc`/`sort`/`uniq`/`cut` call with only the known options."""
+    if reader_segment(words):
+        return True
+    if not words:
+        return False
+    verb, args = words[0], words[1:]
+    anything = lambda v: True  # noqa: E731
+    if verb in ("head", "tail"):
+        return short_options(args, "q", {"n": is_fd, "c": is_fd}, True, numeric=True)
+    if verb == "wc":
+        return short_options(args, "lwcm", {}, True)
+    if verb == "sort":
+        return short_options(args, "nruhVfb", {"k": anything, "t": anything}, False)
+    if verb == "uniq":
+        return short_options(args, "cdui", {}, False)
+    if verb == "cut":
+        return short_options(args, "", {"d": anything, "f": anything, "c": anything}, False)
+    return False
+
+
+def quiet_redirects(redirects):
+    """True when no redirect word writes: reads, `/dev/null`, or a digit fd dup (`2>&1`)."""
+    for word in redirects:
+        target = "".join(word["text"])
+        if word["redirect_op"] in ("<", "<<<") or target == "/dev/null":
+            continue
+        if word["redirect_op"] == ">&" and is_fd(target):
+            continue
+        return False
+    return True
+
+
+def flat_line(command, segments, ops, root):
+    """One `(kind, kit index)` per segment when the line is flat, else None.
+
+    Flat: the strict character rule holds; every operator is `|`, `||`, `&&`, `;` or the end (no empty
+    segment but a last one after a final `;`); no segment is live; and every segment is a kit call, a reader,
+    a filter or a call whose first word is one of `git cd ls cat pwd true :`. A kit call with a relative path
+    after a `cd` is unknown. A `$` in single quotes is allowed only in a reader or a kit call.
+    """
+    if not safe_characters(command):
+        return None
+    kinds, cd_seen = [], False
+    for n, ((words, live), op) in enumerate(zip(segments, ops)):
+        if op not in ("|", "||", "&&", ";", "end") or live:
+            return None
+        if not words:
+            if op != "end" or not n or ops[n - 1] != ";":
+                return None
+            kinds.append(("empty", None))
+            continue
+        args = [w for w in words if not w["redirect"]]
+        texts = ["".join(w["text"]) for w in args]
+        if not texts:
+            return None
+        quiet = quiet_redirects([w for w in words if w["redirect"]])
+        index = kit_call_index(texts, root)
+        if index is not None and cd_seen and not texts[index].startswith("/"):
+            index = None
+        if index is not None:
+            kind = "kit"
+        elif quiet and reader_segment(texts):
+            kind = "reader"
+        elif quiet and filter_segment(texts):
+            kind = "filter"
+        elif texts[0] in PLAIN_FIRST:
+            kind = "plain"
+            if any(command[s + 1:e].count("$") for w in words for k, s, e in w["spans"] if k == "sq"):
+                return None
+            cd_seen = cd_seen or texts[0] == "cd"
+        else:
+            return None
+        kinds.append((kind, index))
+    return kinds
+
+
+def ansi_quote_outside(command):
+    """True when a `$'` or `$"` sits outside every quote (a closing `$'` of a single-quoted span is data)."""
+    n, i = len(command), 0
+    while i < n:
+        ch = command[i]
+        if ch == "\\":
+            i += 2
+        elif ch == "'":
+            j = command.find("'", i + 1)
+            if j < 0:
+                return False
+            i = j + 1
+        elif ch == '"':
+            i += 1
+            while i < n and command[i] != '"':
+                i += 2 if command[i] == "\\" else 1
+            i += 1
+        elif ch == "$" and command[i + 1:i + 2] in ("'", '"'):
+            return True
+        else:
+            i += 1
+    return False
+
+
+def blank_data_args(command, root):
+    """`command` with the quoted text of readers and kit-call arguments turned into `_` characters, on a flat line.
+
+    Same length, same quotes, same separators. Only when `flat_line` holds: a kit call blanks its quoted
+    arguments that hold whitespace (a double-quoted one only with no unescaped `$` or backtick); a reader
+    blanks every quoted span, unless one holds the word `gh`. Both only when every later segment of their
+    pipeline is a filter, a reader or a kit call. Any other line, and any other segment, is untouched.
+    Raises `Unreadable` (exit 3) on a `$'` or `$"` outside quotes or a line the scanner cannot read; a line holding `$(`, a
+    backtick, `<(`, `>(`, `$[` or `((` is returned unchanged.
+    """
+    if ansi_quote_outside(command):
+        raise Unreadable("ANSI-C or locale quoting")
+    if any(token in command for token in ("$(", "`", "<(", ">(", "$[", "((")):
+        return command
+    Scan(command).run()
+    splitter = BlankSegments(command)
+    segments = splitter.run()
+    ops = splitter.ops
+    kinds = flat_line(command, segments, ops, root)
+    if kinds is None:
+        return command
+    chars = list(command)
+    for n, (words, _live) in enumerate(segments):
+        kind, index = kinds[n]
+        if kind not in ("kit", "reader"):
+            continue
+        k, onward = n, True
+        while ops[k] == "|":
+            k += 1
+            onward = onward and kinds[k][0] in ("filter", "reader", "kit")
+        if not onward:
+            continue
+        args = [w for w in words if not w["redirect"]]
+        if kind == "kit":
+            spans = [s for w in args[index + 1:] for s in w["spans"]]
+        else:
+            spans = [s for w in args for s in w["spans"]]
+            if any(GH_WORD.search(command[start + 1:end]) for _kind, start, end in spans):
+                continue
+        for span_kind, start, end in spans:
+            body = command[start + 1:end]
+            if kind == "kit" and (not any(c.isspace() for c in body)
+                                  or (span_kind == "dq" and escaped_live(body))):
+                continue
+            chars[start + 1:end] = "_" * (end - start - 1)
+    return "".join(chars)
+
+
 def main(argv):
+    if len(argv) == 4 and argv[1] == "--blank-data-args":
+        print(blank_data_args(argv[2], argv[3]))
+        print(f"#blank-end\t{len(argv[2])}")
+        return 0
     if len(argv) == 3 and argv[1] == "--blank-kit-args":
         print(blank_kit_args(argv[2]))
         print(f"#blank-end\t{len(argv[2])}")

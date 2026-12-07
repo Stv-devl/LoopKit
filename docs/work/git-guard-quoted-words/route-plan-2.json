@@ -1,0 +1,16 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "Q10", "severity": "Critical", "claim": "the sed address regex /[^/]*/ ignores an escaped \\/, so sed -n '/\\/p;/e git push origin main #/p' is blanked and passes while sed runs the push", "p1_class": "d", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "address body excludes backslash and newline; BD11 gains sed -n '/\\/p;/e a #/p' f unchanged; G26 pin asks push", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q11", "severity": "Critical", "claim": "$_ in a later segment replays the reader's blanked last argument: echo 'git push origin x'; $_ passes", "p1_class": "d", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "no reader segment is blanked when the line holds any $ outside a reader's own single-quoted spans, or a trap/hash/enable word; pins echo ...; $_ and && bash -c \"$_\" and trap '$_' EXIT ask push; BD grep 'a b' f; $_ unchanged", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F3", "severity": "Minor", "claim": "Open question 1 misstates the untrusted-parser path: with python present the floor reads the blanked BLANK", "p1_class": null, "kind": "vigilance", "status": "not-fixed", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F4", "severity": "Minor", "claim": "no pin for sed w and for an option after the script operand", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F5", "severity": "Minor", "claim": "AC map overclaims: AC4 grep|xargs pinned with rg, no fgrep row, no main wrapper commit row", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q12", "severity": "Minor", "claim": "&& / || / |& yield an empty middle segment, contradicting flat_line's no-empty-segment rule", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q13", "severity": "Minor", "claim": "hash -p and DEBUG trap rebind on the same line", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q14", "severity": "Minor", "claim": "rg options are a denylist, contradicting the allowlist rule", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q15", "severity": "Minor", "claim": "kit args no longer blanked on non-flat lines, not listed", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q16", "severity": "Minor", "claim": "BD11 --expr=p and BD16 backtick cases cannot fail", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

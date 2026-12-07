@@ -769,7 +769,7 @@
 {"id":"G24.51","verdict":"ask","command":"env -Sgit commit -m x","reason":"let the user decide"}
 {"id":"G24.52","verdict":"ask","command":"grep -n 'add $x' .claude/hooks/enforce-git-workflow.sh && echo 'x","reason":"let the user decide"}
 {"id":"G24.53","verdict":"ask","command":"echo \"it's $x won't\" add .claude/hooks/enforce-git-workflow.sh","reason":"let the user decide"}
-{"id":"G24.54","verdict":"ask","command":"grep -n 'add \\d$' .claude/hooks/enforce-git-workflow.sh","reason":"let the user decide"}
+{"id":"G24.54","verdict":"pass","command":"grep -n 'add \\d$' .claude/hooks/enforce-git-workflow.sh"}
 {"id":"G24.55","verdict":"ask","command":"eval 'git${IFS}add -A'","reason":"let the user decide"}
 {"id":"G24.56","verdict":"ask","command":"bash -c 'cd x; git${IFS}add -A'","reason":"let the user decide"}
 {"id":"G24.57","verdict":"ask","command":"bash -c '\"${GIT:-git}\" commit -m x'","reason":"let the user decide"}
@@ -822,3 +822,97 @@
 {"id":"G25.26","verdict":"ask","cwd":"__FEAT_TREE__","command":"(cd __MAIN_TREE__; timeout 5 git merge feat/x)","reason":"follows a cd earlier"}
 {"id":"G25.27","verdict":"ask","cwd":"__FEAT_TREE__","command":"pushd __MAIN_TREE__ && sudo git rebase main","reason":"follows a cd earlier"}
 {"id":"G25.28","verdict":"pass","cwd":"__FEAT_TREE__","command":"cd __MAIN_TREE__ && timeout 5 git status"}
+{"id":"G26.01","verdict":"pass","command":"echo 'git push origin main'"}
+{"id":"G26.02","verdict":"pass","command":"grep -n 'git add' README.md"}
+{"id":"G26.03","verdict":"pass","command":"rg -n 'git (add|commit)' fixtures"}
+{"id":"G26.04","verdict":"pass","command":"grep -n 'git\\|add' README.md"}
+{"id":"G26.05","verdict":"pass","command":"grep -n 'add[^\"]*\\$' .claude/hooks/fixtures/_harness/git-guard.jsonl"}
+{"id":"G26.06","verdict":"pass","command":"jq -cn --arg c 'git push origin main' '{tool_input:{command:$c}}' | bash .claude/hooks/enforce-git-workflow.sh"}
+{"id":"G26.07","verdict":"pass","command":"python3 .claude/hooks/kit-health.py finding --summary \"git commit without \\$ passes\""}
+{"id":"G26.08","verdict":"pass","command":"python3 __MAIN_TREE__/.claude/hooks/kit-health.py finding --summary \"the git commit passes\""}
+{"id":"G26.09","verdict":"pass","cwd":"__MAIN_TREE__","command":"grep -n 'git commit' README.md"}
+{"id":"G26.10","verdict":"pass","command":"printf 'git push %s\\n' x"}
+{"id":"G26.11","verdict":"pass","command":"sed -n '/git add/p' README.md"}
+{"id":"G26.12","verdict":"pass","command":"grep -n 'git push' README.md | head -5"}
+{"id":"G26.13","verdict":"pass","command":"echo 'git add -A' | grep -c add"}
+{"id":"G26.14","verdict":"pass","command":"rg -n \"git commit -m \\\"x\\\"\" docs | sort | uniq -c"}
+{"id":"G26.15","verdict":"pass","command":"egrep -n 'git (push|merge)' f && grep -n 'git stage' g"}
+{"id":"G26.16","verdict":"pass","command":"grep -n 'git add' f > /dev/null"}
+{"id":"G26.17","verdict":"pass","command":"echo 'git push origin x' | bash .claude/scripts/x.sh"}
+{"id":"G26.18","verdict":"pass","command":"python3 .claude/hooks/kit-health.py finding --summary \"env -S'git commit' passes\""}
+{"id":"G26.19","verdict":"pass","command":"bash .claude/scripts/x.sh 'git add a.txt'"}
+{"id":"G26.20","verdict":"pass","command":"grep -n add .claude/hooks/fixtures/_harness/git-guard.jsonl"}
+{"id":"G26.21","verdict":"pass","command":"grep -n 'git' README.md"}
+{"id":"G26.22","verdict":"pass","command":"git diff --stat; grep -n fb-add README.md"}
+{"id":"G26.23","verdict":"pass","command":"grep -n 'add $b' f"}
+{"id":"G26.24","verdict":"deny","setup":"nopy","command":"grep -n 'git add' README.md","reason":"unreadable git add"}
+{"id":"G26.25","verdict":"ask","command":"echo 'git add -A' | sh","reason":"let the user decide"}
+{"id":"G26.26","verdict":"ask","command":"printf 'git push origin x' | bash","reason":"pushes to a remote"}
+{"id":"G26.27","verdict":"ask","command":"sed -n 'e git push origin x' f","reason":"pushes to a remote"}
+{"id":"G26.28","verdict":"deny","command":"rg -l 'git add' . | xargs git add","reason":"unreadable git add"}
+{"id":"G26.29","verdict":"ask","command":"bash x.sh 'git add a.txt'","reason":"let the user decide"}
+{"id":"G26.30","verdict":"ask","command":"python3 x.py \"git commit -m x\"","reason":"let the user decide"}
+{"id":"G26.31","verdict":"ask","command":"jq -rn '\"git push origin x\"' | sh","reason":"pushes to a remote"}
+{"id":"G26.32","verdict":"ask","command":"echo 'git push origin x' > run.sh","reason":"pushes to a remote"}
+{"id":"G26.33","verdict":"deny","command":"grep -n 'git add' f; sh -c 'git add -A'","reason":"unreadable git add"}
+{"id":"G26.34","verdict":"ask","command":"rg --pre sh 'git push' .","reason":"pushes to a remote"}
+{"id":"G26.35","verdict":"ask","command":"python3 /tmp/x/.claude/hooks/kit-health.py finding --summary \"git commit -m x\"","reason":"let the user decide"}
+{"id":"G26.36","verdict":"ask","command":"echo \"$(git push origin x)\"","reason":"pushes to a remote"}
+{"id":"G26.37","verdict":"ask","command":"grep -n 'git add' f | sh","reason":"let the user decide"}
+{"id":"G26.38","verdict":"ask","command":"echo 'git add -A' | xargs -I{} sh -c {}","reason":"let the user decide"}
+{"id":"G26.39","verdict":"ask","command":"sed -i 's/x/git add/' f","reason":"let the user decide"}
+{"id":"G26.40","verdict":"ask","command":"echo 'git push origin x' | tee run.sh","reason":"pushes to a remote"}
+{"id":"G26.41","verdict":"ask","command":"/usr/bin/grep -n 'git add' f | sh","reason":"let the user decide"}
+{"id":"G26.42","verdict":"ask","command":"perl -e 'system(\"git push origin x\")'","reason":"pushes to a remote"}
+{"id":"G26.43","verdict":"ask","command":"python3 -c 'import os; os.system(\"git push origin x\")'","reason":"pushes to a remote"}
+{"id":"G26.44","verdict":"ask","command":"echo 'git push origin x' | grep -v y | sh","reason":"pushes to a remote"}
+{"id":"G26.45","verdict":"ask","command":"(echo 'git push origin x') | sh","reason":"pushes to a remote"}
+{"id":"G26.46","verdict":"ask","command":"{ :; echo 'git push origin x'; } | sh","reason":"pushes to a remote"}
+{"id":"G26.47","verdict":"ask","command":"for i in 1; do echo 'git push origin x'; done | sh","reason":"pushes to a remote"}
+{"id":"G26.48","verdict":"ask","command":"case x in x) echo 'git push origin x';; esac | sh","reason":"pushes to a remote"}
+{"id":"G26.49","verdict":"ask","command":"f() (echo 'git push origin x'); f | sh","reason":"pushes to a remote"}
+{"id":"G26.50","verdict":"ask","command":"exec >r.sh; echo 'git push origin x'; sh r.sh","reason":"pushes to a remote"}
+{"id":"G26.51","verdict":"ask","command":"echo 'git push origin x' |& sh","reason":"pushes to a remote"}
+{"id":"G26.52","verdict":"ask","command":"echo 'git push origin x' |\nsh","reason":"pushes to a remote"}
+{"id":"G26.53","verdict":"ask","command":"printf -v c 'git push origin x'; $c","reason":"pushes to a remote"}
+{"id":"G26.54","verdict":"ask","command":"printf -v x 'git'; $x add -A","reason":"let the user decide"}
+{"id":"G26.55","verdict":"ask","command":"sed -n -ne p -ne 'e git push origin x' f","reason":"pushes to a remote"}
+{"id":"G26.56","verdict":"ask","command":"sed -n --expr='e git push origin x' p f","reason":"pushes to a remote"}
+{"id":"G26.57","verdict":"ask","command":"echo 'git push origin x' | sort -o r.sh; sh r.sh","reason":"pushes to a remote"}
+{"id":"G26.58","verdict":"ask","command":"echo 'git push origin x' | uniq - r.sh; sh r.sh","reason":"pushes to a remote"}
+{"id":"G26.59","verdict":"ask","command":"echo 'git push origin x' | sort --compress-program=sh","reason":"pushes to a remote"}
+{"id":"G26.60","verdict":"ask","command":"echo 'git push origin x' | head -1 >> r.sh; sh r.sh","reason":"pushes to a remote"}
+{"id":"G26.61","verdict":"deny","cwd":"__MAIN_TREE__","command":"echo 'git commit -m x' | sh","reason":"never commit on 'main'"}
+{"id":"G26.62","verdict":"deny","cwd":"__MAIN_TREE__","command":"printf 'git commit -m x' | bash","reason":"never commit on 'main'"}
+{"id":"G26.63","verdict":"deny","cwd":"__MAIN_TREE__","command":"(echo 'git commit -m x') | sh","reason":"never commit on 'main'"}
+{"id":"G26.64","verdict":"ask","command":"bash .claude/scripts/x.sh 'git push origin x' | sh","reason":"pushes to a remote"}
+{"id":"G26.65","verdict":"ask","command":"(bash .claude/scripts/x.sh 'git push origin x') | sh","reason":"pushes to a remote"}
+{"id":"G26.66","verdict":"ask","command":"grep -n 'gh pr create' f","reason":"acts on a pull request"}
+{"id":"G26.67","verdict":"pass","command":"fgrep -n 'git add' README.md"}
+{"id":"G26.68","verdict":"pass","command":"git status; grep -n 'git add' README.md"}
+{"id":"G26.69","verdict":"pass","command":"cd docs && grep -rn 'git push' ."}
+{"id":"G26.70","verdict":"ask","command":"sed -n '/\\/p;/e git push origin x #/p' <<< '/p;'","reason":"pushes to a remote"}
+{"id":"G26.71","verdict":"ask","command":"echo 'git push origin x'; $_","reason":"pushes to a remote"}
+{"id":"G26.72","verdict":"ask","command":"echo 'git push origin x' && bash -c \"$_\"","reason":"pushes to a remote"}
+{"id":"G26.73","verdict":"ask","command":"echo 'git push origin x'; env $_","reason":"pushes to a remote"}
+{"id":"G26.74","verdict":"ask","command":"echo 'git push origin x'; echo \"$_\" | sh","reason":"pushes to a remote"}
+{"id":"G26.75","verdict":"ask","command":"trap '$_' EXIT; echo 'git push origin x'","reason":"pushes to a remote"}
+{"id":"G26.76","verdict":"ask","command":"hash -p /bin/bash grep; grep -c 'git push origin x'","reason":"pushes to a remote"}
+{"id":"G26.77","verdict":"ask","command":"trap 'eval \"${BASH_COMMAND:6:17}\"' DEBUG; echo 'git push origin x'","reason":"pushes to a remote"}
+{"id":"G26.78","verdict":"ask","command":"sed -n p -e 'e git push origin x' f","reason":"pushes to a remote"}
+{"id":"G26.79","verdict":"ask","command":"sed -n '/git push origin x/w r.sh' <<< 'git push origin x'; sh r.sh","reason":"pushes to a remote"}
+{"id":"G26.80","verdict":"ask","command":"rg --hostname-bin=sh 'git push' .","reason":"pushes to a remote"}
+{"id":"G26.81","verdict":"deny","command":"grep -l 'git add' . | xargs git add","reason":"unreadable git add"}
+{"id":"G26.82","verdict":"deny","cwd":"__MAIN_TREE__","command":"sh -c 'git commit -m x'","reason":"never commit on 'main'"}
+{"id":"G26.83","verdict":"deny","cwd":"__MAIN_TREE__","command":"eval 'git commit -m x'","reason":"never commit on 'main'"}
+{"id":"G26.84","verdict":"deny","cwd":"__MAIN_TREE__","command":"echo 'git commit -m x' | xargs -I{} sh -c {}","reason":"never commit on 'main'"}
+{"id":"G26.85","verdict":"ask","command":"sed -n '/x/p' {,-e} 'e git push origin x' f","reason":"pushes to a remote"}
+{"id":"G26.86","verdict":"ask","command":"rg 'git push' -g {a,--pre=sh} .","reason":"pushes to a remote"}
+{"id":"G26.87","verdict":"ask","command":"echo 'git push origin x' | sort -k {1,-o,r.sh}; sh r.sh","reason":"pushes to a remote"}
+{"id":"G26.88","verdict":"ask","command":"sed -n '/x/p' * 'e git push origin x'","reason":"pushes to a remote"}
+{"id":"G26.89","verdict":"ask","command":"cd /tmp && echo 'git push origin x' | bash .claude/scripts/x.sh","reason":"pushes to a remote"}
+{"id":"G26.90","verdict":"ask","command":"grep 'git push origin x' f >& r.sh; sh r.sh","reason":"pushes to a remote"}
+{"id":"G26.91","verdict":"deny","command":"grep -n 'git add' f; git add -A","reason":"unreadable git add"}
+{"id":"G26.92","verdict":"ask","command":"python3 .claude/hooks/kit-health.py x \"a \\\\$_ git push origin x\"","reason":"pushes to a remote"}
+{"id":"G26.93","verdict":"ask","command":"grep -n 'git add' ~/f","reason":"let the user decide"}
+{"id":"G26.94","verdict":"ask","command":"echo 'git push origin main' >&²","reason":"pushes to a remote"}

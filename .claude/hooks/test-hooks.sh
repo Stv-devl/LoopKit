@@ -8535,6 +8535,85 @@ run_blank_kit_args_cases() {
         "$ka 'a b' ; echo \$((1 + 2))"
 }
 
+# bd_run <input> [root]: runs the data-args blanking helper on <input> with <root> (default /r); sets BD_OUT and BD_CODE.
+bd_run() {
+    set +e
+    BD_OUT="$(python3 -I -B "$HOOKS_DIR/shell_targets.py" --blank-data-args "$1" "${2-/r}" 2>/dev/null)"
+    BD_CODE=$?
+    set -e
+}
+
+# bd_blank <id> <input> <expected text> [root]: exit 0 and the expected text, then `#blank-end` and the input's length.
+bd_blank() {
+    local want
+    want="$3"$'\n'"#blank-end"$'\t'"${#2}"
+    CASES=$((CASES + 1))
+    bd_run "$2" "${4-/r}"
+    [[ "$BD_CODE" -eq 0 && "$BD_OUT" == "$want" ]] \
+        || fail shell_targets.py "$1" "expected exit 0 and '$want', got exit $BD_CODE '${BD_OUT:0:300}'"
+}
+
+# bd_same <id> <input>...: each input prints itself unchanged (root /r).
+bd_same() {
+    local id="$1" input
+    shift
+    for input in "$@"; do
+        bd_blank "$id" "$input" "$input"
+    done
+}
+
+# bd_fail <id> <input>: exit 3 and nothing on stdout.
+bd_fail() {
+    CASES=$((CASES + 1))
+    bd_run "$2"
+    [[ "$BD_CODE" -eq 3 && -z "$BD_OUT" ]] \
+        || fail shell_targets.py "$1" "expected exit 3 and no output, got exit $BD_CODE '${BD_OUT:0:300}'"
+}
+
+# BD1-BD30 of docs/work/git-guard-quoted-words/plan.md: shell_targets.py --blank-data-args.
+run_blank_data_args_cases() {
+    local kh='python3 .claude/hooks/kit-health.py x'
+    bd_blank BD1 "grep -n 'git add' f" "grep -n '_______' f"
+    bd_blank BD2 'echo "git push" | grep -c x' 'echo "________" | grep -c x'
+    bd_blank BD3 "grep 'a' f | head -5 | sort -n" "grep '_' f | head -5 | sort -n"
+    bd_blank BD4 "grep 'a b' f && echo 'c'" "grep '___' f && echo '_'"
+    bd_blank BD5 'python3 /r/.claude/hooks/kit-health.py x "a b"' 'python3 /r/.claude/hooks/kit-health.py x "___"'
+    bd_blank BD6 "$kh"' "a \$ b"' "$kh"' "______"'
+    bd_same BD7 "grep 'a' f | sh" "grep 'a' f | tee o" "echo 'a' | grep x | bash"
+    bd_same BD8 "(grep 'a' f)" "{ grep 'a' f; }" "for i in 1; do grep 'a' f; done" "exec >o; grep 'a' f"
+    bd_same BD9 "grep 'a' f |& cat" "grep 'a' f &" "grep 'a' f |"$'\n'"cat"
+    bd_same BD10 "printf -v c 'a'" "echo -x 'a'" "/bin/grep 'a' f" "X=1 grep 'a' f"
+    bd_same BD11 "sed -ne p 'a' f" "sed -n --expr='p' f" "sed -n 'e a' f" "sed -n 's/a/b/e' f" "sed 'p' f" \
+        "sed -n p -e 'e a' f" "sed -n '/a/w o' f" "sed -n '/\\/p;/e a #/p' f"
+    bd_blank BD12 "sed -n '/a/p;3,\$=' f" "sed -n '_________' f"
+    bd_same BD13 "echo 'a' | sort -o o" "echo 'a' | uniq - o" "echo 'a' | sort --compress-program=sh" "echo 'a' | cut -f1 o"
+    bd_same BD14 "grep 'a' f > o" "grep 'a' f >> o" "grep 'a' f &> o" "grep 'a' f <> o" "grep 'a' f >| o"
+    bd_blank BD15 "grep 'a' f > /dev/null 2>&1" "grep '_' f > /dev/null 2>&1"
+    bd_same BD16 "grep \"a \$x\" f" "grep 'a'\$x f" "grep 'a b' f; \$_" "trap '\$_' EXIT; grep 'a' f" "grep 'a' f; echo \"\$x\""
+    bd_same BD17 "grep 'gh pr' f" 'echo "x gh"'
+    bd_same BD18 "rg --pre sh 'a' ." "rg --pre-glob '*' 'a' ."
+    bd_same BD19 'python3 /x/.claude/hooks/kit-health.py x "a b"'
+    bd_blank BD19 'python3 /x/.claude/hooks/kit-health.py x "a b"' 'python3 /x/.claude/hooks/kit-health.py x "a b"' ''
+    bd_same BD20 "bash .claude/scripts/x.sh 'a b' | sh" "(bash .claude/scripts/x.sh 'a b') | sh"
+    bd_blank BD21 "grep 'a' f; git add -A" "grep '_' f; git add -A"
+    bd_same BD21 "grep 'a' f; sh -c 'a b'"
+    bd_same BD22 "grep 'a' f \"\$(b)\"" "grep 'a' \`b\`"
+    bd_fail BD23 "grep \$'a' f"
+    bd_fail BD23 "grep 'a f"
+    bd_blank BD24 '' ''
+    bd_blank BD25 "git status; grep 'a' f" "git status; grep '_' f"
+    bd_blank BD25 "cd d && grep 'a b' f" "cd d && grep '___' f"
+    bd_same BD26 "env grep 'a' f" "trap 'x' EXIT; grep 'a' f" "hash -p /bin/sh grep; grep 'a' f" \
+        "rg --hostname-bin=sh 'a' ." "rg -z 'a' ."
+    bd_blank BD27 "$kh 'a \$_ b'" "$kh '______'"
+    bd_same BD28 "sed -n 'p' {,-e} 'e a' f" "rg 'a' -g {x,--pre=sh} ." "echo 'a' | sort -k {1,-o,o}" "grep 'a' * f" \
+        "grep 'a' ~/f" "grep 'a' f # c" "grep 'a' f >& o" "grep 'a' f &> o" "grep 'a'x f"
+    bd_same BD29 "$kh"' "a \\$_ b"' "cd d && $kh 'a b'"
+    bd_blank BD30 "grep 'a' f 2>&1 | head -1" "grep '_' f 2>&1 | head -1"
+    bd_same BD31 "echo 'git push origin main' >&²" "grep 'a' f >&①" "grep 'a' f 2>&１"
+    bd_same BD32 "sed -n '²p' f" "head -n ² f" "head -² f" "rg -A ² 'a' f" "rg --max-count=² 'a' f"
+}
+
 # AM91-AM96 of docs/work/shell-guard-quoted-args/plan.md: a kit script's quoted reason in auto mode, and a stale helper.
 run_blank_kit_am_cases() {
     local tmp t mix k1 k8 k10 k9 base
@@ -8878,6 +8957,7 @@ if [[ "${1:-}" == --rf-only ]]; then
 fi
 if [[ "${1:-}" == --bk-only ]]; then
     run_blank_kit_args_cases
+    run_blank_data_args_cases
     run_blank_kit_am_cases
     [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
     printf 'Hook fixtures (blank kit args only): %d case(s), all green.\n' "$CASES"
@@ -9038,6 +9118,7 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_kit_health_cases
     run_ask_journal_cases
     run_blank_kit_args_cases
+    run_blank_data_args_cases
     run_blank_kit_am_cases
     run_loop_to_pr_step2_cases
     run_loop_to_pr_step4_cases
