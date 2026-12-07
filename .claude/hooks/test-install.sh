@@ -1111,4 +1111,116 @@ if jq -e '[.permissions.allow[] | select(contains("project_config.py") and endsw
     fail_in 'IN74: a target settings.json allows a wider project_config.py form'
 fi
 
+# IN75-IN82 (nextjs-addon): --nextjs installs the App Router addon over core 01/02/04.
+NX="$ROOT/addons/nextjs"
+NX_RULES=(01-stack.md 02-architecture.md 04-state.md)
+# IN75 fresh --nextjs install: the three overrides, the marker, the profile, the patterns.
+IN75="$SCRATCH/in75"
+mkdir -p "$IN75"
+"$ROOT/install.sh" "$IN75" --nextjs --no-ci >/dev/null 2>&1 || fail_in 'IN75: --nextjs install failed'
+for r in "${NX_RULES[@]}"; do
+    cmp -s "$IN75/.claude/rules/$r" "$NX/rules/$r" || fail_in "IN75: $r is not the nextjs override"
+done
+grep -Fq 'Next.js' "$IN75/.claude/rules/01-stack.md" || fail_in 'IN75: 01-stack does not name Next.js'
+grep -Fq 'App Router' "$IN75/.claude/rules/01-stack.md" || fail_in 'IN75: 01-stack does not name the App Router'
+grep -Fq 'Vite 8' "$IN75/.claude/rules/01-stack.md" && fail_in 'IN75: 01-stack still names Vite 8'
+NX_MARKER="$IN75/.claude/skills/patterns/NEXTJS-ADDON.md"
+[[ -f "$NX_MARKER" ]] || fail_in 'IN75: NEXTJS-ADDON.md marker missing'
+[[ "$(cat "$IN75/.claude/INSTALL_PROFILE")" == react-ts ]] || fail_in 'IN75: profile is not react-ts'
+for p in nextjs-server-components nextjs-server-actions nextjs-route-handlers nextjs-query-hydration; do
+    [[ -f "$IN75/.claude/skills/patterns/$p.md" ]] || fail_in "IN75: pattern $p.md missing"
+done
+[[ -f "$IN75/.claude/skills/templates/nextjs-page.md" ]] || fail_in 'IN75: template nextjs-page.md missing'
+for s in 'create-next-app --src-dir' 'pass 2' 'pass 3'; do
+    grep -Fq "$s" "$NX_MARKER" || fail_in "IN75: the README does not say: $s"
+done
+# IN76 --nextjs wires project.json: composition root app/layout.tsx, client and dirs unchanged.
+[[ "$(jq -c .data_client.composition_roots "$IN75/.claude/project.json")" == '["app/layout.tsx"]' ]] \
+    || fail_in 'IN76: composition_roots is not ["app/layout.tsx"]'
+[[ "$(jq -r .data_client.own_path "$IN75/.claude/project.json")" == lib/client.ts ]] \
+    || fail_in 'IN76: own_path is not lib/client.ts'
+IN76R="$SCRATCH/in76-react"
+mkdir -p "$IN76R"
+"$ROOT/install.sh" "$IN76R" --react-ts --no-ci >/dev/null 2>&1
+for k in protected_dirs server_roots; do
+    [[ "$(jq -c ".$k" "$IN75/.claude/project.json")" == "$(jq -c ".$k" "$IN76R/.claude/project.json")" ]] \
+        || fail_in "IN76: $k differs from a plain --react-ts install"
+done
+# IN77 kit-doctor finds no divergence on the --nextjs project.
+python3 "$IN75/.claude/hooks/kit-doctor.py" "$IN75" | grep -Fq 'No divergence.' \
+    || fail_in 'IN77: kit-doctor reports a divergence on a --nextjs project'
+# IN78 the installed rules state the server-first doctrine.
+NX_STATE="$IN75/.claude/rules/04-state.md"
+NX_ARCH="$IN75/.claude/rules/02-architecture.md"
+grep -Fq 'Server Action' "$NX_STATE" || fail_in 'IN78: 04-state does not name Server Action'
+grep -Fq 'Result<T>' "$NX_STATE" || fail_in 'IN78: 04-state does not name Result<T>'
+grep -F 'Server Component' "$NX_STATE" | grep -Fq 'repository' \
+    || fail_in 'IN78: 04-state has no line with Server Component and repository'
+grep -F 'TanStack Query' "$NX_STATE" | grep -Fq 'interactive client state' \
+    || fail_in 'IN78: 04-state has no line with TanStack Query and interactive client state'
+grep -F '"use client"' "$NX_ARCH" | grep -Fq 'data client' \
+    || fail_in 'IN78: 02-architecture has no line with "use client" and data client'
+grep -Fq 'composition root: `src/app/layout.tsx`' "$NX_ARCH" || fail_in 'IN78: 02 composition root line missing'
+grep -Fq 'server-only' "$IN75/.claude/rules/01-stack.md" || fail_in 'IN78: 01-stack does not name server-only'
+# IN79 a re-install with no flag keeps the three overrides and the marker.
+"$ROOT/install.sh" "$IN75" --no-ci >/dev/null 2>&1 || fail_in 'IN79: re-install failed'
+for r in "${NX_RULES[@]}"; do
+    cmp -s "$IN75/.claude/rules/$r" "$NX/rules/$r" || fail_in "IN79: $r replaced on re-install"
+done
+cmp -s "$NX_MARKER" "$NX/README.md" || fail_in 'IN79: NEXTJS-ADDON.md replaced on re-install'
+# IN80 --nextjs --react-ts installs the same.
+IN80="$SCRATCH/in80"
+mkdir -p "$IN80"
+"$ROOT/install.sh" "$IN80" --nextjs --react-ts --no-ci >/dev/null 2>&1 || fail_in 'IN80: --nextjs --react-ts failed'
+for r in "${NX_RULES[@]}"; do
+    cmp -s "$IN80/.claude/rules/$r" "$NX/rules/$r" || fail_in "IN80: $r is not the nextjs override"
+done
+[[ "$(cat "$IN80/.claude/INSTALL_PROFILE")" == react-ts ]] || fail_in 'IN80: profile is not react-ts'
+# IN81 --nextjs with --supabase or --fastapi is refused before any write, naming both flags.
+for other in --supabase --fastapi; do
+    IN81="$SCRATCH/in81$other"
+    mkdir -p "$IN81"
+    if IN81_ERR="$("$ROOT/install.sh" "$IN81" --nextjs "$other" --no-ci 2>&1 >/dev/null)"; then
+        fail_in "IN81: --nextjs $other was accepted"
+    fi
+    grep -Fq -- '--nextjs' <<<"$IN81_ERR" && grep -Fq -- "$other" <<<"$IN81_ERR" \
+        || fail_in "IN81: the refusal does not name --nextjs and $other"
+    [[ ! -e "$IN81/.claude" ]] || fail_in "IN81: --nextjs $other wrote .claude/"
+done
+# IN82 wire nextjs: idempotent, and a project's own composition_roots is kept.
+WIRE_NX=(python3 -I -B "$ROOT/.claude/hooks/project_config.py" wire)
+IN82_OUT="$("${WIRE_NX[@]}" "$IN75" nextjs)" || fail_in 'IN82: wire nextjs failed on the IN75 project'
+[[ -z "$IN82_OUT" ]] || fail_in "IN82: a second wire nextjs changed: $IN82_OUT"
+IN82="$SCRATCH/in82"
+mkdir -p "$IN82/.claude"
+jq '.data_client.composition_roots = ["src-custom.tsx"]' "$IN75/.claude/project.json" >"$IN82/.claude/project.json"
+"${WIRE_NX[@]}" "$IN82" nextjs >/dev/null || fail_in 'IN82: wire nextjs failed on a custom project'
+[[ "$(jq -c .data_client.composition_roots "$IN82/.claude/project.json")" == '["src-custom.tsx"]' ]] \
+    || fail_in 'IN82: wire nextjs replaced a custom composition_roots'
+# IN83 (review round 1): the installed examples fit the shared Result, the layers, authz and a11y.
+NX_PAT="$IN75/.claude/skills/patterns"
+NX_TPL="$IN75/.claude/skills/templates/nextjs-page.md"
+if grep -Fq 'result.ok' "$NX_PAT"/nextjs-*.md "$NX_TPL"; then
+    fail_in 'IN83: an installed nextjs file branches on result.ok (the shared Result has success)'
+fi
+sed -n '/^## Backend/,/^## Router/p' "$NX_ARCH" | grep -Fq 'front-end only' \
+    && fail_in 'IN83: the 02 Backend section still says front-end only'
+grep -Fq 'export function getQueryClient' "$NX_PAT/nextjs-query-hydration.md" \
+    || fail_in 'IN83: the hydration pattern does not export getQueryClient'
+grep -Eq '^function getQueryClient' "$NX_PAT/nextjs-query-hydration.md" \
+    && fail_in 'IN83: the hydration pattern has a file-local getQueryClient'
+for s in htmlFor aria-invalid; do
+    grep -Fq "$s" "$NX_PAT/nextjs-server-actions.md" || fail_in "IN83: the server-actions form lacks $s"
+done
+grep -Fq '{state.message}' "$NX_PAT/nextjs-server-actions.md" \
+    && fail_in 'IN83: the server-actions form renders state.message raw'
+grep -F 'listProjects(' "$NX_PAT/nextjs-route-handlers.md" | grep -Fq 'user.id' \
+    || fail_in 'IN83: the route handler listProjects call is not scoped to user.id'
+
+# IN84 (review round 2): the hydration client carries lib-core's defaults, no undefined identifier.
+grep -Fq 'LIB_CORE_DEFAULT_OPTIONS' "$NX_PAT/nextjs-query-hydration.md" \
+    && fail_in 'IN84: the hydration pattern uses the undefined LIB_CORE_DEFAULT_OPTIONS'
+grep -Fq 'isNonRetryable' "$NX_PAT/nextjs-query-hydration.md" \
+    || fail_in 'IN84: the hydration pattern does not carry the retry predicate (isNonRetryable)'
+
 echo 'install fixtures: green.'
