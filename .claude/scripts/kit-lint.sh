@@ -98,4 +98,17 @@ for f in templates/github/publish/*.yml; do
     report "actionlint-targets:$t" "$rc" "$out"
 done
 
+if [[ "$ACTIONLINT_OK" -ne 1 ]]; then
+    echo "kit-lint: actionlint-targets:nextjs MISSING: actionlint runner unavailable"
+else
+    d="$(mktemp -d "$WORK/target.XXXXXX")"
+    if ! out="$(./install.sh "$d" --nextjs </dev/null 2>&1)"; then
+        report "actionlint-targets:nextjs" 1 "$out"
+    else
+        out="$(uvx "${ACTIONLINT_RUNNER[@]}" "$d"/.github/workflows/*.yml 2>&1)"
+        rc=$?
+        report "actionlint-targets:nextjs" "$rc" "$out"
+    fi
+fi
+
 exit "$STATUS"

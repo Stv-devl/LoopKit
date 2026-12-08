@@ -1223,4 +1223,90 @@ grep -Fq 'LIB_CORE_DEFAULT_OPTIONS' "$NX_PAT/nextjs-query-hydration.md" \
 grep -Fq 'isNonRetryable' "$NX_PAT/nextjs-query-hydration.md" \
     || fail_in 'IN84: the hydration pattern does not carry the retry predicate (isNonRetryable)'
 
+# IN85-IN92 (nextjs-ci): the Next CI, no CD under Next, the Next templates, the Vite install untouched.
+NX_CI="$ROOT/addons/nextjs/github/ci.yml"
+# IN85 a --nextjs install with CI gets the addon ci.yml and no deploy.yml.
+IN85="$SCRATCH/in85"
+mkdir -p "$IN85"
+"$ROOT/install.sh" "$IN85" --nextjs </dev/null >/dev/null 2>&1 || fail_in 'IN85: --nextjs install with CI failed'
+[[ -f "$NX_CI" ]] || fail_in 'IN85: addons/nextjs/github/ci.yml missing'
+cmp -s "$IN85/.github/workflows/ci.yml" "$NX_CI" || fail_in 'IN85: installed ci.yml is not the addon ci.yml'
+[[ ! -e "$IN85/.github/workflows/deploy.yml" ]] || fail_in 'IN85: a --nextjs install wrote a deploy.yml'
+# IN86 --nextjs --no-ci writes no ci.yml.
+IN86="$SCRATCH/in86"
+mkdir -p "$IN86"
+"$ROOT/install.sh" "$IN86" --nextjs --no-ci </dev/null >/dev/null 2>&1 || fail_in 'IN86: --nextjs --no-ci install failed'
+[[ ! -e "$IN86/.github/workflows/ci.yml" ]] || fail_in 'IN86: --nextjs --no-ci wrote a ci.yml'
+# IN90 kit-doctor finds no divergence on the --nextjs project with its CI installed.
+python3 "$IN85/.claude/hooks/kit-doctor.py" "$IN85" | grep -Fq 'No divergence.' \
+    || fail_in 'IN90: kit-doctor reports a divergence on a --nextjs project with CI'
+# IN87 a re-install without the flag never drops the core Vite ci.yml beside the Next one.
+"$ROOT/install.sh" "$IN85" </dev/null >/dev/null 2>&1 || fail_in 'IN87: re-install without --nextjs failed'
+cmp -s "$IN85/.github/workflows/ci.yml" "$NX_CI" || fail_in 'IN87: re-install changed ci.yml'
+if [[ -e "$IN85/.github/workflows/ci.yml.new" ]]; then
+    cmp -s "$IN85/.github/workflows/ci.yml.new" "$NX_CI" || fail_in 'IN87: ci.yml.new is not the addon ci.yml'
+fi
+# IN88 a Next project refuses --deploy, fresh with --nextjs or re-installed without it.
+IN88="$SCRATCH/in88"
+mkdir -p "$IN88"
+in88_err="$("$ROOT/install.sh" "$IN88" --nextjs --deploy=vercel </dev/null 2>&1 >/dev/null)" && in88_rc=0 || in88_rc=$?
+[[ "$in88_rc" -ne 0 ]] || fail_in 'IN88: --nextjs --deploy=vercel was accepted'
+grep -Fq -- '--nextjs' <<<"$in88_err" && grep -Fq -- '--deploy' <<<"$in88_err" \
+    || fail_in "IN88: the refusal does not name --nextjs and --deploy: $in88_err"
+[[ ! -e "$IN88/.claude" ]] || fail_in 'IN88: the refused install wrote .claude/'
+"$ROOT/install.sh" "$IN85" --deploy=vercel </dev/null >/dev/null 2>&1 \
+    && fail_in 'IN88: a Next project re-installed with --deploy=vercel was accepted'
+[[ ! -e "$IN85/.github/workflows/deploy.yml" && ! -e "$IN85/.github/workflows/deploy.yml.new" ]] \
+    || fail_in 'IN88: a Next project got a deploy.yml'
+# IN89 the installed templates are the Next versions, and stay so after a re-install without the flag.
+IN89="$SCRATCH/in89"
+mkdir -p "$IN89"
+"$ROOT/install.sh" "$IN89" --nextjs --no-ci </dev/null >/dev/null 2>&1 || fail_in 'IN89: --nextjs install failed'
+in89_check() {
+    local tc="$IN89/.claude/skills/templates/tooling-config.md" ci="$IN89/.claude/skills/templates/ci.md" s
+    for s in 'vitest.config.mts' 'eslint-config-next'; do
+        grep -Fq "$s" "$tc" || fail_in "IN89 ($1): tooling-config.md lacks $s"
+    done
+    grep -Eq '^## `vite\.config\.ts`' "$tc" && fail_in "IN89 ($1): tooling-config.md keeps the vite.config.ts section"
+    for s in 'next build' 'NEXT_PUBLIC_' '`Gates`' '## CD: not covered for Next'; do
+        grep -Fq "$s" "$ci" || fail_in "IN89 ($1): ci.md lacks $s"
+    done
+    grep -Fq 'vite.config' "$ci" && fail_in "IN89 ($1): ci.md still names vite.config"
+    return 0
+}
+in89_check fresh
+"$ROOT/install.sh" "$IN89" --no-ci </dev/null >/dev/null 2>&1 || fail_in 'IN89: re-install without --nextjs failed'
+in89_check re-install
+# IN91 the README no longer lists CI as not covered nor asks to adapt the templates by hand.
+IN91_MARKER="$IN85/.claude/skills/patterns/NEXTJS-ADDON.md"
+grep -Fq 'CI and ship gates (pass 3)' "$IN91_MARKER" && fail_in 'IN91: the README still lists CI and ship gates as not covered'
+grep -Fq 'adapt them by hand' "$IN91_MARKER" && fail_in 'IN91: the README still asks to adapt the templates by hand'
+grep -Fq 'still describe Vite' "$IN91_MARKER" && fail_in 'IN91: the README still says the templates describe Vite'
+grep -Fq 'pass 3' "$IN91_MARKER" || fail_in 'IN91: the README no longer names pass 3'
+# IN92 a Vite install keeps the core ci.yml (with the shared scan) and the core templates.
+IN92="$SCRATCH/in92"
+mkdir -p "$IN92"
+"$ROOT/install.sh" "$IN92" </dev/null >/dev/null 2>&1 || fail_in 'IN92: Vite install failed'
+cmp -s "$IN92/.github/workflows/ci.yml" "$ROOT/templates/github/ci.yml" || fail_in 'IN92: Vite ci.yml is not the core template'
+grep -Fq "grep -rnE '(VITE|NEXT_PUBLIC)_[A-Z0-9_]*(SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|TOKEN|_KEY)'" \
+    "$IN92/.github/workflows/ci.yml" || fail_in 'IN92: Vite ci.yml does not carry the shared scan pattern'
+grep -Fq 'name: Upload build' "$IN92/.github/workflows/ci.yml" || fail_in 'IN92: Vite ci.yml lost its Upload build step'
+grep -Eq '^## `vite\.config\.ts`' "$IN92/.claude/skills/templates/tooling-config.md" \
+    || fail_in 'IN92: Vite tooling-config.md lost its vite.config.ts section'
+grep -Fq 'eslint-config-next' "$IN92/.claude/skills/templates/tooling-config.md" \
+    && fail_in 'IN92: Vite tooling-config.md names eslint-config-next'
+grep -Fq '## CD: not covered for Next' "$IN92/.claude/skills/templates/ci.md" \
+    && fail_in 'IN92: Vite ci.md carries the Next CD section'
+
+# IN93 a Next --no-ci install never tells the user to re-run with --deploy=.
+IN93="$SCRATCH/in93"
+mkdir -p "$IN93"
+IN93_OUT="$("$ROOT/install.sh" "$IN93" --nextjs --no-ci </dev/null 2>&1)" || fail_in 'IN93: --nextjs --no-ci install failed'
+grep -Fq -- '--deploy=' <<<"$IN93_OUT" && fail_in 'IN93: the Next --no-ci message points to --deploy='
+
+# IN94 the Next tooling-config restates the compiler rules at error in its eslint block.
+IN94_TC="$IN75/.claude/skills/templates/tooling-config.md"
+grep -Fq '"react-hooks/purity": "error"' "$IN94_TC" || fail_in 'IN94: tooling-config.md lacks react-hooks/purity at error'
+grep -Fq '"react-hooks/exhaustive-deps": "error"' "$IN94_TC" || fail_in 'IN94: tooling-config.md lacks react-hooks/exhaustive-deps at error'
+
 echo 'install fixtures: green.'

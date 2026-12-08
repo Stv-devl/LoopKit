@@ -1,0 +1,58 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "R2M1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "addons/nextjs/skills/templates/tooling-config.md",
+      "line": 107,
+      "problem": "the claim that eslint-config-next ships eslint-plugin-react-hooks v6+ is not backed by the research cache",
+      "scenario": "a bundled v5 would make the compiler rules fail as rule-not-found",
+      "regression": false,
+      "status": "new",
+      "closure": "a research-cache entry names the react-hooks version eslint-config-next bundles"
+    },
+    {
+      "id": "R2M2",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-install.sh",
+      "line": 1308,
+      "problem": "IN94 asserts 2 of the 8 restated compiler rules",
+      "scenario": "dropping the 6 other rules passes IN94",
+      "regression": false,
+      "status": "new",
+      "closure": "IN94 asserts all 8 rules at error"
+    },
+    {
+      "id": "R2M3",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-install.sh",
+      "line": 1301,
+      "problem": "IN93 covers only the explicit --nextjs --no-ci path, not the marker re-install with --no-ci",
+      "scenario": "a regression reading only the flag passes IN93",
+      "regression": false,
+      "status": "new",
+      "closure": "a case re-installs a Next project from its marker with --no-ci and asserts no --deploy="
+    },
+    {
+      "id": "R2M4",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/commands/loop/ship.md",
+      "line": 63,
+      "problem": "a name continuing in lowercase after _KEY (NEXT_PUBLIC_KEYsecret) is dropped by the exclusion (also before the fix)",
+      "scenario": "NEXT_PUBLIC_KEYsecret passes both scans",
+      "regression": false,
+      "status": "new",
+      "closure": "the exclusion boundary excludes lowercase letters too"
+    }
+  ]
+}

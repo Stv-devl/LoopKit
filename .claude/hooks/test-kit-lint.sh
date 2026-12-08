@@ -22,7 +22,7 @@ printf 'x\n' >"$TREE/templates/github/publish/two.yml"
 cat >"$TREE/install.sh" <<'EOF'
 #!/usr/bin/env bash
 target="$1"; deploy=""
-for a in "$@"; do case "$a" in --deploy=*) deploy="${a#--deploy=}" ;; esac; done
+for a in "$@"; do case "$a" in --deploy=*) deploy="${a#--deploy=}" ;; --nextjs) deploy=nextjs ;; esac; done
 mkdir -p "$target/.github/workflows"
 printf 'name: %s\n' "$deploy" >"$target/.github/workflows/$deploy.yml"
 EOF
@@ -162,4 +162,14 @@ rm "$TREE/.claude/INSTALL_PROFILE"
 has 'kit source only' || fail 'KL10: no refusal message'
 [[ ! -s "$CFG/log" ]] || fail 'KL10: uvx was called'
 
-echo 'kit-lint fixtures: green (10 cases).'
+# KL11 the --nextjs target is linted and reported by name, and MISSING when actionlint cannot run.
+reset_cfg
+run_gate "$BIN:$SYS_PATH"
+has 'kit-lint: actionlint-targets:nextjs ok' || fail "KL11: no nextjs target ok line: $OUT"
+reset_cfg
+printf 'error: failed to fetch\n' >"$CFG/actionlint.probe.out"
+echo 2 >"$CFG/actionlint.probe.code"
+run_gate "$BIN:$SYS_PATH"
+has 'kit-lint: actionlint-targets:nextjs MISSING' || fail "KL11: no nextjs target MISSING line: $OUT"
+
+echo 'kit-lint fixtures: green (11 cases).'

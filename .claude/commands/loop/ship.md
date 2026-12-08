@@ -58,10 +58,10 @@ for d in $roots; do
   [ -f "${d%/src}/.env.example" ] && dirs="$dirs ${d%/src}/.env.example"
 done
 [ -n "$dirs" ] || dirs=/dev/null
-grep -rnE 'VITE_[A-Z0-9_]*(SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|TOKEN|_KEY)' \
+grep -rnE '(VITE|NEXT_PUBLIC)_[A-Z0-9_]*(SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|TOKEN|_KEY)' \
      $dirs $( [ -f .env.example ] && echo .env.example ) \
-  | grep -vE '(ANON|PUBLIC|PUBLISHABLE)_KEY'   # everything VITE_* ships in the
-                        # bundle — the second grep drops the keys that are
+  | grep -vE '(ANON|PUBLIC|PUBLISHABLE)_KEY([^A-Z0-9_]|$)'   # everything VITE_* or NEXT_PUBLIC_*
+                        # ships in the bundle — the second grep drops the keys that are
                         # public by design, or this line cries wolf every run
 ```
 
@@ -80,7 +80,7 @@ argument against a review finding.
 **The security lines read differently.** `pnpm audit --prod` red with a fix →
 bump and re-run; with **no published fix** → announce the package, the advisory
 and whether the path is reachable, and the user decides (`00-project.md`). A hit
-on the `grep` is never negotiable: `VITE_*` ships in the bundle, so rename a
+on the `grep` is never negotiable: `VITE_*` and `NEXT_PUBLIC_*` ship in the bundle, so rename a
 public value or stop on a leak. **Read the grep's exit code, not its silence**:
 exit 1 with no output is clean; exit 2 means a path could not be read — name it
 and say the check did not run. Do not change a character of that pipeline without

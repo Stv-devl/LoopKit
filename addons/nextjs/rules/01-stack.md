@@ -49,5 +49,5 @@ The first row must match `data_client.module` and `own_path` in
 and `data_client.composition_roots`. Change each pair together. Supabase projects replace
 this file with the addon copy.
 
-Scaffolding config: `.claude/skills/templates/tooling-config.md` still describes
-Vite; adapt it (`next build`, ESLint CLI). See `NEXTJS-ADDON.md`.
+Scaffolding config: `.claude/skills/templates/tooling-config.md` (the Next version:
+`vitest.config.mts`, ESLint CLI on `eslint-config-next`). See `NEXTJS-ADDON.md`.
