@@ -103,6 +103,73 @@ SPECIFIER_RE = re.compile(
 )
 
 
+NEXT_MARKER = os.path.join(".claude", "skills", "patterns", "NEXTJS-ADDON.md")
+USE_CLIENT_RE = re.compile(r"""^(['"])use client\1\s*;?$""")
+
+
+def is_next() -> bool:
+    """True when the nextjs addon marker exists in the project (install.sh --nextjs)."""
+    root = os.environ.get("CLAUDE_PROJECT_DIR", "")
+    return bool(root) and os.path.isfile(os.path.join(root, NEXT_MARKER))
+
+
+def resulting_text(data, tool_input) -> str:
+    """The file as it stands after the call: a Write's content, or an Edit applied to the
+    disk file; `new_string` alone when the file is unreadable or `old_string` is not in it."""
+    new = tool_input.get("new_string") or ""
+    if data.get("tool_name") != "Edit":
+        return tool_input.get("content") or new
+    old = tool_input.get("old_string") or ""
+    try:
+        with open(tool_input.get("file_path", ""), encoding="utf-8") as fh:
+            disk = fh.read()
+    except (OSError, UnicodeDecodeError):
+        return new
+    if not old or old not in disk:
+        return new
+    return disk.replace(old, new) if tool_input.get("replace_all") else disk.replace(old, new, 1)
+
+
+def first_statement(text) -> str:
+    """The first line of code, past blank lines, `//` comments and `/* */` comments."""
+    i, n = 0, len(text)
+    while i < n:
+        if text[i].isspace():
+            i += 1
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j == -1 else j + 1
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+        else:
+            j = text.find("\n", i)
+            return text[i:n if j == -1 else j].strip()
+    return ""
+
+
+def has_use_client(text) -> bool:
+    """True when the first statement is a `'use client'` or `"use client"` directive."""
+    return bool(USE_CLIENT_RE.match(first_statement(text)))
+
+
+def is_client_module(target, spec) -> bool:
+    """The specifier names the data client, by its module, its own path or check 2's suffix;
+    never true without a config reader, which alone knows the module."""
+    module = CLIENT.get("module")
+    if not module:
+        return False
+    return target in (module, CLIENT.get("own_path")) or bool(
+        re.search(r"(?:^|/)%s$" % re.escape(module), spec))
+
+
+def is_server_layer(target) -> bool:
+    """A gateway (not a client gateway), a repository or a bare `services` module."""
+    name = re.sub(r"\.tsx?$", "", target.rsplit("/", 1)[-1])
+    return ((name.endswith(".gateway") and not name.endswith(".client-gateway"))
+            or name.endswith(".repository") or name == "services")
+
+
 def load_config() -> None:
     """Fill CLIENT (`module`, `own_path`, `composition_roots`, `shared_dirs`) from
     `.claude/project.json`, or from the reader's kit defaults when the file cannot be read;
@@ -211,6 +278,33 @@ def main() -> None:
 
     load_config()
     specs = [m.group(1) for m in SPECIFIER_RE.finditer(content)]
+
+    # --- Checks 4 and 5: the Next.js client boundary (no config needed) -------
+    if is_next():
+        text = resulting_text(data, tool_input)
+        whole = [m.group(1) for m in SPECIFIER_RE.finditer(text)]
+        if has_use_client(text):
+            for spec in whole:
+                target = target_path(spec, rel)
+                if spec == "server-only" or (target is not None and (
+                        is_server_layer(target) or is_client_module(target, spec))):
+                    deny(
+                        f"Client Component imports the server side: {rel} is a \"use client\" "
+                        f"file and imports {spec}.\n\n"
+                        "A \"use client\" file runs in the browser: never a gateway, a repository, "
+                        "services.ts, the data client or server-only. Fetch from the browser "
+                        "through a *.client-gateway.ts (fetch to a Route Handler or a Server "
+                        "Action), or read in a Server Component. See .claude/rules/02-architecture.md."
+                    )
+        if rel.rsplit("/", 1)[-1].endswith((".client-gateway.ts", ".client-gateway.tsx")):
+            for spec in whole:
+                if is_client_module(target_path(spec, rel), spec):
+                    deny(
+                        f"Client gateway imports the data client ({rel} imports {spec}).\n\n"
+                        "A *.client-gateway.ts runs in the browser: it calls a Route Handler or a "
+                        "Server Action with fetch, never the data client. "
+                        "See .claude/rules/02-architecture.md."
+                    )
 
     # --- Check 1: cross-feature import (needs no config, so it runs without a reader) ---
     feat = re.match(r"features/([^/]+)/", rel)

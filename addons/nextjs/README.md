@@ -5,8 +5,9 @@ that only make sense on Next.js with the App Router: the stack, architecture and
 state rules (server first), the Server Component, Server Action, Route Handler and
 Query hydration patterns, and a page template.
 
-This is **pass 1** of three. Pass 1 is the rules, patterns and installer. The hooks
-are pass 2 and the CI and ship gates are pass 3 (see "Not covered yet").
+Pass 1 of three is the rules, patterns and installer. The hooks are pass 2 (done:
+the client boundary and the authz surface) and the CI and ship gates are pass 3
+(see "Not covered yet").
 
 ## Install
 
@@ -63,13 +64,10 @@ The Next 16 facts live in the Next.js rows of `docs/research-cache/settled.md`, 
 
 ## Not covered yet
 
-- **Hooks (pass 2).** `enforce-architecture.py` sees `src/app/` as plain `src/` code
-  and does not know `"use client"`: the data-client boundary for Client Components is
-  not enforced, only stated. Pass 2 must also teach the hooks the `*.client-gateway.ts`
-  name (a `fetch` layer that never imports `src/lib/client.ts`). The TDD matcher, the freeze and the size limits are not
-  adapted to `app/` files either.
-- **Authorization surface (pass 2/3).** `server_roots` stays empty, so the ship audit
-  never arms authz on `actions.ts` / `route.ts`: those are the backend here, unarmed.
+- **Sizes.** The kit has no size gate, Vite included: the 02-architecture limits on
+  `page.tsx` / `layout.tsx` are stated, never checked.
+- **A root `app/` without `--src-dir`.** The hooks read `src/` only: install with
+  `create-next-app --src-dir`.
 - **CI and ship gates (pass 3).** `next build`, `next lint` replacement and the
   `NEXT_PUBLIC_*` bundle-secret scan do not run.
 
@@ -79,6 +77,8 @@ The Next 16 facts live in the Next.js rows of `docs/research-cache/settled.md`, 
 - **`revalidateTag` takes two arguments** and `params`/`searchParams`/`cookies()` are
   Promises: read the settled rows before writing against Next 16.
 - **Async Server Components cannot be tested with Vitest**: E2E (Playwright).
-- **The data client in a Client Component** is blocked only by `server-only` at build
-  time; the hooks do not check it yet.
+- **The data client in a Client Component** is denied by `enforce-architecture.py`:
+  a `"use client"` file importing a gateway, a repository, `services.ts`, the data
+  client or `server-only` is refused, and so is a `*.client-gateway.ts` importing the
+  data client. `server-only` stays the build-time backstop.
 - **Overrides drift from core silently.** Diff each against its core twin when editing.

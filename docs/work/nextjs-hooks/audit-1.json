@@ -1,0 +1,9 @@
+{
+  "findings": [
+    {"surface": "authz", "severity": "Major", "path": ".claude/hooks/kit-audit-surface.py", "line": 135, "problem": "a change to the shared session helper (src/lib/session.ts getSessionUser, which every Server Action, Route Handler and Server Component read trusts per the addon patterns) arms neither authz nor session"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/kit-audit-surface.py", "line": 135, "problem": "a change to next.config.* (serverActions.allowedOrigins, the Server Action CSRF origin check) never arms authz"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/kit-audit-surface.py", "line": 135, "problem": "wrapping a user-scoped read in \"use cache\" / unstable_cache does not arm authz"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/kit-audit-surface.py", "line": 146, "problem": "read_lines resolves repo-top-relative diff paths against the cwd, so in a subfolder project the on-disk \"use server\" read returns nothing (pre-existing mismatch the new read relies on)"},
+    {"surface": "authz", "severity": "Minor", "path": ".claude/hooks/enforce-architecture.py", "line": 289, "problem": "check 4 tests is_client_module only when target is not None, so a bare baseUrl specifier (\"lib/client\") from a \"use client\" gateway or services.ts escapes checks 2 and 4 (server-only still fails the build)"}
+  ]
+}
