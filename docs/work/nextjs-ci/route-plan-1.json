@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "AC2 (Vite ci.yml unchanged apart from the scan pattern) has a write but no case and no gate",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named case installs without --nextjs and compares the installed ci.yml with templates/github/ci.yml, and a case shows templates/github/ci.yml differs from bad286a only on the scan pattern line",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "AC4 Next versions of ci.md and tooling-config.md are checked only against the addon files themselves; a verbatim core copy passes",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named case asserts the installed ci.md holds next build, NEXT_PUBLIC_ and Gates and no vite.config, and tooling-config.md holds vitest.config.mts and eslint-config-next and no vite.config.ts heading",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

@@ -52,6 +52,9 @@ jobs:
             ./install.sh "$d" --deploy="$t" </dev/null >/dev/null
             actionlint "$d"/.github/workflows/*.yml
           done
+          d="$(mktemp -d)"
+          ./install.sh "$d" --nextjs </dev/null >/dev/null
+          actionlint "$d"/.github/workflows/*.yml
       - name: Replay hook fixtures
         run: .claude/hooks/test-hooks.sh
       - name: Exercise installer fixtures

@@ -748,6 +748,17 @@ if $NO_CI && [[ -n "$DEPLOY_TARGET" ]]; then
     exit 1
 fi
 
+NEXT_PROJECT=false
+if $WITH_NEXTJS || [[ -n "$TARGET" && -e "$TARGET/$(addon_marker nextjs)" ]]; then
+    NEXT_PROJECT=true
+fi
+if $NEXT_PROJECT && [[ -n "$DEPLOY_TARGET" ]]; then
+    echo "erreur: --nextjs et --deploy=$DEPLOY_TARGET : le CD d'une app Next n'est pas couvert par le kit." >&2
+    echo "       Un projet --nextjs reçoit le CI (.github/workflows/ci.yml), jamais de deploy.yml." >&2
+    echo "       Relance sans --deploy." >&2
+    exit 1
+fi
+
 # La cible est validee des qu'elle est donnee, quoi qu'il arrive ensuite. Sous
 # --no-ci, la validation etait court-circuitee et une faute de frappe passait.
 if [[ -n "$DEPLOY_TARGET" ]] && ! deploy_is_valid "$DEPLOY_TARGET"; then
@@ -773,7 +784,7 @@ elif [[ -z "$DEPLOY_TARGET" && -t 0 ]]; then
     esac
 fi
 
-if $NO_CI; then
+if $NO_CI || $NEXT_PROJECT; then
     DEPLOY_TARGET=""
 elif [[ -n "$DEPLOY_TARGET" ]]; then
     :   # deja validee plus haut
@@ -863,10 +874,16 @@ copy_file "$KIT_DIR/docs/research-cache/settled.md" "$TARGET/docs/research-cache
 if $NO_CI; then
     echo "  Aucun workflow GitHub (--no-ci ou projet local)."
 else
-    copy_file "$KIT_DIR/templates/github/ci.yml" "$TARGET/.github/workflows/ci.yml"
+    CI_SOURCE="$KIT_DIR/templates/github/ci.yml"
+    if $NEXT_PROJECT; then CI_SOURCE="$KIT_DIR/addons/nextjs/github/ci.yml"; fi
+    copy_file "$CI_SOURCE" "$TARGET/.github/workflows/ci.yml"
     copy_file "$KIT_DIR/templates/github/dependabot.yml" "$TARGET/.github/dependabot.yml"
     copy_file "$KIT_DIR/templates/github/CODEOWNERS" "$TARGET/.github/CODEOWNERS"
-    install_deploy "$DEPLOY_TARGET"
+    if $NEXT_PROJECT; then
+        echo "  Next.js : pas de deploy.yml (CD hors périmètre du kit)."
+    else
+        install_deploy "$DEPLOY_TARGET"
+    fi
 fi
 
 if $WITH_LEFTHOOK; then
@@ -1013,7 +1030,20 @@ if [[ -f "$TARGET/.gitignore" ]] \
     echo
 fi
 
-if $NO_CI; then
+if $NO_CI && $NEXT_PROJECT; then
+    cat <<'EOF'
+Pas de CI : aucun workflow installé. Les six rôles de gate n'ont pas bougé
+d'un pouce — c'est /loop:ship qui les tient, avant chaque commit, comme avant.
+Le CI n'a jamais été qu'une SECONDE copie, pour ce que /loop:ship ne peut pas
+couvrir : une machine qui n'est pas la tienne.
+
+Le jour où tu pousses sur un dépôt distant :
+  ./install.sh <ce projet> --nextjs
+Il écrira le workflow ci.yml Next.js sans toucher au reste (le code du kit est
+remplacé après sauvegarde dans .claude/kit-backup/, tout le reste part en .new).
+
+EOF
+elif $NO_CI; then
     cat <<'EOF'
 Pas de CI : aucun workflow installé. Les six rôles de gate n'ont pas bougé
 d'un pouce — c'est /loop:ship qui les tient, avant chaque commit, comme avant.
@@ -1024,6 +1054,14 @@ Le jour où tu pousses sur un dépôt distant :
   ./install.sh <ce projet> --deploy=<cible>
 Il écrira les workflows sans toucher au reste (le code du kit est remplacé après
 sauvegarde dans .claude/kit-backup/, tout le reste part en .new).
+
+EOF
+elif $NEXT_PROJECT; then
+    cat <<'EOF'
+CI — .github/workflows/ci.yml part opérationnel, version Next.js (les six rôles
+de gate : build = next build, lint = la CLI ESLint). Pas de deploy.yml : le CD
+d'une app Next n'est pas couvert par le kit.
+Contrat : .claude/skills/templates/ci.md.
 
 EOF
 else
