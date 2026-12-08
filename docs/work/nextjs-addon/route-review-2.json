@@ -1,0 +1,9 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {"id": "C4", "severity": "Major", "dimension": "correctness", "class": "correctness", "path": "addons/nextjs/skills/patterns/nextjs-query-hydration.md", "line": 15, "problem": "getQueryClient uses an undefined LIB_CORE_DEFAULT_OPTIONS (lib-core exports no options constant, its predicate is file-local) while README and install.sh say queryClient.ts, the predicate's only home, is replaced", "scenario": "a verbatim copy fails typecheck TS2304; deleting queryClient.ts loses the retry predicate", "regression": true, "status": "not-fixed", "closure": "nextjs-query-hydration.md has no undefined identifier: getQueryClient.ts writes lib-core's defaultOptions (staleTime, gcTime, retry predicate with NON_RETRYABLE/isNonRetryable, mutations.retry) in full, and README item 6 and the install.sh NEXTJS line say getQueryClient.ts now carries those defaults"},
+    {"id": "R2M1", "severity": "Minor", "dimension": "correctness", "class": "maintainability", "path": "addons/nextjs/rules/02-architecture.md", "line": 42, "problem": "'Providers, guards, route helpers, hooks and UI use repositories' contradicts 02:48-49 (use-client hooks call a client gateway)", "scenario": "contradictory guidance", "regression": false, "status": "new", "closure": "the line names Server Components for repositories and client hooks for the client gateway"},
+    {"id": "R2M2", "severity": "Minor", "dimension": "correctness", "class": "architecture", "path": "addons/nextjs/skills/patterns/nextjs-query-hydration.md", "line": 53, "problem": "projects.keys module shared by server and client is not in the layer table and not said to stay free of server-only imports", "scenario": "a keys file importing a gateway type drags server code to the client", "regression": false, "status": "new", "closure": "the pattern says the keys module imports nothing server-only"}
+  ]
+}

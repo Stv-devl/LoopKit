@@ -65,7 +65,7 @@ DEFAULTS = {
 }
 KEYS = tuple(DEFAULTS)
 KEYS_V2 = tuple(key for key in KEYS if key != "server_roots")
-ADDON_DIRS = {"supabase": ("supabase",), "fastapi": ("app", "alembic")}
+ADDON_DIRS = {"supabase": ("supabase",), "fastapi": ("app", "alembic"), "nextjs": ()}
 
 
 class ConfigError(Exception):
@@ -497,6 +497,9 @@ def wire(project_dir, addon):
     if addon == "supabase" and (client["module"], client["own_path"]) == (default["module"], default["own_path"]):
         client.update(SUPABASE_CLIENT)
         changed.append("data_client")
+    if addon == "nextjs" and client["composition_roots"] == default["composition_roots"]:
+        client["composition_roots"] = ["app/layout.tsx"]
+        changed.append("composition_roots")
     roots = raw["server_roots"]
     new_roots = [d for d in kinds if d not in roots]
     if new_roots:

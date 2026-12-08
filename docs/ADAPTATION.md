@@ -334,6 +334,8 @@ edge functions, `addons/fastapi/` pour un service FastAPI (qui ajoute aussi
 automatiquement sur une install neuve, à fusionner depuis le `.new` sinon :
 voir le README de l'addon, qui liste aussi les gates backend à ajouter dans
 `/loop:ship` et `07-backend.md` à ajouter aux dimensions du `reviewer`).
+`addons/nextjs/` (`--nextjs`, install neuve, refusé avec les deux autres) n'apporte pas
+de backend : ses Server Actions et Route Handlers sont des patterns pour le projet cible.
 
 ## 6. `.claude/rules/06-database.md`
 

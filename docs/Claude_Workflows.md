@@ -552,6 +552,7 @@ boucle, mêmes agents, des règles et des commandes en plus :
 | ----- | ---------------- |
 | `addons/supabase/` | Règles stack + DB (RLS incluse), `/database:migration` version Supabase, patterns front (client, types générés, realtime, storage) et edge functions, plus le layer `_shared/` livré en code testé |
 | `addons/fastapi/` | Règles backend + DB (SQLAlchemy/Alembic), 13 commandes `/backend:*`, `/database:migration` version Alembic, patterns FastAPI (archi, auth, config, upload, pytest, RAG ingestion + retrieval + SSE), 3 hooks Python |
+| `addons/nextjs/` | Règles stack, architecture et state pour Next.js App Router (`--nextjs`, install neuve, refusé avec `--supabase` ou `--fastapi`), patterns Server Components, Server Actions, Route Handlers, hydratation Query ; hooks et CI de Next pas encore couverts |
 
 ```bash
 ./install.sh /chemin/vers/projet --fastapi     # ou --supabase, ou les deux

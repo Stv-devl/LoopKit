@@ -2,12 +2,13 @@
 #
 # LoopKit — installe le kit dans un projet cible.
 #
-#   ./install.sh /chemin/vers/mon-projet [--react-ts] [--supabase] [--fastapi]
+#   ./install.sh /chemin/vers/mon-projet [--react-ts] [--supabase] [--fastapi] [--nextjs]
 #                                        [--no-ci] [--lefthook]
 #                                        [--deploy=none|netlify|vercel|pages|ssh|ghcr]
 #
 # Sans profil, installe le core agnostique. --react-ts ajoute les hooks front ;
-# --supabase l'implique ; --fastapi se cumule directement avec core.
+# --supabase et --nextjs l'impliquent ; --fastapi se cumule directement avec core.
+# --nextjs ne se combine ni avec --supabase ni avec --fastapi (refusé, rien n'est écrit).
 #
 # --no-ci   n'installe AUCUN workflow GitHub. Pour un projet local sans depot
 #           distant : les workflows n'y tourneraient jamais, et un deploy.yml
@@ -37,6 +38,7 @@ TARGET="${1:-}"
 shift || true
 WITH_SUPABASE=false
 WITH_FASTAPI=false
+WITH_NEXTJS=false
 WITH_REACT_TS=false
 DEPLOY_TARGET=""
 NO_CI=false
@@ -48,6 +50,7 @@ for arg in "$@"; do
         --react-ts) WITH_REACT_TS=true ;;
         --supabase) WITH_SUPABASE=true ;;
         --fastapi)  WITH_FASTAPI=true ;;
+        --nextjs)   WITH_NEXTJS=true ;;
         --deploy=*) DEPLOY_TARGET="${arg#*=}" ;;
         --no-ci)    NO_CI=true ;;
         *) echo "erreur: option inconnue '$arg'." >&2; exit 1 ;;
@@ -57,6 +60,16 @@ done
 # Supabase is a React/TypeScript layer in this kit; FastAPI remains cumulative
 # directly on core and does not pull front-end assumptions by itself.
 $WITH_SUPABASE && WITH_REACT_TS=true
+$WITH_NEXTJS && WITH_REACT_TS=true
+# Two 01-stack overrides (supabase) or the `app` folder (fastapi) would collide with the
+# Next.js addon: refuse the mix before any write.
+for other in supabase fastapi; do
+    flag="WITH_${other^^}"
+    if $WITH_NEXTJS && [[ "${!flag}" == true ]]; then
+        echo "erreur: --nextjs ne se combine pas avec --$other (combinaison hors périmètre, rien n'est écrit)." >&2
+        exit 1
+    fi
+done
 
 # Les cibles disponibles SONT les fichiers de templates/github/publish/. Aucune
 # liste en dur : en ajouter une, c'est deposer un fichier, et la question comme
@@ -76,7 +89,7 @@ deploy_is_valid() {
 }
 
 if [[ -z "$TARGET" ]]; then
-    echo "usage: ./install.sh /chemin/vers/mon-projet [--react-ts] [--supabase] [--fastapi]" >&2
+    echo "usage: ./install.sh /chemin/vers/mon-projet [--react-ts] [--supabase] [--fastapi] [--nextjs]" >&2
     exit 1
 fi
 if [[ ! -d "$TARGET" ]]; then
@@ -156,6 +169,7 @@ addon_marker() {
     case "$1" in
         supabase) echo ".claude/skills/patterns/SUPABASE-ADDON.md" ;;
         fastapi) echo ".claude/skills/patterns/FASTAPI-ADDON.md" ;;
+        nextjs) echo ".claude/skills/patterns/NEXTJS-ADDON.md" ;;
     esac
 }
 
@@ -574,6 +588,27 @@ wire_fastapi() {
     fi
 }
 
+# wire_nextjs <target>
+# Le composition root de 02-architecture.md (`src/app/layout.tsx`) et
+# `data_client.composition_roots` de .claude/project.json sont jumeaux : sans ce
+# câblage, /kit:doctor signale composition-roots sur une install neuve.
+# `project_config.py wire` ne change la valeur que si elle est encore celle par défaut.
+wire_nextjs() {
+    local t="$1" wired=""
+    if ! command -v python3 &> /dev/null; then
+        echo "  ! python3 absent : nextjs non câblé dans .claude/project.json." >&2
+    else
+        wired="$(python3 -I -B "$KIT_DIR/.claude/hooks/project_config.py" wire "$t" nextjs)" \
+            || echo "  ! .claude/project.json illisible : nextjs non câblé (lance /kit:doctor)." >&2
+    fi
+    if [[ "$wired" == *composition_roots* ]]; then
+        echo "  câblé : app/layout.tsx dans .claude/project.json (composition_roots)"
+    elif ! grep -q '"app/layout.tsx"' "$t/.claude/project.json" 2>/dev/null; then
+        echo "  ! composition_roots déjà personnalisé dans .claude/project.json : mets" >&2
+        echo "    data_client.composition_roots à [\"app/layout.tsx\"] à la main." >&2
+    fi
+}
+
 # wire_supabase <target>
 # Une seule chose, et c'est la plus coûteuse à oublier : le client vit en
 # `src/lib/supabase.ts` avec cet addon, alors que `.claude/project.json` garde
@@ -792,7 +827,7 @@ fi
 migrate_config "$TARGET"
 # Les addons d'un run précédent, lus avant toute copie (leur marqueur est un prompt copié).
 ADDONS_BEFORE=()
-for a in supabase fastapi; do
+for a in supabase fastapi nextjs; do
     if [[ -e "$TARGET/$(addon_marker "$a")" ]]; then ADDONS_BEFORE+=("$a"); fi
 done
 copy_tree "$KIT_DIR/.claude" "$TARGET/.claude"
@@ -892,6 +927,21 @@ if $WITH_FASTAPI; then
     fi
 fi
 
+if $WITH_NEXTJS; then
+    echo "Addon Next.js inclus."
+    ADDON="$KIT_DIR/addons/nextjs"
+    copy_override "$ADDON/rules/01-stack.md" "$TARGET/.claude/rules/01-stack.md"
+    copy_override "$ADDON/rules/02-architecture.md" "$TARGET/.claude/rules/02-architecture.md"
+    copy_override "$ADDON/rules/04-state.md" "$TARGET/.claude/rules/04-state.md"
+    for f in "$ADDON/skills/patterns/"*.md; do
+        prompt_source "$f" ".claude/skills/patterns/$(basename "$f")"
+    done
+    for f in "$ADDON/skills/templates/"*.md; do
+        prompt_source "$f" ".claude/skills/templates/$(basename "$f")"
+    done
+    prompt_source "$ADDON/README.md" "$(addon_marker nextjs)"
+fi
+
 resolve_prompt_winners
 flush_prompts
 write_manifest
@@ -899,6 +949,7 @@ seed_overlays
 # Le câblage des addons vient après les prompts : wire_supabase réécrit des templates copiés ici.
 if $WITH_SUPABASE; then wire_supabase "$TARGET"; fi
 if $WITH_FASTAPI; then wire_fastapi "$TARGET"; fi
+if $WITH_NEXTJS; then wire_nextjs "$TARGET"; fi
 
 chmod +x "$TARGET/.claude/hooks/"*.sh "$TARGET/.claude/hooks/"*.py 2>/dev/null || true
 chmod +x "$TARGET/.claude/scripts/"*.sh 2>/dev/null || true
@@ -1006,6 +1057,13 @@ Addon installé ? Son câblage n'est PAS automatique :
   à faire : la section Backend de 02-architecture.md, les FILL de 01-stack.md,
   le gate edge-function de 00-project.md. Puis vérifier le layer copié :
   cd supabase/functions && deno check _shared/**/*.ts)
+  .claude/skills/patterns/NEXTJS-ADDON.md    (les règles 01, 02, 04 et composition_roots
+  sont câblés automatiquement sur une install neuve ; restent à faire :
+  create-next-app --src-dir, src/lib/client.ts avec server-only, les commandes de
+  00-project.md ; si une région Query : src/lib/getQueryClient.ts (export getQueryClient)
+  remplace src/lib/queryClient.ts et porte désormais ses defaultOptions (staleTime,
+  gcTime, retry, mutations.retry) ; les hooks (passe 2) et la CI (passe 3) ne couvrent
+  pas encore Next)
   .claude/skills/patterns/FASTAPI-ADDON.md   (les hooks, @07-backend.md et
   protected_dirs sont câblés automatiquement sur une install neuve ; restent à
   faire : 01-stack.md, 00-project.md, 02-architecture.md, EXTERNAL_CLIENTS,

@@ -169,7 +169,7 @@ twice per feature at most.
 .claude/skills/     patterns, templates, the e2e-playwright skill
 .claude/guides/     rationale + on-demand rules, never auto-loaded
 templates/          github/ (ci, deploy + publish targets, dependabot, CODEOWNERS) · lefthook.yml
-addons/             supabase/ · fastapi/  (opt-in, see below)
+addons/             supabase/ · fastapi/ · nextjs/  (opt-in, see below)
 ```
 
 Session floor: **517 lines / ~5,600 tokens**, loaded once per session and per
@@ -186,6 +186,10 @@ fixture suite, lints the hooks and the assembled targets with pinned tools.
 `/database:migration`, front-end patterns and edge functions, plus a real tested
 `_shared/` Deno layer. **`addons/fastapi/`** — a Python backend with its own twin
 TDD cycle, its `/backend:*` commands and its own dependency audit.
+**`addons/nextjs/`** — Next.js App Router (`--nextjs`, a fresh install; refused with
+`--supabase` or `--fastapi`): server-first stack, architecture and state rules, Server
+Component, Server Action, Route Handler and Query hydration patterns. Hooks and CI gates
+for Next come in later passes.
 
 ## Install profiles
 
