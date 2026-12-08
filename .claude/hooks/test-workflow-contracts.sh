@@ -941,6 +941,9 @@ for k4_form in 'Bash(.claude/scripts/kit-lint.sh)' 'Bash(.claude/scripts/kit-lin
     jq -en --argjson r "$K4_RETIRED" --arg a "$k4_form" '$r | index($a)' >/dev/null
     if jq -en --argjson kit "$HP_KIT" --arg a "$k4_form" '$kit | index($a)' >/dev/null; then exit 1; fi
 done
+# K4g nextjs-ci: both lint sides install a --nextjs target and actionlint its workflows.
+grep -Fq -- '--nextjs </dev/null' "$K2_CI" || { echo 'K4g: kit-ci.yml lints no --nextjs target' >&2; exit 1; }
+grep -Fq -- '--nextjs </dev/null' "$K4_GATE" || { echo 'K4g: kit-lint.sh lints no --nextjs target' >&2; exit 1; }
 
 # C1-C9 fewer-asks: the prompt half of the pass. Each needle is the rule an agent
 # reads; the hooks enforce what they can, these lines say the rest.
@@ -2114,5 +2117,104 @@ rfc1_same() {
 }
 pk RFC1 rfc1_same
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK71: failing, see above' >&2; exit 1; }
+
+# NC1-NC5 (nextjs-ci): one bundle-secret pattern for VITE_ and NEXT_PUBLIC_, and the Next CI.
+nc_core="$ROOT/templates/github/ci.yml"
+nc_next="$ROOT/addons/nextjs/github/ci.yml"
+NC_HIT1='const a = process.env.NEXT_PUBLIC_STRIPE_SECRET'
+NC_HIT2='const b = process.env.NEXT_PUBLIC_DB_PASSWORD'
+NC_HIT3='const e = import.meta.env.VITE_X_SECRET'
+NC_CLEAN=$'const c = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY\nconst d = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'
+nc_step_body() {
+    awk -v want="$2" '
+        found == 0 && $0 ~ ("^[[:space:]]*- name: " want "$") { found = 1; next }
+        found == 1 && /^[[:space:]]*- name: / { exit }
+        found == 1 && /^[[:space:]]*run: \|[[:space:]]*$/ { found = 2; next }
+        found == 2 {
+            if ($0 ~ /^[[:space:]]*$/) { print ""; next }
+            match($0, /^ */)
+            if (ind == "") ind = RLENGTH
+            if (RLENGTH < ind) exit
+            print substr($0, ind + 1)
+        }
+    ' "$1"
+}
+nc_fixture() {
+    local d
+    d="$(mktemp -d)"
+    mkdir -p "$d/src"
+    printf '%s\n' "$1" >"$d/src/a.ts"
+    printf '%s' "$d"
+}
+nc_ship_scan="$(sed -n '/^# Bundle secrets/,$p' <<<"$kp_fence")"
+nc_run_ship() {
+    local d out
+    d="$(nc_fixture "$1")"
+    out="$(cd "$d" && bash -c "$nc_ship_scan" 2>&1 || true)"
+    rm -r "$d"
+    printf '%s' "$out"
+}
+nc_run_ci() {
+    local body d out rc
+    body="$(nc_step_body "$1" 'Bundle secrets')"
+    d="$(nc_fixture "$2")"
+    out="$(cd "$d" && bash -eo pipefail -c "$body" 2>&1)" && rc=0 || rc=$?
+    rm -r "$d"
+    printf 'rc:%s\n%s' "$rc" "$out"
+}
+nc_ci_case() {
+    local id="$1" f="$2" r line
+    [[ -f "$f" ]] || { echo "$id: missing $f" >&2; exit 1; }
+    [[ -n "$(nc_step_body "$f" 'Bundle secrets')" ]] || { echo "$id: no Bundle secrets run body in $f" >&2; exit 1; }
+    for line in "$NC_HIT1" "$NC_HIT2" "$NC_HIT3"; do
+        r="$(nc_run_ci "$f" "$line")"
+        [[ "$(head -n 1 <<<"$r")" == 'rc:1' ]] && grep -Fq '::error::' <<<"$r" && grep -Fq 'src/a.ts' <<<"$r" \
+            || { echo "$id: $f did not fail on: $line ($r)" >&2; exit 1; }
+    done
+    r="$(nc_run_ci "$f" "$NC_CLEAN")"
+    [[ "$r" == 'rc:0' ]] || { echo "$id: $f failed on public keys only: $r" >&2; exit 1; }
+}
+# NC1 the ship fence reports NEXT_PUBLIC_ secrets (SECRET and PASSWORD) and VITE_ ones, never the public keys.
+for nc_line in "$NC_HIT1" "$NC_HIT2" "$NC_HIT3"; do
+    grep -Fq 'src/a.ts' <<<"$(nc_run_ship "$nc_line")" || { echo "NC1: ship scan missed: $nc_line" >&2; exit 1; }
+done
+[[ -z "$(nc_run_ship "$NC_CLEAN")" ]] || { echo 'NC1: ship scan reported a public-by-design key' >&2; exit 1; }
+# NC2 the core ci.yml Bundle secrets step, run as `shell: bash` runs it, on the same fixtures.
+nc_ci_case NC2 "$nc_core"
+# NC3 the addon ci.yml Bundle secrets step, the same fixtures.
+nc_ci_case NC3 "$nc_next"
+# NC4 one pattern and one exclusion, byte-identical in ship.md and both ci.yml.
+nc_pat() { grep -oE "grep -rnE '[^']+'" "$1" | head -n 1; }
+nc_excl() { grep -oE "grep -vE '[^']+'" "$1" | head -n 1; }
+[[ "$(nc_pat "$kp_ship")" == "grep -rnE '(VITE|NEXT_PUBLIC)_[A-Z0-9_]*(SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|TOKEN|_KEY)'" ]] \
+    || { echo "NC4: ship.md pattern is not the shared one: $(nc_pat "$kp_ship")" >&2; exit 1; }
+for nc_f in "$nc_core" "$nc_next"; do
+    [[ "$(nc_pat "$nc_f")" == "$(nc_pat "$kp_ship")" && "$(nc_excl "$nc_f")" == "$(nc_excl "$kp_ship")" ]] \
+        || { echo "NC4: $nc_f scan differs from ship.md" >&2; exit 1; }
+done
+# NC5 the Next CI: same names, the six gate scripts, no next lint, no upload, names next build and eslint.
+grep -Eq '^name: CI$' "$nc_next" && grep -Eq '^    name: Gates$' "$nc_next" \
+    || { echo 'NC5: addon ci.yml lacks name: CI or job name: Gates' >&2; exit 1; }
+for nc_run in 'pnpm typecheck' 'pnpm lint' 'pnpm test:run' 'pnpm test:coverage' \
+    'pnpm audit --prod --audit-level=high' 'pnpm build'; do
+    sed 's/^[[:space:]]*//' "$nc_next" | grep -Fxq "run: $nc_run" || { echo "NC5: addon ci.yml lacks run: $nc_run" >&2; exit 1; }
+done
+if grep -Eq '^[[:space:]]*run:.*next lint' "$nc_next"; then echo 'NC5: addon ci.yml runs next lint' >&2; exit 1; fi
+if grep -Fq 'upload-artifact' "$nc_next"; then echo 'NC5: addon ci.yml uploads a build artifact' >&2; exit 1; fi
+grep -Fq 'next build' "$nc_next" && grep -Fq 'eslint' "$nc_next" \
+    || { echo 'NC5: addon ci.yml does not name next build and eslint' >&2; exit 1; }
+# NC6 the exclusion is anchored: a secret whose name merely contains PUBLIC_KEYCLOAK is still reported, public keys stay clean.
+NC6_HIT='const k = process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_SECRET'
+NC6_CLEAN=$'const a = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY\nconst b = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY\nconst c = import.meta.env.VITE_SUPABASE_ANON_KEY'
+grep -Fq 'src/a.ts' <<<"$(nc_run_ship "$NC6_HIT")" || { echo 'NC6: ship scan dropped NEXT_PUBLIC_KEYCLOAK_CLIENT_SECRET' >&2; exit 1; }
+[[ -z "$(nc_run_ship "$NC6_CLEAN")" ]] || { echo 'NC6: ship scan reported a public key' >&2; exit 1; }
+for nc_f in "$nc_core" "$nc_next"; do
+    nc6_r="$(nc_run_ci "$nc_f" "$NC6_HIT")"
+    [[ "$(head -n 1 <<<"$nc6_r")" == 'rc:1' ]] && grep -Fq '::error::' <<<"$nc6_r" \
+        || { echo "NC6: $nc_f did not fail on NEXT_PUBLIC_KEYCLOAK_CLIENT_SECRET ($nc6_r)" >&2; exit 1; }
+    [[ "$(nc_run_ci "$nc_f" "$NC6_CLEAN")" == 'rc:0' ]] || { echo "NC6: $nc_f failed on public keys" >&2; exit 1; }
+done
+[[ "$(nc_excl "$kp_ship")" == "grep -vE '(ANON|PUBLIC|PUBLISHABLE)_KEY([^A-Z0-9_]|\$)'" ]] \
+    || { echo "NC6: ship.md exclusion is not the anchored one: $(nc_excl "$kp_ship")" >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'

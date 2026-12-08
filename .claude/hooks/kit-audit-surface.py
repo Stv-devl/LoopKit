@@ -47,6 +47,9 @@ IO_TRIGGERS = (
 IO_PATTERN = re.compile(r"(?:href|src)=\{(?!\s*[\"'`])")
 PATH_WORDS = ("webhook", "callback")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+NEXT_MARKER = Path(".claude/skills/patterns/NEXTJS-ADDON.md")
+NEXT_ROUTE = re.compile(r"(?:^|/)src/app/(?:.+/)?route\.(?:ts|tsx|js)$")
+USE_SERVER = re.compile(r"""^(['"])use server\1\s*;?$""")
 
 
 def refuse(message: str) -> None:
@@ -73,6 +76,13 @@ def skipped(path: str) -> bool:
         or ".test." in name
         or ".spec." in name
     )
+
+
+def skipped_by_name(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    name = parts[-1] if parts else path
+    return (parts[:1] in (("docs",), (".claude",)) or name.endswith(".md")
+            or ".test." in name or ".spec." in name)
 
 
 def boundary_schema(path: str) -> bool:
@@ -122,6 +132,23 @@ def read_lines(path: str) -> list[str]:
     return data.decode("utf-8", errors="replace").splitlines()
 
 
+def next_server_reason(path: str, added: list[tuple[int, str]]) -> str | None:
+    """The authz reason when a changed path of a Next.js app is a server surface: a Server
+    Action file (by name, or holding a `"use server"` line) or a Route Handler. A skipped path
+    is never one; under an App Router tree `tests`/`e2e` folders are URL segments, so only the
+    file-name skips apply there."""
+    name = PurePosixPath(path).name
+    in_app = re.search(r"(?:^|/)src/app/", path) is not None
+    if (skipped_by_name(path) if in_app else skipped(path)):
+        return None
+    if (name in ("actions.ts", "actions.tsx") or name.endswith(".actions.ts")
+            or NEXT_ROUTE.search(path)
+            or any(USE_SERVER.match(line.strip()) for line in read_lines(path))
+            or any(USE_SERVER.match(text.strip()) for _, text in added)):
+        return f"Next.js server surface: {path}"
+    return None
+
+
 def session_reason(path: str, number: int, text: str, lines: list[str]) -> str | None:
     for trigger in SESSION_TRIGGERS:
         if trigger in text:
@@ -169,6 +196,12 @@ def select(base: str) -> dict[str, object]:
         if root is not None:
             reasons.setdefault("authz", f"server root `{root}`: {path}")
             break
+    if "authz" not in reasons and NEXT_MARKER.is_file():
+        for path in paths:
+            found = next_server_reason(path, added.get(path, []))
+            if found:
+                reasons["authz"] = found
+                break
     for path in paths:
         if skipped(path):
             continue

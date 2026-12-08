@@ -433,4 +433,123 @@ awk '/^Skeleton \(accepted as written by/ { f = 1; next }
 OUT="$(kas follow-ups docs/work/sh/audit-1.json)"
 ok A48 '(.critical + .major + .minor) >= 1 and .next == "clear"'
 
+# ---- Next.js server surfaces (nextjs-hooks) ----
+
+# rebase_here: commit the work tree as the new base.
+rebase_here() {
+    git -C "$REPO" add -A
+    git -C "$REPO" commit -qm base2
+    BASE="$(git -C "$REPO" rev-parse HEAD)"
+}
+# next_repo [server_roots-json]: new_repo with the nextjs addon marker committed in the base.
+next_repo() {
+    new_repo "${1:-[\"server\"]}"
+    put .claude/skills/patterns/NEXTJS-ADDON.md '# Next.js addon'
+    rebase_here
+}
+authz_on() { ok "$1" 'any(.surfaces[]; .surface == "authz")'; }
+authz_off() { ok "$1" 'all(.surfaces[]; .surface != "authz")'; }
+
+# A49 a Server Action file named actions.ts arms authz with the Next reason.
+next_repo
+put src/features/projects/actions.ts 'export async function createProject() {}'
+sel
+authz_on A49
+ok A49 '.surfaces[] | select(.surface == "authz") | .reason | startswith("Next.js server surface:")'
+
+# A50 a Route Handler under src/app arms authz.
+next_repo
+put src/app/api/projects/route.ts 'export async function GET() {}'
+sel
+authz_on A50
+
+# A51 a file whose first statement is "use server" arms authz.
+next_repo
+put src/features/projects/mutations.ts '"use server";' 'export async function save() {}'
+sel
+authz_on A51
+
+# A52 a page with no directive is not a server surface.
+next_repo
+put src/app/projects/page.tsx 'export default function Page() {' '  return null;' '}'
+sel
+authz_off A52
+
+# A53 without the marker, Next names arm nothing (Vite unchanged).
+new_repo
+put src/features/projects/actions.ts 'export async function createProject() {}'
+put src/app/api/projects/route.ts 'export async function GET() {}'
+sel
+authz_off A53
+
+# A54 a server-root hit stays first: one authz entry, the server-root reason.
+next_repo '["server"]'
+put server/x.py 'def x():' '    pass'
+put src/features/p/actions.ts 'export async function a() {}'
+sel
+ok A54 '[.surfaces[] | select(.surface == "authz")] | length == 1'
+ok A54 '.surfaces[] | select(.surface == "authz") | .reason | startswith("server root")'
+
+# A55 skipped paths stay skipped under the Next rule.
+next_repo
+put docs/actions.ts 'export async function a() {}'
+put src/features/p/tests/actions.ts 'export async function a() {}'
+sel
+authz_off A55
+
+# A56 changing a tracked actions.ts arms authz.
+next_repo
+put src/features/projects/actions.ts 'export async function createProject() {}'
+rebase_here
+add src/features/projects/actions.ts 'export async function deleteProject() {}'
+sel
+authz_on A56
+
+# A57 changing a tracked "use server" file, directive outside the hunk, arms authz.
+next_repo
+put src/features/projects/mutations.ts '"use server";' 'export async function save() {}'
+rebase_here
+add src/features/projects/mutations.ts 'export async function remove() {}'
+sel
+authz_on A57
+
+# A58 a Route Handler of a Next app under a subfolder arms authz.
+next_repo
+put frontend/src/app/api/projects/route.ts 'export async function GET() {}'
+sel
+authz_on A58
+
+# A59 an inline Server Action (an added "use server" line in a function body) arms authz.
+next_repo
+put src/app/projects/page.tsx 'export default function Page() {' '  async function save() {' '    "use server";' '  }' '  return null;' '}'
+sel
+authz_on A59
+
+# A60 a Route Handler under URL segments named e2e or tests still arms authz.
+next_repo
+put src/app/api/e2e/reset/route.ts 'export async function POST() {}'
+put src/app/api/tests/route.ts 'export async function GET() {}'
+sel
+authz_on A60
+
+# A61 a diff inside an inline Server Action body arms authz (directive outside the hunk).
+next_repo
+put src/app/projects/page.tsx 'import { auth } from "@/lib/auth";' 'export default function Page() {' '  async function del() {' '    "use server";' '    const user = await auth();' '  }' '  return null;' '}'
+rebase_here
+put src/app/projects/page.tsx 'import { auth } from "@/lib/auth";' 'export default function Page() {' '  async function del() {' '    "use server";' '  }' '  return null;' '}'
+sel
+authz_on A61
+
+# A62 a Server Action file under a src/app URL segment named tests arms authz.
+next_repo
+put src/app/tests/actions.ts 'export async function submit() {}'
+sel
+authz_on A62
+
+# A63 an inline Server Action in a page under a src/app e2e URL segment arms authz.
+next_repo
+put src/app/admin/e2e/page.tsx 'import x from "y";' 'export default function Page() {' '  async function wipe() {' '    "use server";' '  }' '  return null;' '}'
+sel
+authz_on A63
+
 echo 'audit-surface fixtures: green.'

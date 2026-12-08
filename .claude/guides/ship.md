@@ -19,7 +19,8 @@ a review finding.
 
 Both are the deterministic half of `/audit:security`'s `supply-chain` and
 `secrets` surfaces: no network, no agent, no tokens, run on every ship because
-nobody has to remember them. Anything named `VITE_*` is compiled into the bundle
+nobody has to remember them. Anything named `VITE_*` (or `NEXT_PUBLIC_*` on the
+Next.js addon, the same single pattern) is compiled into the bundle
 and readable by every visitor, so a secret-shaped name there is either a misnamed
 public value or a leak that shipping would publish.
 
@@ -31,7 +32,7 @@ first grep exits 2. `install.sh` scaffolds no `.env.example`, so grep #1 exited 
 on essentially every run and the check reported clean without having run. The
 `$( [ -f .env.example ] && … )` keeps an absent template from being an error; a
 missing `src/` still is one, and is named. The pattern is a **name** heuristic,
-not a value scanner: it catches `VITE_STRIPE_SECRET`, not a real key behind a
+not a value scanner: it catches `VITE_STRIPE_SECRET` or `NEXT_PUBLIC_STRIPE_SECRET`, not a real key behind a
 bland name. It is a floor.
 
 ## Why `critical` arms an audit

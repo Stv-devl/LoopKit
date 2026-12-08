@@ -1,0 +1,11 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F7", "severity": "Minor", "claim": "AC3 changing leg for a src/app/**/route.ts has no case", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": ".claude/hooks/test-audit-surface.sh"},
+    {"id": "Q10", "severity": "Minor", "claim": "step 1's red observation cannot show A56 or A58 red; A57 needs rule order", "p1_class": null, "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": ".claude/hooks/test-audit-surface.sh"},
+    {"id": "Q11", "severity": "Minor", "claim": "check 4 after check 1: a client file in another feature gets the cross-feature reason; NX writing paths must stay in features/projects", "p1_class": null, "kind": "interpretation", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": ".claude/hooks/test-hooks.sh"},
+    {"id": "Q12", "severity": "Minor", "claim": "the NX function must be added to the test-hooks.sh dispatcher", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": ".claude/hooks/test-hooks.sh"},
+    {"id": "Q13", "severity": "Minor", "claim": "NX19 degraded config must be invalid JSON, not chmod", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": ".claude/hooks/test-hooks.sh"}
+  ]
+}

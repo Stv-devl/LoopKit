@@ -5,8 +5,10 @@ that only make sense on Next.js with the App Router: the stack, architecture and
 state rules (server first), the Server Component, Server Action, Route Handler and
 Query hydration patterns, and a page template.
 
-This is **pass 1** of three. Pass 1 is the rules, patterns and installer. The hooks
-are pass 2 and the CI and ship gates are pass 3 (see "Not covered yet").
+Pass 1 of three is the rules, patterns and installer. The hooks are pass 2 (done:
+the client boundary and the authz surface) and the CI and ship gates are pass 3
+(done: the Next CI, the `NEXT_PUBLIC_*` bundle-secret scan, the Next `ci.md` and
+`tooling-config.md`).
 
 ## Install
 
@@ -31,16 +33,20 @@ Done by the installer:
 - `project.json` `data_client.composition_roots` becomes `["app/layout.tsx"]` when it
   was still the default; a value of your own is kept. The client stays
   `lib/client.ts`; no protected dir is added (`src/` already is).
+- `.github/workflows/ci.yml` is the Next CI (`github/ci.yml`: `next build`, the ESLint
+  CLI, the `NEXT_PUBLIC_*` scan), unless `--no-ci`. No `deploy.yml`: `--deploy` is
+  refused with `--nextjs`.
+- `templates/ci.md` and `templates/tooling-config.md` are the Next versions
+  (`vitest.config.mts`, `eslint.config.mjs` on `eslint-config-next`).
 
 Manual:
 
 1. Create the app: `npx create-next-app --src-dir` (the checks read `src/app/`).
 2. Create `src/lib/client.ts` with `import "server-only"` on its first line.
-3. `00-project.md` commands: `next build` and the ESLint CLI (`next lint` is removed).
-4. `templates/ci.md` and `templates/tooling-config.md` still describe Vite
-   (`vite.config`, `VITE_`): adapt them by hand.
-5. Fill the `<...>` rows of `01-stack.md` (data source, auth, migrations).
-6. Query regions only: `src/lib/getQueryClient.ts` exports `getQueryClient` (fresh per
+3. `00-project.md` commands: `next build` and the ESLint CLI (`next lint` is removed);
+   the `package.json` scripts are in `templates/tooling-config.md`.
+4. Fill the `<...>` rows of `01-stack.md` (data source, auth, migrations).
+5. Query regions only: `src/lib/getQueryClient.ts` exports `getQueryClient` (fresh per
    server request, a singleton in the browser, built from the lib-core `defaultOptions`).
    It replaces the module singleton of `src/lib/queryClient.ts` and now carries those
    defaults itself: `staleTime`, `gcTime`, the `retry` predicate, `mutations.retry`. `05-testing.md`'s
@@ -58,20 +64,23 @@ Manual:
 | `skills/patterns/nextjs-route-handlers.md` | `route.ts`, same layers, auth inside |
 | `skills/patterns/nextjs-query-hydration.md` | Providers, prefetch, `HydrationBoundary` |
 | `skills/templates/nextjs-page.md` | page, layout, loading, error, not-found |
+| `skills/templates/ci.md` | the Next CI guide (replaces the core one) |
+| `skills/templates/tooling-config.md` | `next.config.ts`, `vitest.config.mts`, `eslint.config.mjs` |
+| `github/ci.yml` | the Next CI workflow (installed as `.github/workflows/ci.yml`) |
 
 The Next 16 facts live in the Next.js rows of `docs/research-cache/settled.md`, not here.
 
 ## Not covered yet
 
-- **Hooks (pass 2).** `enforce-architecture.py` sees `src/app/` as plain `src/` code
-  and does not know `"use client"`: the data-client boundary for Client Components is
-  not enforced, only stated. Pass 2 must also teach the hooks the `*.client-gateway.ts`
-  name (a `fetch` layer that never imports `src/lib/client.ts`). The TDD matcher, the freeze and the size limits are not
-  adapted to `app/` files either.
-- **Authorization surface (pass 2/3).** `server_roots` stays empty, so the ship audit
-  never arms authz on `actions.ts` / `route.ts`: those are the backend here, unarmed.
-- **CI and ship gates (pass 3).** `next build`, `next lint` replacement and the
-  `NEXT_PUBLIC_*` bundle-secret scan do not run.
+- **Sizes.** The kit has no size gate, Vite included: the 02-architecture limits on
+  `page.tsx` / `layout.tsx` are stated, never checked.
+- **A root `app/` without `--src-dir`.** The hooks read `src/` only: install with
+  `create-next-app --src-dir`.
+- **CD for Next.** No `deploy.yml` and `--deploy` refused with `--nextjs`: the core CD
+  publishes a static `dist/`, a Next build is a server. Deploy outside the kit and
+  declare it in `CLAUDE.md`, section Environment.
+- **The `00-project.md` commands.** The addon does not override `00-project.md`:
+  name `next build` and the ESLint CLI there by hand (manual step 3).
 
 ## Traps
 
@@ -79,6 +88,8 @@ The Next 16 facts live in the Next.js rows of `docs/research-cache/settled.md`, 
 - **`revalidateTag` takes two arguments** and `params`/`searchParams`/`cookies()` are
   Promises: read the settled rows before writing against Next 16.
 - **Async Server Components cannot be tested with Vitest**: E2E (Playwright).
-- **The data client in a Client Component** is blocked only by `server-only` at build
-  time; the hooks do not check it yet.
+- **The data client in a Client Component** is denied by `enforce-architecture.py`:
+  a `"use client"` file importing a gateway, a repository, `services.ts`, the data
+  client or `server-only` is refused, and so is a `*.client-gateway.ts` importing the
+  data client. `server-only` stays the build-time backstop.
 - **Overrides drift from core silently.** Diff each against its core twin when editing.

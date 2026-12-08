@@ -1,0 +1,10 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {"id": "R2-1", "severity": "Major", "dimension": "security", "class": "security", "path": ".claude/hooks/kit-audit-surface.py", "line": 140, "problem": "the S1 exception covers only route.ts: a Server Action under a src/app URL segment named tests or e2e is still dropped by skipped()", "scenario": "the diff adds src/app/tests/actions.ts, or changes src/app/admin/e2e/page.tsx holding an inline \"use server\" action → no authz", "regression": false, "status": "new", "closure": "a test-audit-surface case where the diff adds src/app/tests/actions.ts returns authz, and A55 stays green"},
+    {"id": "R2-2", "severity": "Minor", "dimension": "correctness", "class": "correctness", "path": ".claude/hooks/kit-audit-surface.py", "line": 204, "problem": "session and input-output loops still use plain skipped(), so a route.ts now armed under an e2e/tests segment is never scanned for session or io triggers", "scenario": "src/app/api/e2e/callback/route.ts reading the Authorization header arms neither session nor the callback path word", "regression": false, "status": "new", "closure": null},
+    {"id": "R2-3", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-audit-surface.sh", "line": 530, "problem": "A60 holds two routes in one case and asserts any authz", "scenario": "one path regressing alone keeps A60 green", "regression": false, "status": "new", "closure": null},
+    {"id": "R2-4", "severity": "Minor", "dimension": "correctness", "class": "maintainability", "path": ".claude/hooks/kit-audit-surface.py", "line": 140, "problem": "NEXT_ROUTE matches src/app anywhere, so a fixture app under tests/ now arms authz; A51's comment still says first statement", "scenario": "tests/fixtures/next-app/src/app/api/route.ts arms an extra audit", "regression": false, "status": "new", "closure": null}
+  ]
+}

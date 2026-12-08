@@ -1,0 +1,115 @@
+# CI — le miroir serveur de `/loop:ship`, version Next.js (App Router).
+#
+# Installé à la place de `templates/github/ci.yml` par `install.sh --nextjs`.
+# Mêmes six rôles de gate, mêmes noms de scripts : seuls les scripts du projet
+# changent de contenu. `build` est `next build`, `lint` est la CLI ESLint
+# (`eslint .`, flat config sur `eslint-config-next`) : `next lint` a été retiré
+# de Next 16 et `next build` ne lint plus. Le contrat est déclaré dans
+# `.claude/rules/00-project.md` ("Commands") et `.claude/rules/05-testing.md`
+# (le plancher de couverture) ; le guide est `.claude/skills/templates/ci.md`.
+#
+# Pas d'artefact de build et pas de `deploy.yml` : le CD d'une app Next n'est
+# pas couvert par le kit (`install.sh` refuse `--deploy` avec `--nextjs`).
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+# Un push de plus sur la même branche annule le run précédent : le seul
+# verdict qui compte est celui du dernier commit.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # `pnpm/action-setup` lit le champ `packageManager` de package.json.
+      # Sans ce champ ET sans `version:` ici, l'action ÉCHOUE :
+      #     "packageManager": "pnpm@10.x.y"
+      # ou, à défaut, ajoute `with: { version: 10 }` ci-dessous.
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      # Plancher : Node 22.13+ (ESLint 10, que `eslint-config-next` accepte à
+      # partir de Next 16.4, exige ^20.19 / ^22.13 / >=24). '22' résout la
+      # dernière 22.x, au-dessus de ce plancher.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install
+        id: install
+        run: pnpm install --frozen-lockfile
+
+      # Toutes les gates portent la même condition : elles tournent toutes même
+      # si l'une échoue (!cancelled()), mais pas si l'installation a échoué.
+
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm typecheck
+
+      # `lint` = la CLI ESLint (`eslint .`), jamais `next lint` (retiré en 16).
+      # `--max-warnings=0` dans le script : c'est la seule chose qui voit un
+      # composant sauté par le React Compiler et un test sans assertion.
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint
+
+      # Deux steps : `test:run` (rôle obligatoire) ne dépend pas du provider de
+      # couverture. Jamais `pnpm test` ici, c'est le mode watch.
+      # Les Server Components async ne passent pas sous Vitest : ils vont en E2E.
+      - name: Tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test:run
+
+      # Le plancher lines 90 / functions 90 / branches 85, écrit dans
+      # `vitest.config.mts` (`.claude/skills/templates/tooling-config.md`).
+      - name: Coverage floor
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test:coverage
+
+      # Rouge sans correctif publié : documente l'avis dans
+      # `pnpm.auditConfig.ignoreCves`, ne monte jamais `--audit-level`.
+      - name: Dependency audit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm audit --prod --audit-level=high
+
+      - name: Dependency audit (dev, advisory)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        continue-on-error: true
+        run: pnpm audit --dev --audit-level=high
+
+      # Tout ce qui est préfixé `NEXT_PUBLIC_` est inliné dans le bundle client.
+      # Même grep que `/loop:ship` et que le CI du core, octet pour octet.
+      - name: Bundle secrets
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          test -d src/ || { echo "src/ introuvable — scan impossible"; exit 1; }
+          # shellcheck disable=SC2046  # an absent .env.example must expand to no word
+          if grep -rnE '(VITE|NEXT_PUBLIC)_[A-Z0-9_]*(SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|TOKEN|_KEY)' \
+               src/ $( [ -f .env.example ] && echo .env.example ) \
+             | grep -vE '(ANON|PUBLIC|PUBLISHABLE)_KEY([^A-Z0-9_]|$)'; then
+            echo "::error::un secret est expose via une variable NEXT_PUBLIC_* (elle part dans le bundle)"
+            exit 1
+          fi
+
+      # `build` = `next build` (Turbopack par défaut en 16).
+      - name: Build
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm build

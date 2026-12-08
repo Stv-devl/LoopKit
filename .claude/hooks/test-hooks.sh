@@ -2539,6 +2539,99 @@ rp_case() {
     done
 }
 
+# A Next.js project at <dir>: pv_project plus the nextjs addon marker.
+nx_project() {
+    pv_project "$1"
+    mkdir -p "$1/.claude/skills/patterns"
+    touch "$1/.claude/skills/patterns/NEXTJS-ADDON.md"
+}
+
+# enforce-architecture.py on a Write of <rel> holding <content>, in project <dir>.
+nx_write() {
+    project_hook_probe enforce-architecture.py "$1" "$(jq -cn --arg f "$1/$2" --arg c "$3" \
+        '{tool_name:"Write",tool_input:{file_path:$f,content:$c}}')"
+}
+
+# enforce-architecture.py on an Edit of <rel> (<old> → <new>), in project <dir>.
+nx_edit() {
+    project_hook_probe enforce-architecture.py "$1" "$(jq -cn --arg f "$1/$2" --arg o "$3" --arg n "$4" \
+        '{tool_name:"Edit",tool_input:{file_path:$f,old_string:$o,new_string:$n}}')"
+}
+
+# NX1-NX22 (nextjs-hooks): in a project carrying the nextjs marker, a "use client" file may
+# not import the server data layer, a *.client-gateway.ts may not import the data client;
+# a project without the marker keeps today's verdicts.
+run_nextjs_cases() {
+    local tmp p v out repo
+    tmp="$(mktemp -d)"
+    p="$tmp/next"
+    nx_project "$p"
+    repo='import { listProjects } from "@/features/projects/services/projects.repository"'
+
+    pv_expect NX1 deny "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf '"use client";\n%s\n' "$repo")")" client-gateway
+    pv_expect NX2 deny "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf "// list of projects\n\n'use client'\nimport { row } from \"../services/projects.gateway\"\n")")" client-gateway
+    pv_expect NX3 deny "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf '"use client"\nimport "server-only"\n')")" client-gateway
+    pv_expect NX4 deny "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf '"use client"\nimport { client } from "@/lib/client"\n')")" client-gateway
+    pv_expect NX5 deny "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf '"use client"\nimport { listProjects } from "@/features/projects/services"\n')")" client-gateway
+    pv_expect NX6 pass "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf '"use client"\nimport { fetchProjects } from "@/features/projects/projects.client-gateway"\nimport { useQuery } from "@tanstack/react-query"\n')")"
+    pv_expect NX7 pass "$(nx_write "$p" src/features/projects/components/List.tsx "$repo")"
+    pv_expect NX8 pass "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf '%s\n"use client"\n' "$repo")")"
+
+    mkdir -p "$p/src/features/projects/components"
+    printf '"use client"\nexport const List = () => null\n' >"$p/src/features/projects/components/List.tsx"
+    pv_expect NX9 deny "$(nx_edit "$p" src/features/projects/components/List.tsx \
+        'export const List = () => null' \
+        "$(printf '%s\nexport const List = () => null' "$repo")")" client-gateway
+
+    pv_expect NX10 deny "$(nx_write "$p" src/features/projects/projects.client-gateway.ts \
+        "$(printf 'import { client } from "@/lib/client"\n')")"
+    pv_expect NX11 pass "$(nx_write "$p" src/features/projects/services/projects.gateway.ts \
+        "$(printf 'import { client } from "@/lib/client"\n')")"
+
+    v="$tmp/vite"
+    pv_project "$v"
+    pv_expect NX12 pass "$(nx_write "$v" src/features/projects/components/List.tsx \
+        "$(printf '"use client";\n%s\n' "$repo")")"
+    pv_expect NX12 deny "$(nx_write "$v" src/features/projects/projects.client-gateway.ts \
+        "$(printf 'import { client } from "@/lib/client"\n')")" "Data client imported outside the data layer"
+
+    for out in src/app/projects/page.tsx src/app/projects/layout.tsx src/app/api/projects/route.ts \
+               src/features/projects/actions.ts src/features/projects/projects.client-gateway.ts; do
+        pv_expect "NX13[$out]" pass "$(pv_tool tdd-require-red.sh "$p" Write "$out")"
+    done
+
+    pv_expect NX14 deny "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf '"use client"\nimport { listProjects } from "src/features/projects/services/projects.repository"\n')")" client-gateway
+    pv_expect NX15 deny "$(nx_write "$p" src/features/projects/services/projects.gateway.ts \
+        "$(printf '"use client"\nimport { client } from "@/lib/client"\n')")" client-gateway
+    pv_expect NX16 deny "$(nx_write "$p" src/features/projects/projects.client-gateway.ts \
+        "$(printf 'import { client } from "src/lib/client"\n')")"
+    pv_expect NX17 deny "$(nx_write "$p" src/features/projects/components/List.tsx \
+        "$(printf '/* license\n * MIT\n */\n"use client"\n%s\n' "$repo")")" client-gateway
+    pv_expect NX18 deny "$(pv_tool tdd-require-red.sh "$p" Write src/app/projects/utils.ts)"
+
+    out="$tmp/degraded"
+    nx_project "$out"
+    printf '{"schema_version":2}\n' >"$out/.claude/project.json"
+    pv_expect NX19 deny "$(nx_write "$out" src/features/projects/components/List.tsx \
+        "$(printf '"use client";\n%s\n' "$repo")")" client-gateway
+
+    pv_expect NX20 deny "$(nx_write "$p" src/features/projects/projects.client-gateway.ts \
+        "$(printf 'import { client } from "src/lib/client.ts"\n')")"
+    printf '// header\n%s;\nexport const List = () => null;\n' "$repo" >"$p/src/features/projects/components/List.tsx"
+    pv_expect NX21 deny "$(nx_edit "$p" src/features/projects/components/List.tsx '// header' '"use client";')" client-gateway
+    pv_expect NX22 deny "$(nx_write "$p" src/features/billing/components/Pay.tsx \
+        "$(printf '"use client"\n%s\n' "$repo")")" client-gateway
+    rm -rf "$tmp"
+}
+
 # RP1-RP11 (python-red-import item 1): `cannot import name '<n>' from '<p>'` whose
 # `<p>.<n>` is exactly the module under test is the module itself missing, a RED; any
 # other unresolved name keeps today's class. The pytest texts are CPython's own forms.
@@ -9181,6 +9274,7 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_degraded_auto_cases
     run_project_values_step4_cases
     run_project_values_step5_cases
+    run_nextjs_cases
     run_prove_red_package_cases
     run_server_roots_cases
     run_detect_server_roots_cases

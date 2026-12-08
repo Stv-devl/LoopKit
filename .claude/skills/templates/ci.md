@@ -261,7 +261,8 @@ because deleting one is easy and looks harmless:
   Vite 8's constraint), not a support range. One version, the one you deploy.
 - **No third-party secret scanner** (gitleaks, trufflehog). The `Bundle secrets`
   step is deliberately the *same* grep `/loop:ship` runs and nothing more: it answers
-  one question — did a real secret get a `VITE_` prefix and therefore ship in
-  the bundle — and it answers it with no action to trust and no allowlist to
+  one question — did a real secret get a `VITE_` (or, on the Next.js addon,
+  `NEXT_PUBLIC_`) prefix and therefore ship in the bundle — one pattern covers
+  both — and it answers it with no action to trust and no allowlist to
   maintain. History scanning is GitHub's push protection's job, at the forge,
   not a step here.
