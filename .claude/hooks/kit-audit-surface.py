@@ -48,8 +48,13 @@ IO_PATTERN = re.compile(r"(?:href|src)=\{(?!\s*[\"'`])")
 PATH_WORDS = ("webhook", "callback")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 NEXT_MARKER = Path(".claude/skills/patterns/NEXTJS-ADDON.md")
-NEXT_ROUTE = re.compile(r"(?:^|/)src/app/(?:.+/)?route\.(?:ts|tsx|js)$")
+NEXT_ROUTE = re.compile(r"(?:^|/)src/app/(?:.+/)?route\.(?:ts|tsx|js|jsx)$")
+ACTION_NAMES = ("actions.ts", "actions.tsx", "actions.js", "actions.jsx")
 USE_SERVER = re.compile(r"""^(['"])use server\1\s*;?$""")
+USE_CACHE = re.compile(r"""^(['"])use cache(?:: (?:private|remote))?\1\s*;?\s*(?://.*|/\*.*\*/)?$""")
+NEXT_SESSION = re.compile(r"src/lib/session\.(?:ts|tsx|js|jsx)")
+NEXT_PROXY = re.compile(r"(?:src/)?(?:proxy|middleware)\.(?:ts|js)")
+NEXT_CONFIG = re.compile(r"next\.config\.(?:ts|js|mjs|cjs|mts|cts)")
 
 
 def refuse(message: str) -> None:
@@ -57,8 +62,12 @@ def refuse(message: str) -> None:
     raise SystemExit(2)
 
 
+PIN_RELATIVE = False
+
+
 def git(*args: str) -> str:
-    result = subprocess.run(["git", "-c", "core.quotePath=false", *args],
+    pin = ["-c", "diff.relative=false"] if PIN_RELATIVE else []
+    result = subprocess.run(["git", "-c", "core.quotePath=false", *pin, *args],
                             capture_output=True, text=True, check=False)
     if result.returncode != 0:
         refuse(f"git {' '.join(args)} failed: {result.stderr.strip()}")
@@ -91,13 +100,16 @@ def boundary_schema(path: str) -> bool:
             or path.startswith("shared/schemas/"))
 
 
-def changed(base: str) -> tuple[list[str], dict[str, list[tuple[int, str]]], dict[str, list[str]]]:
+def changed(base: str, prefix: str = "") -> tuple[list[str], dict[str, list[tuple[int, str]]], dict[str, list[str]], set[str]]:
     """Every changed path (diff order, then untracked), the added lines of each file with their
-    number, and the removed lines of each file. Each file is diffed on its own, by the name `-z`
-    gave, so no `+++` label is ever parsed and a line starting with `++ ` is only a line."""
+    number, the removed lines of each file, and the paths git names from the repository top. The
+    untracked names are cwd relative; a non-empty `prefix` (the cwd inside the repository, in a
+    Next.js install) puts them in that same top form. Each file is diffed on its own, by the name
+    `-z` gave, so no `+++` label is ever parsed and a line starting with `++ ` is only a line."""
     names = git("diff", "--no-renames", "--name-only", "-z", base).split("\0")
-    untracked = git("ls-files", "--others", "--exclude-standard", "-z").split("\0")
-    paths = [p for p in names if p] + [p for p in untracked if p and p not in names]
+    local = [p for p in git("ls-files", "--others", "--exclude-standard", "-z").split("\0") if p]
+    untracked = [prefix + p for p in local]
+    paths = [p for p in names if p] + [p for p in untracked if p not in names]
     added: dict[str, list[tuple[int, str]]] = {}
     removed: dict[str, list[str]] = {}
     for path in (p for p in names if p):
@@ -116,10 +128,10 @@ def changed(base: str) -> tuple[list[str], dict[str, list[tuple[int, str]]], dic
                 number += 1
             elif line.startswith("-"):
                 removed.setdefault(path, []).append(line[1:])
-    for path in untracked:
-        if path and path not in names:
-            added[path] = list(enumerate(read_lines(path), start=1))
-    return paths, added, removed
+    for path, here in zip(untracked, local):
+        if path not in names:
+            added[path] = list(enumerate(read_lines(here), start=1))
+    return paths, added, removed, {p for p in names if p} | set(untracked)
 
 
 def read_lines(path: str) -> list[str]:
@@ -132,20 +144,60 @@ def read_lines(path: str) -> list[str]:
     return data.decode("utf-8", errors="replace").splitlines()
 
 
-def next_server_reason(path: str, added: list[tuple[int, str]]) -> str | None:
-    """The authz reason when a changed path of a Next.js app is a server surface: a Server
-    Action file (by name, or holding a `"use server"` line) or a Route Handler. A skipped path
-    is never one; under an App Router tree `tests`/`e2e` folders are URL segments, so only the
-    file-name skips apply there."""
-    name = PurePosixPath(path).name
-    in_app = re.search(r"(?:^|/)src/app/", path) is not None
-    if (skipped_by_name(path) if in_app else skipped(path)):
+def disk_lines(path: str, tracked: set[str], top: str) -> list[str]:
+    """The file's lines on disk. With a repository top (a Next.js install), a tracked path is
+    read from it, since git names it from the top; otherwise it is read from the cwd."""
+    return read_lines(str(Path(top) / path) if top and path in tracked else path)
+
+
+def project_path(path: str, prefix: str) -> str | None:
+    """The path relative to the project folder, from its repository-top form (None when it
+    lies outside the project)."""
+    return path[len(prefix):] if path.startswith(prefix) else None
+
+
+def next_path_reason(rel: str, path: str, anchors: tuple[str, ...]) -> tuple[str, bool] | None:
+    """The reason when a project path is the session helper, the proxy or the config of a
+    Next.js app at the project root or an app root, and whether it also arms `session`."""
+    for anchor in anchors:
+        if not rel.startswith(anchor):
+            continue
+        rest = rel[len(anchor):]
+        if NEXT_SESSION.fullmatch(rest):
+            return f"Next.js session helper: {path}", True
+        if NEXT_PROXY.fullmatch(rest):
+            return f"Next.js proxy: {path}", True
+        if NEXT_CONFIG.fullmatch(rest):
+            return f"Next.js config: {path}", False
+    return None
+
+
+def next_server_reason(path: str, rel: str | None, added: list[tuple[int, str]], disk: list[str],
+                       anchors: tuple[str, ...]) -> str | None:
+    """The authz reason when a changed path of a Next.js app is a server surface: the session
+    helper, the proxy or the config, a Server Action file (by name, or holding a `"use server"`
+    line) or a Route Handler. A path outside the project or skipped is never one; under an App
+    Router tree `tests`/`e2e` folders are URL segments, so only the file-name skips apply there."""
+    if rel is None:
         return None
-    if (name in ("actions.ts", "actions.tsx") or name.endswith(".actions.ts")
-            or NEXT_ROUTE.search(path)
-            or any(USE_SERVER.match(line.strip()) for line in read_lines(path))
+    name = PurePosixPath(rel).name
+    in_app = re.search(r"(?:^|/)src/app/", rel) is not None
+    if (skipped_by_name(rel) if in_app else skipped(rel)):
+        return None
+    found = next_path_reason(rel, path, anchors)
+    if found:
+        return found[0]
+    if (name in ACTION_NAMES or name.endswith(tuple(f".{n}" for n in ACTION_NAMES))
+            or NEXT_ROUTE.search(rel)
+            or any(USE_SERVER.match(line.strip()) for line in disk)
             or any(USE_SERVER.match(text.strip()) for _, text in added)):
         return f"Next.js server surface: {path}"
+    for number, text in added:
+        line = text.strip()
+        if line.startswith(COMMENT_PREFIXES):
+            continue
+        if USE_CACHE.match(line) or "unstable_cache(" in line.split("//", 1)[0]:
+            return f"Next.js cache: {path}:{number}"
     return None
 
 
@@ -163,19 +215,21 @@ def session_reason(path: str, number: int, text: str, lines: list[str]) -> str |
     return None
 
 
-def io_reason(path: str, number: int, text: str) -> str | None:
+def io_reason(path: str, number: int, text: str, rel: str) -> str | None:
     for trigger in IO_TRIGGERS:
         if trigger in text:
             return f"`{trigger}` at {path}:{number}"
     match = IO_PATTERN.search(text)
     if match:
         return f"`{match.group(0)}` at {path}:{number}"
-    if "z.object(" in text and boundary_schema(path):
+    if "z.object(" in text and boundary_schema(rel):
         return f"`z.object(` in a boundary schema at {path}:{number}"
     return None
 
 
 def select(base: str) -> dict[str, object]:
+    global PIN_RELATIVE
+    PIN_RELATIVE = NEXT_MARKER.is_file()
     try:
         config = project_config.load_strict(os.getcwd())
     except project_config.ConfigError as error:
@@ -189,21 +243,43 @@ def select(base: str) -> dict[str, object]:
     roots = getattr(config, "server_roots", None)
     if roots is None:
         refuse("the project_config.py reader has no server_roots: merge project_config.py.new")
-    paths, added, removed = changed(base)
+    next_install = NEXT_MARKER.is_file()
+    top = git("rev-parse", "--show-toplevel").strip() if next_install else ""
+    prefix = git("rev-parse", "--show-prefix").strip() if next_install else ""
+    paths, added, removed, tracked = changed(base, prefix)
+    anchors = ("",) + tuple(f"{root}/" for root in getattr(config, "app_roots", ()))
     reasons: dict[str, str] = {}
+    rels = {path: project_path(path, prefix) for path in paths}
     for path in paths:
-        root = next((r for r in roots if path == r or path.startswith(r + "/")), None)
+        where = rels[path] if next_install else path
+        root = None if where is None else next(
+            (r for r in roots if where == r or where.startswith(r + "/")), None)
         if root is not None:
             reasons.setdefault("authz", f"server root `{root}`: {path}")
             break
-    if "authz" not in reasons and NEXT_MARKER.is_file():
+    if "authz" not in reasons and next_install:
         for path in paths:
-            found = next_server_reason(path, added.get(path, []))
+            found = next_server_reason(path, rels[path], added.get(path, []),
+                                       disk_lines(path, tracked, top), anchors)
             if found:
                 reasons["authz"] = found
                 break
+    if next_install:
+        for path in paths:
+            rel = rels[path]
+            if rel is None or skipped(rel):
+                continue
+            hit = next_path_reason(rel, path, anchors)
+            if hit and hit[1]:
+                reasons["session"] = hit[0]
+                break
     for path in paths:
-        if skipped(path):
+        rel = rels[path] if next_install else path
+        if rel is None:
+            rel = path
+            if skipped(path):
+                continue
+        elif skipped(rel):
             continue
         word = next((w for w in PATH_WORDS if w in path), None)
         if word:
@@ -214,12 +290,12 @@ def select(base: str) -> dict[str, object]:
                 continue
             if "session" not in reasons:
                 if lines_of is None:
-                    lines_of = read_lines(path)
+                    lines_of = disk_lines(path, tracked, top)
                 found = session_reason(path, number, text, lines_of)
                 if found:
                     reasons["session"] = found
             if "input-output" not in reasons:
-                found = io_reason(path, number, text)
+                found = io_reason(path, number, text, rel)
                 if found:
                     reasons["input-output"] = found
         if "session" not in reasons:

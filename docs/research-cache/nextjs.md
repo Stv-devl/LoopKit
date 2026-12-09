@@ -1,6 +1,6 @@
 ---
 topic: nextjs
-checked: 2026-12-07
+checked: 2026-12-08
 stability: volatile
 sources:
   - https://registry.npmjs.org/next/latest
@@ -14,10 +14,17 @@ sources:
   - https://nextjs.org/docs/app/guides/caching-without-cache-components
   - https://nextjs.org/docs/app/getting-started/error-handling
   - https://nextjs.org/docs/app/guides/migrating/app-router-migration
+  - https://nextjs.org/docs/app/api-reference/file-conventions/proxy
+  - https://nextjs.org/docs/app/getting-started/proxy
+  - https://nextjs.org/docs/app/api-reference/directives/use-cache
+  - https://nextjs.org/docs/app/api-reference/config/next-config-js
+  - https://nextjs.org/docs/app/api-reference/config/next-config-js/serverActions
+  - https://nextjs.org/docs/app/api-reference/functions/unstable_cache
 ---
 
-Checked 2026-12-07. Next.js moves on its own schedule (16.x minors change flags),
-so re-check after 30 days. Docs pages carried `lastUpdated` 2026-10 to 2026-12.
+Sections 1-6 checked 2026-12-07; sections 7-11 checked 2026-12-08. Next.js moves on
+its own schedule (16.x minors change flags), so re-check after 30 days. Docs pages
+carried `lastUpdated` 2026-10 to 2026-12.
 
 ## 1. Version, App Router, Pages Router, bundler
 - Current stable: **Next.js 16.5.1** (npm `latest`). `engines.node >=20.9.0`;
@@ -66,7 +73,8 @@ so re-check after 30 days. Docs pages carried `lastUpdated` 2026-10 to 2026-12.
   behind `<Suspense>` or the dev overlay flags a blocking route. Default render model
   is Partial Prerendering. `cacheComponents` and `partialPrefetching` are config
   flags in `next.config.ts` (both slated to become always-on next major). Docs do
-  not use the word "stable" for `'use cache'`; it is the documented primary model.
+  not use the word "stable" for `'use cache'`; it is the documented primary model
+  (but see section 8: its version history says "stabilized" in v16.0.0).
 - Stable (no `unstable_` prefix since 16.0): `cacheLife`, `cacheTag` from
   `next/cache`. `revalidatePath` and `revalidateTag` exist; **`revalidateTag` now
   requires a 2nd argument** (a cacheLife profile, e.g. `revalidateTag('posts','max')`),
@@ -134,11 +142,82 @@ so re-check after 30 days. Docs pages carried `lastUpdated` 2026-10 to 2026-12.
   Codemod: `@next/codemod next-lint-to-eslint-cli`. With TypeScript 7,
   `eslint-config-next` still needs the TS 6 compiler API (alias setup in docs).
 
+## 7. `proxy` file location, extensions, `middleware` alias (fetched 2026-12-08)
+- Location: "Create a `proxy.ts` (or `.js`) file in the project root, or inside
+  `src` if applicable, so that it is located at the same level as `pages` or
+  `app`." So with `--src-dir`, `src/proxy.ts` (beside `src/app`); NOT repo root.
+  Root `proxy.ts` is for non-src layouts. One proxy file per project.
+- Extensions: `.ts` and `.js` named. With a custom `pageExtensions` (e.g. `.page.ts`)
+  the file is `proxy.page.ts`. `.mjs`/`.cjs` for proxy: not stated.
+- Export: a single function, default export or named `proxy`; optional
+  `export const config = { matcher }`. Runtime is Node.js by default; a `runtime`
+  config in proxy THROWS.
+- `middleware`: docs say "The `middleware` file convention is deprecated and has
+  been renamed to `proxy`" (v16.0.0 version history: "Middleware is deprecated and
+  renamed to Proxy"). Codemod `npx @next/codemod@canary middleware-to-proxy .`
+  renames file and function. The docs do NOT say whether `middleware.ts` is still
+  loaded or ignored in 16.x: "deprecated" implies still honoured, unverified.
+- Proxy does not apply directive transforms: `'use cache'` and `'use server'` have
+  no effect there, and `fetch` cache options do not cache. Server Function calls are
+  POSTs to the route's own path, so a matcher excluding a path also skips Proxy for
+  Server Actions on it; docs: verify auth in each Server Function, not Proxy alone.
+
+## 8. `'use cache'` variants and placement (fetched 2026-12-08)
+- Exact spellings that exist: `'use cache'`, `'use cache: private'`,
+  `'use cache: remote'` (each has its own docs page under
+  `/docs/app/api-reference/directives/`: `use-cache-private`, `use-cache-remote`).
+  Roles per the `use cache` page: `remote` = platform-provided dedicated cache
+  handler (Redis/KV), network roundtrip, platform fees; `private` = "very rarely,
+  for compliance requirements or when you can't refactor to pass runtime data as
+  arguments" (it is the variant that may read runtime request APIs). Details of the
+  two sub-pages were NOT opened.
+- Placement: top of a file (every export becomes cached and MUST be async) or
+  inline as the first statement of an async function or component. Cached functions
+  and components must be async. Needs `cacheComponents: true`.
+- Version history: v15.0.0 introduced experimental; v16.0.0 "stabilized and enabled
+  with the Cache Components feature".
+- Constraints: no `cookies()`/`headers()`/`searchParams` inside (error
+  `next-request-in-use-cache`); args and return values must be serializable;
+  thrown errors lose custom class/props across the boundary (return `{ ok:false,
+  code }` instead).
+
+## 9. `next.config` file names (fetched 2026-12-08)
+- Documented: `next.config.js` (CJS or ESM per package type), `next.config.mjs`,
+  `next.config.ts`. Doc text: "`next.config` with the `.cjs` or `.cts` extensions are
+  currently **not** supported." `.mts`: not mentioned. Config may export a function
+  `(phase, { defaultConfig })`, sync or async. The page's own `lastUpdated` is
+  2025-11-04, older than the others.
+
+## 10. `serverActions.allowedOrigins` (fetched 2026-12-08)
+- Exists, still **experimental**: `experimental.serverActions.allowedOrigins`
+  (also `experimental.serverActions.bodySizeLimit`, default 1MB). Doc: "remain
+  experimental and must be configured under `experimental.serverActions`". Not top-level.
+- Controls the Server Action CSRF check: Next.js compares the host of the request's
+  `Origin` header with `x-forwarded-host` (or `host` when absent); a mismatch is
+  rejected unless the origin host matches an `allowedOrigins` entry. **Requests with
+  no `Origin` header bypass the comparison.** Runs in production as well as dev.
+- Matching: only the `host` (hostname plus `:port` if present) is compared; `*` =
+  exactly one label, `**` = one or more labels (only at pattern start); no partial
+  wildcards; ports cannot be wildcarded. `*.x.com` does not match bare `x.com`.
+- Separate from top-level `allowedDevOrigins` (dev-server assets/endpoints only).
+
+## 11. `unstable_cache` (fetched 2026-12-08)
+- Still exported from `next/cache` and documented in 16.x (page `lastUpdated`
+  2026-12-03). Not marked deprecated; the note says `use cache` "replaces this API
+  in Next.js 16" for most uses and recommends migrating. Keep it for non-`fetch`
+  data that must persist across deployments when `use cache` entries are not reused
+  (e.g. webpack builds), since `use cache` keys include build ID / `deploymentId`.
+  Version history lists only v14.0.0 introduction. Cannot read `cookies()`/`headers()`,
+  call `connection()`, or call `revalidateTag`/`updateTag`/`revalidatePath` inside.
+
 ## Not found
 - No page read states the Pages Router is deprecated or "maintained". Only
   co-existence is documented.
 - Exact `server-only` client-import error message text: docs say "build-time error".
-- Whether `'use cache'` is labelled "stable": not stated; only `cacheLife`/`cacheTag`
-  are explicitly stable.
 - Server Actions input-validation guidance beyond "verify auth in every function":
   the Data Security guide was not opened.
+- Whether `middleware.ts` is still loaded (deprecated alias) or ignored in 16.x:
+  the proxy pages say only "deprecated and renamed". Would need the source or a
+  16.x release note / upgrade guide section.
+- Whether `proxy.mjs`/`proxy.cjs` or `next.config.mts` are accepted: not stated.
+- Contents of the `use cache: private` and `use cache: remote` pages: not opened.

@@ -1,0 +1,32 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "N4",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/kit-audit-surface.py",
+      "line": 277,
+      "problem": "in a Next install the general trigger loop now drops every changed path outside the project folder (rel is None -> continue), so trigger lines in a sibling tracked file are no longer scanned; the same layout without the marker still arms",
+      "scenario": "web_repo next, tracked repo-top packages/ui/Html.tsx gains `<div dangerouslySetInnerHTML={{ __html: x }} />` and `localStorage.setItem(\"token\", x);`, select from web/: [] where main 61cf947 and fix base 0120bfb returned [\"session\",\"input-output\"]",
+      "regression": true,
+      "status": "new",
+      "closure": "in a Next install the general loop keeps a path whose project path is None, skipping it on skipped(path) and passing the repo-top path to boundary_schema/io_reason, in-project paths keep the N3 behaviour; a case web_repo next + tracked packages/ui/Html.tsx with `<div dangerouslySetInnerHTML={{ __html: x }} />` added + selweb asserts [\"input-output\"] with reason `\\`dangerouslySetInnerHTML\\` at packages/ui/Html.tsx:2`, and A71, A90, A94 stay green"
+    },
+    {
+      "id": "M13",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/kit-audit-surface.py",
+      "line": 280,
+      "problem": "PATH_WORDS is still matched on the repo-top path, so a Next project folder whose name contains webhook or callback arms input-output on every changed file",
+      "scenario": "a Next project in apps/webhook-relay/: every ship arms input-output (over-arming only)",
+      "regression": false,
+      "status": "new",
+      "closure": "in a Next install PATH_WORDS is matched on the project path for in-project files, and a case in a folder named webhook-relay with a plain file change returns []"
+    }
+  ]
+}
