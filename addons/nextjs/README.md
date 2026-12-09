@@ -10,6 +10,17 @@ the client boundary and the authz surface) and the CI and ship gates are pass 3
 (done: the Next CI, the `NEXT_PUBLIC_*` bundle-secret scan, the Next `ci.md` and
 `tooling-config.md`).
 
+On a `critical` pass, `/loop:ship` arms the `authz` audit when the diff touches any of these:
+- a Server Action file (`actions.*`, `*.actions.*`, a `"use server"` line);
+- a Route Handler (`src/app/**/route.*`);
+- the session helper `src/lib/session.*`;
+- the proxy (`proxy.*` or `middleware.*`, at the project root or in `src/`);
+- `next.config.*`;
+- an added `'use cache'` directive or `unstable_cache(` call.
+
+The session helper and the proxy also arm `session`. A Server Component read, a
+repository or a gateway arms neither: the review's security dimension covers them.
+
 ## Install
 
 ```bash

@@ -1,0 +1,123 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "the in-scope repository-top read of the session window (2.1, :217) has no case; A42 passes already because its trigger is in the added line",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named case (subfolder project run from web/, tracked web/src/auth.ts with signOut above the hunk, added line form.reset();) expects session with reason `reset` near `signOut` at web/src/auth.ts:<n>, observed failing on the base",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-audit-surface.sh"
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "RED is observed only on A64; the suite exits at its first failure, so A79 (the subfolder use-server reproduction) is never seen red",
+      "p1_class": "d",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the RED step records A64, A79 and F1's case each observed failing against the base script",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-audit-surface.sh"
+    },
+    {
+      "id": "F6",
+      "severity": "Major",
+      "claim": "A64's getSessionUser contains the session trigger getSession, so A82 (Vite, expects []) would hold a session trigger and fail on base and GREEN alike",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "A64 and A82 name literal trigger-free contents (e.g. export async function currentUser() {}) and A82 is observed green against the base script",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-audit-surface.sh"
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "claim": "src/middleware.ts and next.config.js are not tested",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "a trailing comment mentioning unstable_cache( arms authz",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "project_path returning None for a tracked path outside the project has no case",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "claim": "the unconditional repository-top reads change a Vite subfolder output while Contracts says every new rule is marker-gated",
+      "p1_class": null,
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F8",
+      "severity": "Minor",
+      "claim": "A82 asserts surfaces only, not the empty-result reason",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F9",
+      "severity": "Minor",
+      "claim": "several fixtures give no literal contents",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

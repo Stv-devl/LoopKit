@@ -552,4 +552,303 @@ put src/app/admin/e2e/page.tsx 'import x from "y";' 'export default function Pag
 sel
 authz_on A63
 
+# ---- Next.js authz surfaces (nextjs-authz-surfaces) ----
+
+web_repo() {
+    new_repo
+    mkdir -p "$REPO/web/.claude"
+    cp "$REPO/.claude/project.json" "$REPO/web/.claude/project.json"
+    if [[ "${1:-}" == next ]]; then put web/.claude/skills/patterns/NEXTJS-ADDON.md '# Next.js addon'; fi
+}
+selweb() { OUT="$(env -C "$REPO/web" python3 -I "$SURFACE" select --base "$BASE")"; }
+reason_is() {
+    jq -e --arg s "$2" --arg r "$3" '.surfaces[] | select(.surface == $s) | .reason == $r' <<<"$OUT" >/dev/null \
+        || fail "$1" "$2 reason is not '$3' on $OUT"
+}
+
+# A64 without the marker, every new Next name, path and line arms nothing (Vite unchanged).
+new_repo
+put src/lib/session.ts 'export async function currentUser() {}'
+put src/proxy.ts 'export function proxy() {}'
+put middleware.ts 'export function proxy() {}'
+put next.config.ts 'export default {};'
+put src/app/p/page.tsx 'import x from "y";' '"use cache";'
+put src/app/api/x/route.jsx 'export async function GET() {}'
+put src/features/p/actions.js 'export async function a() {}'
+put src/features/p/user.ts 'const getUser = unstable_cache(async () => null);'
+put src/features/p/foo.actions.tsx 'export async function a() {}'
+sel
+surfaces A64 '[]'
+ok A64 '.reason == "no server root touched, no trigger line added (9 files)"'
+
+# A64.2 a Vite project in a subfolder keeps today's session-window read.
+web_repo
+put web/src/auth.ts 'export function signOut() {' '  api.logout();' '}'
+rebase_here
+add web/src/auth.ts 'form.reset();'
+selweb
+surfaces A64.2 '[]'
+
+# A65 a Next project in a subfolder reads the session window of a tracked file.
+web_repo next
+put web/src/auth.ts 'export function signOut() {' '  api.logout();' '}'
+rebase_here
+add web/src/auth.ts 'form.reset();'
+selweb
+surfaces A65 '["session"]'
+reason_is A65 session '`reset` near `signOut` at web/src/auth.ts:4'
+
+# A66 a Next project in a subfolder reads a tracked "use server" directive on disk.
+web_repo next
+put web/src/features/p/mutations.ts '"use server";' 'export async function save() {}'
+rebase_here
+add web/src/features/p/mutations.ts 'export async function remove() {}'
+selweb
+authz_on A66
+
+# A67 the session helper arms authz and session.
+next_repo
+put src/lib/session.ts 'export async function currentUser() {}'
+sel
+surfaces A67 '["authz","session"]'
+reason_is A67 authz 'Next.js session helper: src/lib/session.ts'
+reason_is A67 session 'Next.js session helper: src/lib/session.ts'
+
+# A68 a change to a tracked session helper arms authz and session.
+next_repo
+put src/lib/session.ts 'export async function currentUser() {}'
+rebase_here
+add src/lib/session.ts 'export const x = 1;'
+sel
+surfaces A68 '["authz","session"]'
+
+# A69 the session helper of a Next project in a subfolder arms authz and session.
+web_repo next
+put web/src/lib/session.ts 'export async function currentUser() {}'
+rebase_here
+add web/src/lib/session.ts 'export const x = 1;'
+selweb
+surfaces A69 '["authz","session"]'
+reason_is A69 authz 'Next.js session helper: web/src/lib/session.ts'
+
+# A70 the session helper under an app root arms authz and session.
+next_repo
+jq '.app_roots = ["frontend"]' "$REPO/.claude/project.json" >"$REPO/.claude/project.json.tmp"
+mv "$REPO/.claude/project.json.tmp" "$REPO/.claude/project.json"
+rebase_here
+put frontend/src/lib/session.ts 'export async function currentUser() {}'
+sel
+surfaces A70 '["authz","session"]'
+
+# A71 a session helper outside the project folder arms nothing.
+web_repo next
+put src/lib/session.ts 'export async function currentUser() {}'
+rebase_here
+add src/lib/session.ts 'export const x = 1;'
+selweb
+surfaces A71 '[]'
+
+# A72 src/proxy.ts arms authz and session.
+next_repo
+put src/proxy.ts 'export function proxy() {}'
+sel
+surfaces A72 '["authz","session"]'
+reason_is A72 authz 'Next.js proxy: src/proxy.ts'
+
+# A73 a root middleware.ts arms authz and session.
+next_repo
+put middleware.ts 'export function proxy() {}'
+sel
+surfaces A73 '["authz","session"]'
+
+# A74 src/middleware.ts arms authz and session.
+next_repo
+put src/middleware.ts 'export function proxy() {}'
+sel
+surfaces A74 '["authz","session"]'
+
+# A75 a proxy or session file below src/lib arms nothing.
+next_repo
+put src/lib/proxy.ts 'export const x = 1;'
+put src/lib/session/index.ts 'export const x = 1;'
+sel
+surfaces A75 '[]'
+
+# A76 next.config.ts arms authz only.
+next_repo
+put next.config.ts 'export default {};'
+sel
+surfaces A76 '["authz"]'
+reason_is A76 authz 'Next.js config: next.config.ts'
+
+# A77 next.config.mjs arms authz only.
+next_repo
+put next.config.mjs 'export default {};'
+sel
+surfaces A77 '["authz"]'
+
+# A78 next.config.js arms authz only.
+next_repo
+put next.config.js 'module.exports = {};'
+sel
+surfaces A78 '["authz"]'
+
+# A79 an added "use cache" directive arms authz.
+next_repo
+put src/app/projects/page.tsx 'import x from "y";' '"use cache";'
+sel
+authz_on A79
+reason_is A79 authz 'Next.js cache: src/app/projects/page.tsx:2'
+
+# A80 an added 'use cache: private' directive in a tracked page arms authz.
+next_repo
+put src/app/projects/page.tsx 'export default async function Page() {' '  return null;' '}'
+rebase_here
+add src/app/projects/page.tsx "'use cache: private'"
+sel
+authz_on A80
+
+# A81 an added unstable_cache call arms authz.
+next_repo
+put src/features/p/user.ts 'const getUser = unstable_cache(async () => null);'
+sel
+authz_on A81
+
+# A82 cache text in a comment, a trailing comment, a test file or docs arms nothing.
+next_repo
+put src/features/p/a.ts '// "use cache"'
+put src/x.test.ts '"use cache";'
+put docs/x.ts '"use cache";'
+put src/y.ts 'x(); // "use cache"'
+put src/z.ts 'x(); // unstable_cache('
+sel
+surfaces A82 '[]'
+
+# A83 a route.jsx Route Handler arms authz.
+next_repo
+put src/app/api/projects/route.jsx 'export async function GET() {}'
+sel
+authz_on A83
+
+# A84 a foo.actions.tsx file arms authz.
+next_repo
+put src/features/p/foo.actions.tsx 'export async function a() {}'
+sel
+authz_on A84
+
+# A85 an actions.js file arms authz.
+next_repo
+put src/features/p/actions.js 'export async function a() {}'
+sel
+authz_on A85
+
+# A86 an actions.jsx file arms authz.
+next_repo
+put src/features/p/actions.jsx 'export async function a() {}'
+sel
+authz_on A86
+
+# A87 a server root path does not hide the session helper: both surfaces arm.
+next_repo
+put server/x.py 'def x():' '    pass'
+put src/lib/session.ts 'export async function currentUser() {}'
+sel
+surfaces A87 '["authz","session"]'
+reason_is A87 session 'Next.js session helper: src/lib/session.ts'
+
+# A88 a "use cache" directive followed by a trailing comment still arms authz.
+next_repo
+put src/features/p/user.ts 'export const a = 1;' "  'use cache'; // cached per user"
+put src/app/projects/page.tsx 'export const b = 1;' '"use cache" /* tenant */'
+sel
+authz_on A88
+reason_is A88 authz 'Next.js cache: src/app/projects/page.tsx:2'
+
+# A89 a Next project in a subfolder still arms on a tracked "use server" file when git diff.relative is on.
+web_repo next
+put web/src/features/p/mutations.ts 'export async function save() {}'
+rebase_here
+put web/src/features/p/mutations.ts '"use server";' 'export async function save() {}'
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true selweb
+authz_on A89
+
+# A90 an untracked project file is kept when a repo-top file of the same relative path also changed.
+web_repo next
+put src/lib/session.ts 'export async function currentUser() {}'
+rebase_here
+add src/lib/session.ts 'export const x = 1;'
+put web/src/lib/session.ts 'export async function currentUser() {}'
+selweb
+surfaces A90 '["authz","session"]'
+
+# A91 a new untracked file under a server root of a Next project in a subfolder arms authz.
+web_repo next
+put web/server/x.py 'def x():' '    pass'
+selweb
+authz_on A91
+reason_is A91 authz 'server root `server`: web/server/x.py'
+
+# A92 a tracked file under a server root of a Next project in a subfolder arms authz.
+web_repo next
+put web/server/x.py 'def x():' '    pass'
+rebase_here
+add web/server/x.py 'def y():'
+selweb
+authz_on A92
+reason_is A92 authz 'server root `server`: web/server/x.py'
+
+# A93 an untracked boundary schema of a Next project in a subfolder arms input-output.
+web_repo next
+put web/shared/schemas/x.ts 'export const S = z.object({ a: z.string() });'
+selweb
+surfaces A93 '["input-output"]'
+
+# A94 an untracked docs file of a Next project in a subfolder stays skipped.
+web_repo next
+put web/docs/work/s/x.json '{"note": "localStorage.clear();"}'
+selweb
+surfaces A94 '[]'
+
+# A95 a non-Next project in a subfolder keeps the diff.relative reading: a tracked server-root file arms authz.
+web_repo
+jq '.server_roots = ["backend/app"]' "$REPO/web/.claude/project.json" >"$REPO/web/.claude/project.json.tmp"
+mv "$REPO/web/.claude/project.json.tmp" "$REPO/web/.claude/project.json"
+put web/backend/app/routes.py 'def a():' '    pass'
+rebase_here
+add web/backend/app/routes.py 'def b():'
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true selweb
+authz_on A95
+
+# A96 a "use cache" directive followed by a trailing comment arms authz, alone in its file.
+next_repo
+put src/features/p/user.ts 'export const a = 1;' "  'use cache'; // cached per user"
+sel
+authz_on A96
+reason_is A96 authz 'Next.js cache: src/features/p/user.ts:2'
+
+# A97 the session helper of a Next project in a subfolder arms authz and session when git diff.relative is on.
+web_repo next
+put web/src/lib/session.ts 'export async function currentUser() {}'
+rebase_here
+add web/src/lib/session.ts 'export const x = 1;'
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true selweb
+surfaces A97 '["authz","session"]'
+
+# A98 a tracked "use server" directive read from disk, outside the hunk, arms authz when git diff.relative is on.
+web_repo next
+put web/src/features/p/mutations.ts '"use server";' 'export async function save() {}'
+rebase_here
+add web/src/features/p/mutations.ts 'export async function remove() {}'
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true selweb
+authz_on A98
+
+# A99 a changed repo-top file outside the project folder of a Next install is still scanned for trigger lines.
+web_repo next
+put packages/ui/Html.tsx 'export const a = 1;'
+rebase_here
+add packages/ui/Html.tsx '<div dangerouslySetInnerHTML={{ __html: x }} />'
+selweb
+surfaces A99 '["input-output"]'
+reason_is A99 input-output '`dangerouslySetInnerHTML` at packages/ui/Html.tsx:2'
+
 echo 'audit-surface fixtures: green.'

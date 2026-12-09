@@ -1,0 +1,97 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "Major",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-audit-surface.sh",
+      "line": 759,
+      "problem": "the USE_CACHE code is fixed but A88 never evaluates the `//` form: page.tsx sorts first, arms, and the authz loop breaks before user.ts",
+      "scenario": "deleting the `//.*` alternative from USE_CACHE keeps A88 green",
+      "regression": false,
+      "status": "not-fixed",
+      "closure": "a separate next_repo holding only src/features/p/user.ts with `'use cache'; // cached per user` asserts authz with reason `Next.js cache: src/features/p/user.ts:2`"
+    },
+    {
+      "id": "R3",
+      "severity": "Major",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-audit-surface.sh",
+      "line": 766,
+      "problem": "the diff.relative pin is in place but only A89 runs under diff.relative=true; A69's shape (subfolder session helper) and the disk-read form of A66 are not run under it",
+      "scenario": "a regression on the session-path or disk-read path under diff.relative=true keeps the suite green",
+      "regression": false,
+      "status": "not-fixed",
+      "closure": "A69's shape run with GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true selweb returns [\"authz\",\"session\"], and an A66-shape case (\"use server\" read from disk, not in the hunk) under the same env returns authz"
+    },
+    {
+      "id": "N1",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/kit-audit-surface.py",
+      "line": 247,
+      "problem": "server_roots are matched against the repo-top path; untracked names now carry the prefix, so in a subfolder Next project a new file under a server root no longer arms authz (tracked ones already missed)",
+      "scenario": "web_repo next, server_roots [\"server\"], new untracked web/server/x.py, select from web/: [] where the fix base returned authz `server root`",
+      "regression": true,
+      "status": "new",
+      "closure": "in a Next install server_roots are matched on project_path(path, prefix); a case web_repo next + untracked web/server/x.py + selweb asserts authz with reason `server root \\`server\\`: web/server/x.py`, and a tracked variant (rebase_here, add web/server/x.py) asserts the same"
+    },
+    {
+      "id": "N2",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/kit-audit-surface.py",
+      "line": 66,
+      "problem": "`-c diff.relative=false` is applied to every install, not only Next, changing Vite/FastAPI output (spec Scope OUT, plan Vigilance: gated on the marker)",
+      "scenario": "non-Next project in proj/, server_roots [\"backend/app\"], diff.relative=true, tracked proj/backend/app/routes.py changed, run from proj/: [] where the base returned authz",
+      "regression": true,
+      "status": "new",
+      "closure": "the pin applies only when the Next marker exists; a non-Next web_repo case with roots [\"backend/app\"], tracked web/backend/app/routes.py changed after rebase_here, run under GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true selweb asserts authz, and A89 stays green"
+    },
+    {
+      "id": "N3",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/kit-audit-surface.py",
+      "line": 268,
+      "problem": "the general trigger loop applies skipped()/boundary_schema() to the repo-top path, which untracked names in a subfolder Next project now carry: a new boundary schema is missed and untracked docs/ and .claude/ files are no longer skipped",
+      "scenario": "web_repo next: untracked web/shared/schemas/x.ts with z.object( returns [] (base input-output); untracked web/docs/work/s/x.json mentioning localStorage arms session (base [])",
+      "regression": true,
+      "status": "new",
+      "closure": "in a Next install the generic loop skips on project_path (None or skipped) and passes it to boundary_schema, reasons keep the repo-top path; two cases in web_repo next: untracked web/shared/schemas/x.ts with `export const S = z.object({ a: z.string() });` asserts [\"input-output\"], untracked web/docs/work/s/x.json with `{\"note\": \"localStorage.clear();\"}` asserts []"
+    },
+    {
+      "id": "M11",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/kit-audit-surface.py",
+      "line": 54,
+      "problem": "USE_CACHE still misses `'use cache' /* a */ // b` and a `/*` comment closed on a later line",
+      "scenario": "either form ships a cached server surface unaudited",
+      "regression": false,
+      "status": "new",
+      "closure": "a case per form returns authz with the Next.js cache reason"
+    },
+    {
+      "id": "M12",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/kit-audit-surface.py",
+      "line": 242,
+      "problem": ".strip() on --show-prefix now also builds the untracked names (M6 extended to untracked paths)",
+      "scenario": "a first folder name starting with whitespace gives a wrong prefix for every path",
+      "regression": false,
+      "status": "new",
+      "closure": "rev-parse output loses its trailing newline only"
+    }
+  ]
+}
