@@ -1,0 +1,32 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "N1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/kit-attempts.py",
+      "line": 73,
+      "problem": "a non-UTF-8 board raises UnicodeDecodeError (a ValueError, not an OSError): traceback and exit 1 at the ceiling",
+      "scenario": "docs/product/backlog.md saved as latin-1 with an 0xE9 byte, third fail with --board/--unit: traceback, no JSON, exit 1",
+      "regression": false,
+      "status": "new",
+      "closure": "a non-UTF-8 board at the ceiling warns on stderr and keeps the JSON and exit 3"
+    },
+    {
+      "id": "N2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/kit-attempts.py",
+      "line": 86,
+      "problem": "a unit holding a newline prints the warning on two stderr lines",
+      "scenario": "--unit $'a\\nb' at the ceiling: stderr has two lines",
+      "regression": false,
+      "status": "new",
+      "closure": "the warning stays one line whatever the unit holds"
+    }
+  ]
+}

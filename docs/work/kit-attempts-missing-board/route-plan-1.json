@@ -1,0 +1,71 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "acceptance criterion 4 'below the ceiling nothing touches the board' is mapped to no case: no existing or planned case runs a below-ceiling fail with --board/--unit",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named case runs fail ... --board \"$BOARD\" --unit 'Example bug' at counts 1 and 2, asserts exit 0, .blocked == false and $BOARD byte-identical, mapped to criterion 4",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    },
+    {
+      "id": "F2",
+      "severity": "Minor",
+      "claim": "criteria 1-2 say one stderr line; MB1-MB3 assert substrings only, never exactly one line",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "claim": "MB3 asserts no stdout JSON; attempts count is asserted only in MB1",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "research open question 1 not carried; open question 2 narrowed to read-only OSError without saying so (a write-time OSError still crashes)",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "the unit warning must not reuse {unit!r}: repr switches to double quotes on an apostrophe, unstable against the documented 'unit' shape",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

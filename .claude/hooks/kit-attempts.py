@@ -66,8 +66,15 @@ def clear(path: Path, gate: str) -> None:
     log_health("pass", gate, "", datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
 
 
-def block_board(path: Path, unit: str, gate: str, reason: str) -> None:
-    lines = path.read_text(encoding="utf-8").splitlines()
+def block_board(path: Path, unit: str, gate: str, reason: str) -> str | None:
+    """Mark the unit's state cell BLOCKED. Return None once written, or why nothing was written:
+    an absent or unreadable board, or a unit not matched exactly once."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return f"board {path} not found"
+    except OSError as error:
+        return f"board {path} unreadable: {type(error).__name__}"
     matches = []
     for index, line in enumerate(lines):
         if not line.startswith("|"):
@@ -76,13 +83,14 @@ def block_board(path: Path, unit: str, gate: str, reason: str) -> None:
         if len(cells) >= 5 and cells[0] == unit:
             matches.append((index, cells))
     if len(matches) != 1:
-        raise ValueError(f"board unit must match exactly once: {unit!r} matched {len(matches)}")
+        return f"unit '{unit}' matched {len(matches)} board lines"
     index, cells = matches[0]
     cells[3] = f"BLOCKED — {gate} failed 3x : {reason}"
     lines[index] = "| " + " | ".join(cells) + " |"
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     temporary.replace(path)
+    return None
 
 
 def clean_prefix(prefix: tuple[str, ...]) -> bool:
@@ -146,7 +154,9 @@ def main() -> int:
     if count >= CEILING and (args.board or args.unit):
         if not args.board or not args.unit:
             parser.error("--board and --unit must be provided together")
-        block_board(args.board, args.unit, args.gate, args.reason)
+        skipped = block_board(args.board, args.unit, args.gate, args.reason)
+        if skipped is not None:
+            print(f"kit-attempts: {skipped}, unit not marked BLOCKED", file=sys.stderr)
     print(json.dumps({"gate": args.gate, "count": count, "ceiling": CEILING,
                       "blocked": count >= CEILING, "reason": args.reason}))
     return 3 if count >= CEILING else 0

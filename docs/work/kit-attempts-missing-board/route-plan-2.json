@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F6",
+      "severity": "Major",
+      "claim": "the rewritten Contracts adds a write-OSError degrade branch that no case tests, and leaves the temp file's fate open",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": "the write branch is removed from Contracts and open question 2 is recorded as answered 'read only'",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "claim": "Vigilance says read-only catch while Contracts and another Vigilance line say read and write degrade",
+      "p1_class": null,
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}
