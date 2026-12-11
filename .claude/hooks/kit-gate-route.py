@@ -95,6 +95,21 @@ def gate_dir(argument: str) -> tuple[GateDir, Path]:
     return GateDir(parts[2], directory), Path(*parts)
 
 
+def enter_root(argument: str) -> None:
+    """Move to the top level of the work tree containing cwd when `docs/work/<slug>` is not a
+    directory from cwd, so the path is read and every git call runs there; a cwd outside any work
+    tree is left as it is."""
+    gate, _ = gate_dir(argument)
+    if gate.directory.is_dir():
+        return
+    result = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
+    )
+    top = result.stdout.strip()
+    if result.returncode == 0 and top and Path(top).resolve() != Path.cwd().resolve():
+        os.chdir(top)
+
+
 def write_atomic(path: Path, text: str) -> None:
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     temporary.write_text(text, encoding="utf-8")
@@ -603,6 +618,7 @@ def main() -> int:
     commands.add_parser("route").add_argument("input")
     args = parser.parse_args()
     try:
+        enter_root(args.input if args.command == "route" else args.plan)
         if args.command == "snapshot":
             return command_snapshot(args.plan)
         if args.command == "diff":

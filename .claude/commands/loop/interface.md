@@ -61,7 +61,7 @@ nothing here calls Impeccable directly, and a skipped step invokes neither.
    proposals into downstream prompts.
 
    (`blocked` → stop: `/loop:orchestrate` Phase 0 step 2.)
-   **In `auto`** (`python3 .claude/hooks/loop-record.py --mode` prints `auto`) the pick is
+   **In `auto`** (`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto`) the pick is
    final here: the main thread's front-runner (economy, 2 alternatives), or the
    `designer` judge on a `critical` profile; write the reasons in `design.md`. Then
    no canvas render (step 4) and no gate (step 5): the contract was already taken at the

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Usage: loop-pr-state.sh [--chain] <branch>
+# Usage: loop-pr-state.sh [--chain] <branch> [<branch>…]
 #
-# The closing rule of a pass whose PR awaits merge (docs/specs/loop-to-pr.md, step 6). Prints
-# exactly one word and exits 0:
+# The closing rule of a pass whose PR awaits merge (docs/specs/loop-to-pr.md, step 6). With one
+# branch, prints exactly one word and exits 0; with several, prints one `<branch> <word>` line per
+# branch, in argument order, and exits 0:
 #   open              the PR is open
 #   closable          merged into the default branch
 #   stacked:<base>    merged into another feature branch (without --chain)
@@ -21,15 +22,33 @@ if [[ "${1:-}" == --chain ]]; then
     chain=1
     shift
 fi
-if [[ $# -ne 1 || -z "$1" || "$1" == -* ]]; then
-    echo "usage: loop-pr-state.sh [--chain] <branch>" >&2
+usage() {
+    echo "usage: loop-pr-state.sh [--chain] <branch> [<branch>…]" >&2
     exit 2
-fi
+}
+[[ $# -ge 1 ]] || usage
+for arg in "$@"; do
+    [[ -n "$arg" && "$arg" != -* ]] || usage
+done
 
-command -v gh >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || { echo unknown; exit 0; }
+# report <branch> <word>: the bare word for a single branch, `<branch> <word>` for several.
+report() {
+    if [[ $# -eq 2 && $multi -eq 1 ]]; then echo "$1 $2"; else echo "$2"; fi
+}
+multi=0
+[[ $# -gt 1 ]] && multi=1
+
+# all_unknown <branch>…: the preflight failed, every branch reports `unknown`.
+all_unknown() {
+    local b
+    for b in "$@"; do report "$b" unknown; done
+    exit 0
+}
+
+command -v gh >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || all_unknown "$@"
 
 default="$(gh repo view --json defaultBranchRef 2>/dev/null | jq -r '.defaultBranchRef.name // empty' 2>/dev/null)"
-[[ -n "$default" ]] || { echo unknown; exit 0; }
+[[ -n "$default" ]] || all_unknown "$@"
 
 # pr_fields <branch>: "<state>\t<base>\t<mergedAt>", `none`, or `unknown`.
 pr_fields() {
@@ -48,39 +67,44 @@ pr_fields() {
     [[ -n "$out" ]] && echo "$out" || echo unknown
 }
 
-branch="$1"
-merged_at=""
-hops=0
-while :; do
-    fields="$(pr_fields "$branch")"
-    if [[ "$fields" == none || "$fields" == unknown ]]; then
-        [[ $hops -eq 0 ]] && echo "$fields" || echo "stacked:$branch"
-        exit 0
-    fi
-    IFS=$'\t' read -r state base at <<<"$fields"
-    case "$state" in
-        OPEN) echo open; exit 0 ;;
-        CLOSED) echo closed; exit 0 ;;
-        MERGED) ;;
-        *) echo unknown; exit 0 ;;
-    esac
-    if [[ $hops -gt 0 && ( -z "$at" || -z "$merged_at" || ! "$merged_at" < "$at" ) ]]; then
-        echo "orphaned:$branch"
-        exit 0
-    fi
-    if [[ "$base" == "$default" ]]; then
-        echo closable
-        exit 0
-    fi
-    if [[ $chain -eq 0 ]]; then
-        echo "stacked:$base"
-        exit 0
-    fi
-    hops=$((hops + 1))
-    if [[ $hops -gt 20 ]]; then
-        echo unknown
-        exit 0
-    fi
-    merged_at="$at"
-    branch="$base"
+# pr_word <branch>: the one word for this branch, its hop count and merge time starting fresh.
+pr_word() {
+    local branch="$1" merged_at="" hops=0 fields state base at
+    while :; do
+        fields="$(pr_fields "$branch")"
+        if [[ "$fields" == none || "$fields" == unknown ]]; then
+            [[ $hops -eq 0 ]] && echo "$fields" || echo "stacked:$branch"
+            return
+        fi
+        IFS=$'\t' read -r state base at <<<"$fields"
+        case "$state" in
+            OPEN) echo open; return ;;
+            CLOSED) echo closed; return ;;
+            MERGED) ;;
+            *) echo unknown; return ;;
+        esac
+        if [[ $hops -gt 0 && ( -z "$at" || -z "$merged_at" || ! "$merged_at" < "$at" ) ]]; then
+            echo "orphaned:$branch"
+            return
+        fi
+        if [[ "$base" == "$default" ]]; then
+            echo closable
+            return
+        fi
+        if [[ $chain -eq 0 ]]; then
+            echo "stacked:$base"
+            return
+        fi
+        hops=$((hops + 1))
+        if [[ $hops -gt 20 ]]; then
+            echo unknown
+            return
+        fi
+        merged_at="$at"
+        branch="$base"
+    done
+}
+
+for b in "$@"; do
+    report "$b" "$(pr_word "$b")"
 done

@@ -5860,6 +5860,40 @@ run_loop_to_pr_step6_cases() {
     rm -rf "$tmp"
 }
 
+# lp_usage <id> <args…>: loop-pr-state.sh refuses the arguments with exit 2 and an empty stdout.
+lp_usage() {
+    local id="$1" out code
+    shift
+    CASES=$((CASES + 1))
+    set +e
+    out="$("$PROJECT_ROOT/.claude/scripts/loop-pr-state.sh" "$@" 2>/dev/null)"
+    code=$?
+    set -e
+    [[ "$code" -eq 2 && -z "$out" ]] || fail loop-pr-state.sh "$id" "expected usage exit 2 and no stdout, got '$out' exit $code"
+}
+
+# MPS1-MPS5 (kit-paths-from-root): several branches in one call, one '<branch> <word>' line each.
+run_pr_state_multi_cases() {
+    local tmp s
+    tmp="$(mktemp -d)"
+    s="$tmp/multi"; lp_pr_shim "$s"
+    lp_pr "$s" feat/s1 MERGED feat/a 2026-11-19T10:00:00Z
+    lp_pr "$s" feat/a MERGED main 2026-11-19T11:00:00Z
+    lp_pr "$s" feat/s2 OPEN main
+    lp_state MPS1 "$s" $'feat/s1 closable\nfeat/s2 open' --chain feat/s1 feat/s2
+    lp_state MPS2 "$s" $'feat/s2 open\nfeat/s1 stacked:feat/a' feat/s2 feat/s1
+    lp_state MPS3 "$s" $'feat/s1 closable\nfeat/s9 none' --chain feat/s1 feat/s9
+    : >"$s/gh/fail"
+    lp_state MPS4 "$s" $'feat/s1 unknown\nfeat/s2 unknown' feat/s1 feat/s2
+    rm -f "$s/gh/fail"
+    printf '4\n' >"$s/gh/pr-feat_s1.exit"; printf 'gh: To get started with GitHub CLI, please run:  gh auth login\n' >"$s/gh/pr-feat_s1.err"
+    lp_state MPS4.2 "$s" $'feat/s1 unknown\nfeat/s2 open' feat/s1 feat/s2
+    lp_usage MPS5 feat/s1 -x
+    lp_usage MPS5.2 --chain feat/s1 --chain
+    lp_usage MPS5.3 --chain
+    rm -rf "$tmp"
+}
+
 # LP48 (loop-to-pr hash producer): case-hash.sh prints the sha256 of its one argument, nothing
 # else; any other arity exits 2 with an empty stdout; it writes no file.
 run_loop_to_pr_hash_cases() {
@@ -9166,6 +9200,7 @@ if [[ "${1:-}" == --lp-only ]]; then
     run_loop_to_pr_review5_cases
     run_loop_to_pr_review6_cases
     run_loop_to_pr_step6_cases
+    run_pr_state_multi_cases
     run_loop_to_pr_step5_cases
     run_loop_to_pr_step4_cases
     run_unfrozen_removal_cases
@@ -9217,6 +9252,7 @@ if [[ "${1:-}" != --fixtures-only ]]; then
     run_loop_to_pr_step4_cases
     run_loop_to_pr_step5_cases
     run_loop_to_pr_step6_cases
+    run_pr_state_multi_cases
     run_loop_to_pr_hash_cases
     run_loop_to_pr_review3_cases
     run_loop_to_pr_review4_cases

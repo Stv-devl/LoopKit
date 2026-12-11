@@ -1,0 +1,6 @@
+- [correctness] .claude/hooks/prevent-destructive-commands.sh:1117 — when the deny comes from the command's shape and the cwd is already the root, the hint prints the same path twice and points at the cwd, which is not the problem (minor)
+- [correctness] .claude/commands/loop/plan.md:73 — the parenthetical no longer parses: 'is not auto' attaches to the call, not to its output (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:2123 — PK73 accepts any occurrence of the word alone on the line, not the own-Bash-call wording (minor)
+- [tests] .claude/hooks/test-hooks.sh:5864 — lp_usage runs loop-pr-state.sh without the LP_SHIM PATH (minor)
+- [correctness] .claude/hooks/prevent-destructive-commands.sh:1118 — the .claude/worktrees/* match also accepts a registered worktree nested deeper (.claude/worktrees/a/b), which kit_cwd_ok refuses (minor)
+- [correctness] .claude/hooks/prevent-destructive-commands.sh:1120 — a GUARD_AUTO_TREE with an embedded newline makes grep -F read each line as its own pattern (minor)

@@ -2118,6 +2118,19 @@ rfc1_same() {
 pk RFC1 rfc1_same
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK71: failing, see above' >&2; exit 1; }
 
+# PK73-PK74 (kit-paths-from-root): `loop-record.py --mode` is said to run alone on every line that
+# names it, and the closing checks show the multi-branch loop-pr-state.sh call.
+pk73_alone() {
+    local f="$ROOT/.claude/commands/loop/$1" lines
+    lines="$(grep -F -- 'python3 .claude/hooks/loop-record.py --mode' "$f")" || return 1
+    ! grep -vF -- 'alone' <<<"$lines" | grep -q .
+}
+for f in plan.md review.md interface.md orchestrate.md; do pk "PK73 $f" pk73_alone "$f"; done
+for f in orchestrate.md tracks.md; do
+    pk "PK74 $f" has "$ROOT/.claude/commands/loop/$f" 'loop-pr-state.sh --chain <branch> <branch>…'
+done
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'PK73-PK74: failing, see above' >&2; exit 1; }
+
 # NC1-NC5 (nextjs-ci): one bundle-secret pattern for VITE_ and NEXT_PUBLIC_, and the Next CI.
 nc_core="$ROOT/templates/github/ci.yml"
 nc_next="$ROOT/addons/nextjs/github/ci.yml"
