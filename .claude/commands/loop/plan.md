@@ -70,7 +70,7 @@ You **do not write code here**.
    off the path cannot disagree with it. Deriving it again from the entry artifact
    would.
 
-   **`## Pour toi`, written in `moi` only** (`python3 .claude/hooks/loop-record.py --mode`
+   **`## Pour toi`, written in `moi` only** (`python3 .claude/hooks/loop-record.py --mode` alone in its own Bash call
    is not `auto`): the user's 3-minute view, in French, first after the header, so it
    is read before anything else. Write it last, once `## Files` is settled: its tree lists exactly the paths of `## Files`,
    no more, no less. Business language, one short note per line, no line starting
@@ -153,7 +153,7 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    plan. After each pass, rewrite the handoff state line (`/loop:orchestrate`,
    "Automatic checkpoints"); after the gate of step 7 too.
 7. **TEST PLAN GATE — stop and ask the user** (`moi`). **In `auto`**
-   (`python3 .claude/hooks/loop-record.py --mode` prints `auto`; `blocked` → stop, `/loop:orchestrate`
+   (`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto`; `blocked` → stop, `/loop:orchestrate`
    Phase 0 step 2) nobody is asked: one fresh
    `arbiter` takes the whole gate — the test plan against the spec's Acceptance criteria
    and Business logic, the expected values' sources and the order, the open questions

@@ -1,0 +1,71 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/prevent-destructive-commands.sh",
+      "line": 1114,
+      "problem": "the kit-cwd hint takes GUARD_AUTO_TREE (rev-parse --show-toplevel of the cwd) as the root to aim at without checking it is the project root or a registered worktree",
+      "scenario": "cwd = an unregistered nested git tree such as a cp -r copy of a linked worktree under .claude/worktrees/copy, command bash .claude/hooks/test-hooks.sh → the deny says the root to aim at is that same refused folder; cd <it> && bash ... is denied again",
+      "regression": false,
+      "status": "new",
+      "closure": "a shell-guard fixture row with setup kitwt, cwd __FIXTURE_ROOT__/.claude/worktrees/copy, whose _expect_reason names __FIXTURE_ROOT__' as the root to aim at, passes; GUARD_AUTO_TREE is used only when it is the project or a registered worktree"
+    },
+    {
+      "id": "F2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/hooks/prevent-destructive-commands.sh",
+      "line": 1117,
+      "problem": "when the deny comes from the command's shape and the cwd is already the root, the hint prints the same path twice and points at the cwd, which is not the problem",
+      "scenario": "cd docs/x && bash .claude/hooks/test-hooks.sh from the project root → 'The shell is in <root>; the root to aim at is <root>.'",
+      "regression": false,
+      "status": "new",
+      "closure": "the hint is left out when the cwd is already the root to aim at"
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/commands/loop/plan.md",
+      "line": 73,
+      "problem": "the parenthetical no longer parses: 'is not auto' attaches to the call, not to its output",
+      "scenario": "a reader of plan.md step on Pour toi cannot tell what is not auto",
+      "regression": false,
+      "status": "new",
+      "closure": "the line reads '..., alone in its own Bash call, does not print auto', the shape of the other four edits"
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2123,
+      "problem": "PK73 accepts any occurrence of the word alone on the line, not the own-Bash-call wording",
+      "scenario": "orchestrate.md:42 passes on 'alone decides'; a later edit turning it into a run instruction without the own-call wording keeps PK73 green",
+      "regression": false,
+      "status": "new",
+      "closure": "PK73 pins 'alone in its own Bash call' or a descriptive line is exempted by name"
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-hooks.sh",
+      "line": 5864,
+      "problem": "lp_usage runs loop-pr-state.sh without the LP_SHIM PATH",
+      "scenario": "an argument-parsing regression makes MPS5 call the real gh, with network and auth, instead of failing fast",
+      "regression": false,
+      "status": "new",
+      "closure": "lp_usage runs with the shim PATH"
+    }
+  ]
+}

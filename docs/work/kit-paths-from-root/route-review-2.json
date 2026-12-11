@@ -1,0 +1,32 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/prevent-destructive-commands.sh",
+      "line": 1118,
+      "problem": "the .claude/worktrees/* match also accepts a registered worktree nested deeper (.claude/worktrees/a/b), which kit_cwd_ok refuses",
+      "scenario": "git worktree add .claude/worktrees/a/b, kit script run by relative path from a subfolder of it → the hint names .../a/b, a folder the guard refuses",
+      "regression": false,
+      "status": "new",
+      "closure": "the hint takes GUARD_AUTO_TREE only for a direct child of .claude/worktrees, the one-level guard of :687-688"
+    },
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/prevent-destructive-commands.sh",
+      "line": 1120,
+      "problem": "a GUARD_AUTO_TREE with an embedded newline makes grep -F read each line as its own pattern",
+      "scenario": "a worktree path containing a newline could match an unrelated porcelain line, so the hint names an unregistered tree",
+      "regression": false,
+      "status": "new",
+      "closure": "the hint refuses a GUARD_AUTO_TREE containing a newline"
+    }
+  ]
+}

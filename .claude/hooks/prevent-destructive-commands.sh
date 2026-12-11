@@ -1110,7 +1110,21 @@ fi
 # the agent retries in the right form instead of handing the user a prompt (EcoCrew agent-ia-1.3,
 # 2026-11-22: 7 of 12 prompts). They come before every ask, so none hides behind one.
 if [[ -n "$GUARD_ASK_Q" ]]; then
-    deny "kit-cwd: this kit script ($GUARD_ASK_Q) is run by a relative path where the directory is not the project root or a registered worktree, or is not provably so: a nested copy of the kit script would run instead of the project's own.\\n\\nRun it alone, as the first command of its own Bash call, from the project root or a registered worktree, or right after a lone 'cd <absolute root> &&', or after one or more plain git commands joined by '&&' such as git status, git diff, git log or git update-index ('git <subcommand> …': no option before the subcommand, no quote, expansion, glob or redirect other than an fd duplication like 2>&1); git add, stage, commit and switch run alone in their own call. Pipe nothing into it and nothing else before it."
+    # Where the shell is and where to aim (kit-paths-from-root): the work tree of the cwd, else the project.
+    GUARD_KIT_CWD_ROOT="$GUARD_PROJECT_REAL"
+    if [[ -n "$GUARD_AUTO_TREE" && -n "$GUARD_PROJECT_REAL" ]]; then
+        if [[ "$GUARD_AUTO_TREE" == "$GUARD_PROJECT_REAL" ]]; then
+            GUARD_KIT_CWD_ROOT="$GUARD_AUTO_TREE"
+        elif [[ "$GUARD_AUTO_TREE" == "$GUARD_PROJECT_REAL"/.claude/worktrees/* ]] \
+            && git -C "$GUARD_PROJECT_REAL" worktree list --porcelain 2>/dev/null \
+                | grep -qxF "worktree $GUARD_AUTO_TREE"; then
+            GUARD_KIT_CWD_ROOT="$GUARD_AUTO_TREE"
+        fi
+    fi
+    GUARD_KIT_CWD_WHERE=""
+    [[ -n "$GUARD_KIT_CWD_ROOT" ]] \
+        && GUARD_KIT_CWD_WHERE="\\n\\nThe shell is in '$GUARD_BASE'; the root to aim at is '$GUARD_KIT_CWD_ROOT'."
+    deny "kit-cwd: this kit script ($GUARD_ASK_Q) is run by a relative path where the directory is not the project root or a registered worktree, or is not provably so: a nested copy of the kit script would run instead of the project's own.\\n\\nRun it alone, as the first command of its own Bash call, from the project root or a registered worktree, or right after a lone 'cd <absolute root> &&', or after one or more plain git commands joined by '&&' such as git status, git diff, git log or git update-index ('git <subcommand> …': no option before the subcommand, no quote, expansion, glob or redirect other than an fd duplication like 2>&1); git add, stage, commit and switch run alone in their own call. Pipe nothing into it and nothing else before it.$GUARD_KIT_CWD_WHERE"
 fi
 if [[ -n "$GUARD_ASK_T" ]]; then
     deny "This write goes through a /tmp or fd path that may land inside the project ($GUARD_ASK_T).\\n\\nWrite files with the Write/Edit tool. To keep a command's output, read it directly. A /tmp write that must stay in the shell goes in its own Bash call, with no cp, mv, ln, tar or unknown program beside it."

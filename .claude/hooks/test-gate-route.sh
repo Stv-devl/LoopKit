@@ -510,4 +510,57 @@ ok G50 '.next == "fix-batch" and .fix_base == "written"'
 ! cmp -s "$SCRATCH/fm-before" "$REPO/docs/work/fm/fix-base" || fail G50 "fix-base not rewritten for the new content"
 git -C "$REPO" checkout -q -- src/b.ts
 
+# ---- kit-paths-from-root: the work tree's top level when docs/work/<slug> is missing from cwd ----
+kgr_in() { local dir="$1"; shift; env -C "$dir" python3 -I "$ROUTE" "$@"; }
+mkdir -p "$REPO/sub"
+pf G5x Minor '' vigilance new false '' | jq -sc '{mode: "plan", pass: 1, findings: .}' >"$T/sub-plan.json"
+
+# G51 route from a subfolder reads docs/work/t at the top level and writes nothing under the subfolder
+OUT="$(kgr_in "$REPO/sub" route docs/work/t/sub-plan.json)"
+ok G51 '.mode == "plan"'
+[[ ! -e "$REPO/sub/docs" ]] || fail G51 "sub/docs created"
+
+# G52 diff feature from a subfolder is the same diff as from the top level, files outside the subfolder included
+DIFF_ROOT="$(kgr diff docs/work/t/plan.md feature)"
+DIFF_SUB="$(kgr_in "$REPO/sub" diff docs/work/t/plan.md feature)"
+[[ -n "$DIFF_ROOT" && "$DIFF_SUB" == "$DIFF_ROOT" ]] || fail G52 "subfolder diff differs from the top-level diff"
+[[ "$DIFF_SUB" == *"a.ts"* ]] || fail G52 "subfolder diff lacks a.ts"
+
+# G53 snapshot from a subfolder: same tree sha as from the top level, fix-base written at the top level
+cp "$T/fix-base" "$SCRATCH/g53-fix-base"
+[[ ! -e "$T/fix-base.round" ]] || cp "$T/fix-base.round" "$SCRATCH/g53-fix-base.round"
+g53_restore() {
+    cp "$SCRATCH/g53-fix-base" "$T/fix-base"
+    if [[ -e "$SCRATCH/g53-fix-base.round" ]]; then cp "$SCRATCH/g53-fix-base.round" "$T/fix-base.round"; else rm -f "$T/fix-base.round"; fi
+}
+SNAP_ROOT="$(kgr snapshot docs/work/t/plan.md)"
+g53_restore
+SNAP_SUB="$(kgr_in "$REPO/sub" snapshot docs/work/t/plan.md)"
+[[ "$SNAP_SUB" == "$SNAP_ROOT" ]] || fail G53 "subfolder snapshot $SNAP_SUB, top level $SNAP_ROOT"
+[[ "$(cat "$T/fix-base")" == "$SNAP_SUB" ]] || fail G53 "fix-base at the top level does not hold the sha"
+[[ ! -e "$REPO/sub/docs" ]] || fail G53 "sub/docs created"
+g53_restore
+
+# G54 a linked worktree's subfolder reads the worktree's own docs/work
+git -C "$REPO" worktree add -q "$SCRATCH/wt" HEAD
+mkdir -p "$SCRATCH/wt/sub"
+cp "$T/sub-plan.json" "$SCRATCH/wt/docs/work/t/w.json"
+[[ ! -e "$T/w.json" ]] || fail G54 "fixture: w.json exists in the main tree"
+OUT="$(kgr_in "$SCRATCH/wt/sub" route docs/work/t/w.json)"
+ok G54 '.mode == "plan"'
+
+# G55 a path missing from the subfolder and from the top level still fails with cannot read
+set +e
+G55_ERR="$(kgr_in "$REPO/sub" route docs/work/t/absent.json 2>&1 >/dev/null)"
+G55_RC=$?
+set -e
+[[ $G55_RC -eq 2 && "$G55_ERR" == *"cannot read"* ]] || fail G55 "exit $G55_RC: $G55_ERR"
+
+# G56 a docs/work/<slug> that exists from cwd is used as today
+mkdir -p "$REPO/nest/docs/work/t"
+review_in "$REPO/nest/docs/work/t" n.json 1 "$(rf F1 Minor correctness a.ts 5 '' false new '')"
+[[ ! -e "$T/n.json" ]] || fail G56 "fixture: n.json exists at the top level"
+OUT="$(kgr_in "$REPO/nest" route docs/work/t/n.json)"
+ok G56 '.mode == "review"'
+
 echo 'gate route fixtures: green.'

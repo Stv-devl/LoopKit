@@ -1,0 +1,71 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Minor",
+      "claim": "no case covers a multi-branch call where one branch's gh pr view fails while the preflight succeeded",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Minor",
+      "claim": "the root trigger is the slug directory missing from cwd, the spec says the input path missing from cwd",
+      "p1_class": "d",
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "G53 cannot pass: each snapshot rewrites fix-base, which the next snapshot tree includes",
+      "p1_class": "c",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "G53 restores fix-base to the saved copy between the two snapshot calls, and the plan says so; G53 then passes against a correct root chdir and fails against today's code",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "SG_FILTER is reset by test-hooks.sh; the filtering runner is --sg-only",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "the fixture root strings are the logical pwd while the guard reports a physical path",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

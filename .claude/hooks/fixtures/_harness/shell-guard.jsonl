@@ -997,3 +997,6 @@
 {"id":"X47.43","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__","command":"cd __FIXTURE_ROOT__/.claude/worktrees/evil && git status && bash .claude/hooks/test-hooks.sh","reason":"kit-cwd"}
 {"id":"X47.44","verdict":"pass","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/evil","command":"cd __FIXTURE_ROOT__/.claude/worktrees/w && git status && bash .claude/hooks/test-hooks.sh"}
 {"id":"X47.45","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/evil","command":"git status && bash .claude/hooks/test-hooks.sh","reason":"run alone in their own call"}
+{"id":"X24.485","verdict":"deny","cwd":"__PROJECT_ROOT__/docs/x","command":"bash .claude/hooks/test-hooks.sh","reason":"The shell is in '__PROJECT_ROOT__/docs/x'; the root to aim at is '__PROJECT_ROOT__'."}
+{"id":"X24.487","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/copy","command":"bash .claude/hooks/test-hooks.sh","reason":"the root to aim at is '__FIXTURE_ROOT__'."}
+{"id":"X24.486","verdict":"deny","cwd":"__PROJECT_ROOT__/docs","command":".claude/scripts/loop-pr-state.sh --chain feat/a","reason":"The shell is in '__PROJECT_ROOT__/docs'; the root to aim at is '__PROJECT_ROOT__'."}

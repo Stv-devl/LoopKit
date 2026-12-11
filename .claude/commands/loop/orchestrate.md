@@ -142,7 +142,8 @@ Shell discipline for the whole pass:
 
 0. **Closing check**, before anything else. For each `docs/work/*/handoff.md` with
    `phase: awaiting-merge` (main tree and every `.claude/worktrees/*`), run
-   `.claude/scripts/loop-pr-state.sh --chain <its branch>`:
+   `.claude/scripts/loop-pr-state.sh --chain <its branch>` (several handoffs → one call,
+   `.claude/scripts/loop-pr-state.sh --chain <branch> <branch>…`, one `<branch> <word>` line each):
    - `closable` → first, only for the **main tree's** handoff whose HEAD is the pass's own branch
      `feat/<slug>` (a main-tree pass is still standing on its merged branch), switch it to the
      default branch (`gh repo view --json defaultBranchRef`, as `loop-pr-state.sh` reads it) and
@@ -431,7 +432,7 @@ never through `implementer` or `test-writer`, whose contracts forbid rewriting a
 frozen case — then rewrite each plan line with the same id and append
 `amended <date> U2: <old> → <new>` to `## Gate` (create it if absent). The amended
 cases are listed in the PR body (`Frozen cases`, `/loop:ship`). (Small: no correction, the ticket ejects.)
-In `auto` (check it fresh with `python3 .claude/hooks/loop-record.py --mode`; `moi` → the user's queue gate above) nobody answers the prompt: each queued case carries its fenced `diff` hunk
+In `auto` (check it fresh with `python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call; `moi` → the user's queue gate above) nobody answers the prompt: each queued case carries its fenced `diff` hunk
 against the current test file, and you launch one fresh `arbiter` per queued case id
 with it; then one `.tdd-unfrozen` Edit for the `unfreeze` verdicts only (the hook lets
 in a line only on a ledgered `unfreeze` verdict); a `refuse` keeps the case frozen and

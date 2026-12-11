@@ -21,7 +21,8 @@ Callable alone at any time. `/bmad:flow` calls it before each story.
 
 **Closing check first**, exactly as `/loop:orchestrate` Phase 0 step 0: for each
 `docs/work/*/handoff.md` with `phase: awaiting-merge` (main tree and worktrees), run
-`.claude/scripts/loop-pr-state.sh --chain <its branch>`; `closable` closes the pass: for the **main tree's** handoff whose HEAD
+`.claude/scripts/loop-pr-state.sh --chain <its branch>` (several handoffs → one call,
+`.claude/scripts/loop-pr-state.sh --chain <branch> <branch>…`, one `<branch> <word>` line each); `closable` closes the pass: for the **main tree's** handoff whose HEAD
 is the pass's own branch, switch it to the default branch first
 (`gh repo view --json defaultBranchRef`) and sync it
 (`git switch <default branch>`, `git fetch origin`, `git merge --ff-only origin/<default branch>`;
