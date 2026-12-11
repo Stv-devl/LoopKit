@@ -1,0 +1,7 @@
+- [correctness] .claude/commands/loop/orchestrate.md:121 — the --unit wording differs from the plan's Contracts line (split into an example plus a sentence), same meaning (minor)
+- [tests] .claude/hooks/test-attempts.sh:218 — BU8's git worktree add runs post-checkout without -c core.hooksPath=/dev/null (minor)
+- [tests] .claude/hooks/test-attempts.sh:233 — BU10 assumes $SCRATCH is outside any work tree without checking it (minor)
+- [security] .claude/hooks/kit-attempts.py:127 — subprocess.run(text=True) raises UnicodeDecodeError on a non-locale top-level path; only OSError is caught (minor)
+- [security] .claude/hooks/kit-attempts.py:89 — pre-existing: reason written into the board cell unescaped; a | or newline adds cells or rows (minor)
+- [correctness] .claude/commands/loop/spec.md:70 — spec.md still says the key is the Feature / story cell, never the artifact, without the kit-attempts.py exception (scoped to DRAFT moves) (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:2135 — PK75 pins only that kit-attempts.py is named in the key row, not the exception's meaning (minor)

@@ -2131,6 +2131,11 @@ for f in orchestrate.md tracks.md; do
 done
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK73-PK74: failing, see above' >&2; exit 1; }
 
+# PK75 (kit-attempts-board-unit): the board's key cell names the one kit-attempts.py exception.
+pk75_key_cell() { grep -F -- '| `Feature / story` |' "$PRODUCT" | grep -qF -- 'kit-attempts.py'; }
+pk "PK75" pk75_key_cell
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'PK75: failing, see above' >&2; exit 1; }
+
 # NC1-NC5 (nextjs-ci): one bundle-secret pattern for VITE_ and NEXT_PUBLIC_, and the Next CI.
 nc_core="$ROOT/templates/github/ci.yml"
 nc_next="$ROOT/addons/nextjs/github/ci.yml"

@@ -1,0 +1,58 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Minor",
+      "claim": "no case distinguishes the root fallback running before the allow checks from after them; BU7 is wrongly credited with it",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a case running from bugit/.claude/hooks/ with a relative docs/work/bu/plan.md exits 0 and writes bugit/docs/work/bu/attempts.json; BU7 no longer credited with the ordering defect",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "BU8 leaves backend/docs/work/bu/attempts.json in bugit; BU9's add -A commits it, the worktree checks it out, BU9's mkdir fails and the suite aborts (verifier: CONFIRMED)",
+      "p1_class": "c",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "BU9 runs before BU8 (no backend/docs exists at BU9's commit), so with a correct implementation the whole suite prints 'attempt counter fixtures: green.'",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "claim": "BU9's commit inherits global git config (commit.gpgsign, core.hooksPath) and can fail locally",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "BU10 and the refused cases rely on the scratch being outside any work tree and on no GIT_DIR/GIT_WORK_TREE in the environment",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    }
+  ]
+}
