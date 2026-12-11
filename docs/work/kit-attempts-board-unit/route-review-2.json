@@ -1,0 +1,32 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/commands/loop/spec.md",
+      "line": 70,
+      "problem": "spec.md still says the key is the Feature / story cell, never the artifact, without the kit-attempts.py exception (scoped to DRAFT moves)",
+      "scenario": "read alone, it contradicts orchestrate.md:121",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up"
+    },
+    {
+      "id": "F8",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2135,
+      "problem": "PK75 pins only that kit-attempts.py is named in the key row, not the exception's meaning",
+      "scenario": "a reversed wording naming kit-attempts.py still passes",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up"
+    }
+  ]
+}

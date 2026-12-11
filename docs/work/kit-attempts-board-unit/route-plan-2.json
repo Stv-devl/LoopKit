@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "vigilance line on present paths still cited BU8 after the renumbering",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "claim": "the F4 vigilance line claimed the unset protects the B2a refusals, which run before the BU block",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-attempts.sh"
+    }
+  ]
+}

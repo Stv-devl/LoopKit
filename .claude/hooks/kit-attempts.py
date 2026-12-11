@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -80,7 +81,7 @@ def block_board(path: Path, unit: str, gate: str, reason: str) -> str | None:
         if not line.startswith("|"):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) >= 5 and cells[0] == unit:
+        if len(cells) >= 5 and unit in (cells[0], cells[1]):
             matches.append((index, cells))
     if len(matches) != 1:
         return f"unit '{unit}' matched {len(matches)} board lines"
@@ -116,6 +117,24 @@ def board_allowed(path: Path) -> bool:
     return len(parts) >= 3 and parts[-3:-1] == ("docs", "product") and clean_prefix(parts[:-3])
 
 
+def from_root(path: Path, probe: Path) -> Path:
+    """Rebase a relative `docs/…` path on the top level of the work tree containing cwd when `probe`
+    does not exist from cwd; an absolute path, a present probe or a cwd outside any work tree keeps
+    the path as given. The allow checks run on the result."""
+    if path.is_absolute() or path.parts[:1] != ("docs",) or probe.exists():
+        return path
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return path
+    top = result.stdout.strip()
+    if result.returncode != 0 or not top or Path(top).resolve() == Path.cwd().resolve():
+        return path
+    return Path(top) / path
+
+
 def refuse(what: str, shape: str) -> None:
     print(f"kit-attempts: {what} must live at {shape}", file=sys.stderr)
     raise SystemExit(2)
@@ -131,6 +150,9 @@ def main() -> int:
     parser.add_argument("--board", type=Path)
     parser.add_argument("--unit")
     args = parser.parse_args()
+    args.artifact = from_root(args.artifact, args.artifact.parent)
+    if args.board is not None:
+        args.board = from_root(args.board, args.board)
     if not artifact_allowed(args.artifact):
         refuse("artifact", "docs/work/<slug>/<file>")
     if args.board is not None and not board_allowed(args.board):

@@ -118,12 +118,13 @@ On failure run:
 
 ```bash
 python3 .claude/hooks/kit-attempts.py fail docs/work/<slug>/plan.md <gate> "<last failure>" \
-  --board docs/product/backlog.md --unit "<exact Feature / story cell>"
+  --board docs/product/backlog.md --unit "<the line's Entry artifact path>"
 ```
 
-On success use action `pass` and omit the reason. Exit 3 is the third failure:
-the script writes `BLOCKED — <gate> failed 3x : <reason>` into the exact unit
-cell, so never start a fourth attempt. In a worktree omit `--board/--unit`, report
+`--unit` also takes the exact `Feature / story` cell. On success use action `pass` and
+omit the reason. Exit 3 is the third failure: the script writes
+`BLOCKED — <gate> failed 3x : <reason>` into that line's state cell, so
+never start a fourth attempt. In a worktree omit `--board/--unit`, report
 that exact main-tree edit and stop. Return a story to `Approved` when blocking.
 A new session does not reset the counter; a successful gate does. (Small: exit 3 ejects, step 1 of Phase 0.)
 

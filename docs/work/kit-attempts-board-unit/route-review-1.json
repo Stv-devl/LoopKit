@@ -1,0 +1,84 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/commands/loop/orchestrate.md",
+      "line": 121,
+      "problem": "orchestrate.md now names the Entry artifact path as the --unit key while product.md:284, the board's only copy, says to match on the Feature / story cell, never on Entry artifact",
+      "scenario": "an agent following product.md:284 treats the Entry artifact key as forbidden and reverts orchestrate's instruction, or a reader of orchestrate learns a key product.md forbids",
+      "regression": false,
+      "status": "new",
+      "closure": "product.md:284 states the exception: kit-attempts.py's ceiling BLOCKED write may match the line's Entry artifact path; no two kit prompts give contradictory matching keys, test-workflow-contracts.sh green"
+    },
+    {
+      "id": "F2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/commands/loop/orchestrate.md",
+      "line": 121,
+      "problem": "the --unit wording differs from the plan's Contracts line (split into an example plus a sentence), same meaning",
+      "scenario": "a reader comparing prompt and plan sees two phrasings",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up"
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-attempts.sh",
+      "line": 218,
+      "problem": "BU8's git worktree add runs post-checkout without -c core.hooksPath=/dev/null",
+      "scenario": "a developer with a failing global post-checkout hook gets a red suite unrelated to the code",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up"
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-attempts.sh",
+      "line": 233,
+      "problem": "BU10 assumes $SCRATCH is outside any work tree without checking it",
+      "scenario": "with TMPDIR inside a git repo BU10 writes docs/work/bu10/attempts.json into the outer repo",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up"
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "correctness",
+      "path": ".claude/hooks/kit-attempts.py",
+      "line": 127,
+      "problem": "subprocess.run(text=True) raises UnicodeDecodeError on a non-locale top-level path; only OSError is caught",
+      "scenario": "a repo path with bytes invalid in the locale codec crashes with a traceback (fails closed, writes nothing)",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up"
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "data-integrity",
+      "path": ".claude/hooks/kit-attempts.py",
+      "line": 89,
+      "problem": "pre-existing: reason written into the board cell unescaped; a | or newline adds cells or rows",
+      "scenario": "a reason holding '|' shifts the board columns",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up"
+    }
+  ]
+}

@@ -281,7 +281,7 @@ is a second authority, and the board is the one artifact every track shares.
 
 | Column | Rule |
 | --- | --- |
-| `Feature / story` | **the key of the line.** A command with something to say about a unit already listed **moves that line** — it never appends a second one. Match on this cell, never on `Entry artifact`: the artifact is exactly what changes when a `DRAFT` becomes a spec |
+| `Feature / story` | **the key of the line.** A command with something to say about a unit already listed **moves that line** — it never appends a second one. Match on this cell, never on `Entry artifact`: the artifact is exactly what changes when a `DRAFT` becomes a spec. One exception: `kit-attempts.py`'s ceiling `BLOCKED` write may match the line's `Entry artifact` path (an `IN LOOP` line already has its artifact) |
 | `Entry artifact` | the path of the artifact that opens the loop, or `—` when none exists yet. A `DRAFT` line has none by construction — nothing has framed it. Whoever creates the artifact fills the cell, in the same pass as the state |
 | `Pipeline` | `light` (a spec), `full` (a story), `BUG` (a reproduced defect), or `—` while unknown |
 | `State` | one of the six below, and nothing else. `BLOCKED` **carries its reason in the cell**, after an em dash — `BLOCKED — waiting on the pricing decision`. It is the only state that needs one, and it has nowhere else to live: a reason kept in the session that put the line down is a reason nobody reads |
