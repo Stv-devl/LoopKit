@@ -73,6 +73,69 @@ refused board fail "$ARTIFACT" boardgate three --board src/a.md --unit 'Example 
 [[ "$(cat "$SCRATCH/a/b/src/a.md")" == untouched ]]
 cmp -s "$SCRATCH/attempts.before" "$SCRATCH/docs/work/example/attempts.json"
 
+# MB1-MB5 (kit-attempts-missing-board): at the ceiling, a board step that cannot apply warns on
+# stderr, keeps the JSON and exit 3, and never writes the board.
+mb_fail() {
+    local key="$1" reason="$2"
+    shift 2
+    set +e
+    python3 "$HOOKS_DIR/kit-attempts.py" fail "$ARTIFACT" "$key" "$reason" "$@" \
+        >"$SCRATCH/mb.out" 2>"$SCRATCH/mb.err"
+    MB_CODE=$?
+    set -e
+}
+mb_ceiling() {
+    local key="$1"
+    shift
+    python3 "$HOOKS_DIR/kit-attempts.py" fail "$ARTIFACT" "$key" one >/dev/null
+    python3 "$HOOKS_DIR/kit-attempts.py" fail "$ARTIFACT" "$key" two >/dev/null
+    mb_fail "$key" three "$@"
+    [[ "$MB_CODE" -eq 3 ]] || { echo "$key: expected exit 3, got $MB_CODE" >&2; cat "$SCRATCH/mb.err" >&2; exit 1; }
+    jq -e --arg g "$key" '.blocked == true and .count == 3 and .gate == $g' "$SCRATCH/mb.out" >/dev/null \
+        || { echo "$key: stdout JSON not blocked/count 3/gate" >&2; exit 1; }
+    jq -e --arg g "$key" '.[$g].count == 3' "$SCRATCH/docs/work/example/attempts.json" >/dev/null \
+        || { echo "$key: attempts.json count is not 3" >&2; exit 1; }
+    [[ "$(wc -l <"$SCRATCH/mb.err")" -eq 1 ]] \
+        || { echo "$key: expected exactly one stderr line" >&2; cat "$SCRATCH/mb.err" >&2; exit 1; }
+    ! grep -q Traceback "$SCRATCH/mb.err" || { echo "$key: traceback on stderr" >&2; exit 1; }
+}
+
+mb_ceiling mb1 --board "$SCRATCH/docs/product/missing.md" --unit 'Example bug'
+grep -Fq 'kit-attempts: board' "$SCRATCH/mb.err" || { echo 'MB1: no board warning' >&2; exit 1; }
+grep -Fq 'not found, unit not marked BLOCKED' "$SCRATCH/mb.err" || { echo 'MB1: no not-found warning' >&2; exit 1; }
+[[ ! -e "$SCRATCH/docs/product/missing.md" ]] || { echo 'MB1: the absent board was created' >&2; exit 1; }
+
+cp "$BOARD" "$SCRATCH/board.mb2"
+mb_ceiling mb2 --board "$BOARD" --unit 'No such unit'
+grep -Fq "kit-attempts: unit 'No such unit' matched 0 board lines, unit not marked BLOCKED" "$SCRATCH/mb.err" \
+    || { echo 'MB2: no 0-match warning' >&2; exit 1; }
+cmp -s "$SCRATCH/board.mb2" "$BOARD" || { echo 'MB2: board changed' >&2; exit 1; }
+
+DUP="$SCRATCH/docs/product/dup.md"
+cp "$HOOKS_DIR/fixtures/_harness/backlog.md" "$DUP"
+printf '%s\n' '| Example bug | docs/work/other/debug.md | BUG | IN LOOP | — |' >>"$DUP"
+cp "$DUP" "$SCRATCH/dup.before"
+mb_ceiling mb3 --board "$DUP" --unit 'Example bug'
+grep -Fq 'matched 2 board lines, unit not marked BLOCKED' "$SCRATCH/mb.err" \
+    || { echo 'MB3: no 2-match warning' >&2; exit 1; }
+cmp -s "$SCRATCH/dup.before" "$DUP" || { echo 'MB3: dup board changed' >&2; exit 1; }
+
+cp "$BOARD" "$SCRATCH/board.mb5"
+for n in 1 2; do
+    mb_fail mb5 "below $n" --board "$BOARD" --unit 'Example bug'
+    [[ "$MB_CODE" -eq 0 ]] || { echo "MB5: call $n expected exit 0, got $MB_CODE" >&2; exit 1; }
+    jq -e --argjson n "$n" '.blocked == false and .count == $n' "$SCRATCH/mb.out" >/dev/null \
+        || { echo "MB5: call $n JSON not blocked false/count $n" >&2; exit 1; }
+    [[ ! -s "$SCRATCH/mb.err" ]] || { echo "MB5: call $n wrote stderr" >&2; exit 1; }
+done
+cmp -s "$SCRATCH/board.mb5" "$BOARD" || { echo 'MB5: board changed below the ceiling' >&2; exit 1; }
+
+mkdir "$SCRATCH/docs/product/dir.md"
+mb_ceiling mb4 --board "$SCRATCH/docs/product/dir.md" --unit 'Example bug'
+grep -Fq 'kit-attempts: board' "$SCRATCH/mb.err" || { echo 'MB4: no board warning' >&2; exit 1; }
+grep -Fq 'unreadable' "$SCRATCH/mb.err" || { echo 'MB4: no unreadable warning' >&2; exit 1; }
+grep -Fq 'unit not marked BLOCKED' "$SCRATCH/mb.err" || { echo 'MB4: no not-marked warning' >&2; exit 1; }
+
 # HJ2 then HJ1 (ask-journal-git-false-positive), last so a red HJ1 cannot hide HJ2: the journal on
 # writes exactly one gate line; CWK_HEALTH_LOG=0 writes none.
 mkdir -p "$SCRATCH/hj2/.claude" "$SCRATCH/hj2/docs/work/hj"

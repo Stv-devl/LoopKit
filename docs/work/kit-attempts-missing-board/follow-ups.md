@@ -1,0 +1,2 @@
+- [correctness] .claude/hooks/kit-attempts.py:73 — a non-UTF-8 board raises UnicodeDecodeError (a ValueError, not an OSError): traceback and exit 1 at the ceiling (minor)
+- [correctness] .claude/hooks/kit-attempts.py:86 — a unit holding a newline prints the warning on two stderr lines (minor)
