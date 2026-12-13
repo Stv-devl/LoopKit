@@ -878,13 +878,13 @@ grep -Eq '^[[:space:]]+run: actionlint \.github/workflows/\*\.yml$' "$K2_CI"
 grep -Fq 'for f in templates/github/publish/*.yml; do' "$K2_CI"
 grep -Fq -- './install.sh "$d" --deploy="$t" </dev/null' "$K2_CI"
 grep -Fq 'actionlint "$d"/.github/workflows/*.yml' "$K2_CI"
-for k2_suite in test-hooks test-install test-kit-doctor test-small-lane test-attempts test-audit-surface test-gate-route test-workflow-contracts test-rules-floor test-measure; do
+for k2_suite in test-install test-kit-doctor test-small-lane test-attempts test-audit-surface test-gate-route test-workflow-contracts test-rules-floor test-measure; do
     grep -Eq "^[[:space:]]+run: \.claude/hooks/${k2_suite}\.sh$" "$K2_CI"
 done
 grep -Eq '^[[:space:]]+run: python3 \.claude/hooks/kit-doctor\.py$' "$K2_CI"
 # K2b every `uses:` of the kit CI is pinned to a full SHA with its exact tag.
 k2_uses="$(grep -E '^[^#]*\buses:' "$K2_CI")"
-[ "$(wc -l <<<"$k2_uses")" -eq 2 ]
+[ "$(wc -l <<<"$k2_uses")" -eq 4 ]
 if grep -Ev '^[[:space:]]*(- )?uses: [^[:space:]@]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$k2_uses"; then exit 1; fi
 # K2c a hung step cannot hold the runner, and the checkout token is not kept.
 grep -Eq '^[[:space:]]+timeout-minutes: 45$' "$K2_CI"
@@ -2234,5 +2234,85 @@ for nc_f in "$nc_core" "$nc_next"; do
 done
 [[ "$(nc_excl "$kp_ship")" == "grep -vE '(ANON|PUBLIC|PUBLISHABLE)_KEY([^A-Z0-9_]|\$)'" ]] \
     || { echo "NC6: ship.md exclusion is not the anchored one: $(nc_excl "$kp_ship")" >&2; exit 1; }
+
+# TS1 test-speed: EXECUTE runs the suites the diff touches; the full set runs once, at ship.
+ts_rule='run only the suites the diff touches — the full set runs once, at ship'
+for ts_f in "$PLAN" "$ORCHESTRATE"; do
+    sed -n '/^5\. Tests/,/^6\. /p' "$ts_f" | tr -s ' \n' ' ' | grep -Fq "$ts_rule" \
+        || { echo "TS1: $ts_f line 5. Tests lacks: $ts_rule" >&2; exit 1; }
+    if sed -n '/^5\. Tests/,/^6\. /p' "$ts_f" | grep -Eiq 'run (the )?(whole|full|entire) (set|suite)'; then
+        echo "TS1: $ts_f tells EXECUTE to run the full set" >&2; exit 1
+    fi
+done
+# TS2 the kit ship runs the lint gate and every suite; the runner and its suite are kit-only allows.
+ts_overlay="$(sed -n '/^## extra-gates$/,/^## [a-z]/p' "$ROOT/.claude/overlays/commands/loop/ship.md")"
+for ts_gate in '.claude/scripts/kit-lint.sh' '.claude/scripts/kit-suites.sh'; do
+    grep -Fxq "$ts_gate" <<<"$ts_overlay" || { echo "TS2: overlay extra-gates lacks $ts_gate" >&2; exit 1; }
+done
+ts_retired="$(sed -n "/^RETIRED_ALLOWS='/,/]'\$/p" "$ROOT/install.sh" | sed "s/^RETIRED_ALLOWS='//; s/'\$//")"
+for ts_form in 'Bash(.claude/scripts/kit-suites.sh)' 'Bash(.claude/scripts/kit-suites.sh *)' \
+    'Bash(bash .claude/hooks/test-kit-suites.sh)' 'Bash(bash .claude/hooks/test-kit-suites.sh *)'; do
+    jq -e --arg a "$ts_form" '.permissions.allow | index($a)' "$SETTINGS" >/dev/null \
+        || { echo "TS2: settings.json does not allow $ts_form" >&2; exit 1; }
+    jq -en --argjson r "$ts_retired" --arg a "$ts_form" '$r | index($a)' >/dev/null \
+        || { echo "TS2: install.sh RETIRED_ALLOWS lacks $ts_form" >&2; exit 1; }
+    if jq -en --argjson kit "$HP_KIT" --arg a "$ts_form" '$kit | index($a)' >/dev/null; then
+        echo "TS2: target prompt allows hold $ts_form" >&2; exit 1
+    fi
+done
+# TS3 ship's vitest decision runs Vitest once: test:coverage only for a run-once coverage script.
+ts_block="$(sed -n "/^if jq -e '(.scripts\[\"test:coverage\"\]/,/^fi\$/p" "$SHIP")"
+[[ -n "$ts_block" ]] || { echo 'TS3: ship.md has no vitest decision block' >&2; exit 1; }
+ts_tmp="$(mktemp -d)"
+mkdir -p "$ts_tmp/bin"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$TS_LOG"\n' >"$ts_tmp/bin/pnpm"
+chmod 755 "$ts_tmp/bin/pnpm"
+ts_vitest() {
+    local dir="$ts_tmp/$1"
+    mkdir -p "$dir"
+    [[ -z "$2" ]] || printf '%s\n' "$2" >"$dir/package.json"
+    : >"$dir/log"
+    (cd "$dir" && TS_LOG="$dir/log" PATH="$ts_tmp/bin:$PATH" bash -c "$ts_block") >/dev/null 2>&1
+    cat "$dir/log"
+}
+[[ "$(ts_vitest a '{"scripts":{"test:run":"vitest run","test:coverage":"vitest run --coverage"}}')" == 'test:coverage' ]] \
+    || { echo 'TS3a: a run-once coverage script did not run test:coverage alone' >&2; exit 1; }
+[[ "$(ts_vitest b '{"scripts":{"test:run":"vitest run"}}')" == 'test:run' ]] \
+    || { echo 'TS3b: no test:coverage script did not run test:run alone' >&2; exit 1; }
+[[ "$(ts_vitest c '{"scripts":{"test:run":"vitest run","test:coverage":"vitest --coverage"}}')" == 'test:run' ]] \
+    || { echo 'TS3c: a watch-shaped test:coverage did not fall back to test:run' >&2; exit 1; }
+[[ "$(ts_vitest d '')" == 'test:run' ]] \
+    || { echo 'TS3d: no package.json did not run test:run alone' >&2; exit 1; }
+rm -r "$ts_tmp"
+# TS4 kit-ci.yml: lint, suites, test-hooks.sh in matrix shards, and one aggregate check `kit`.
+ts_job() { awk -v j="  $1:" '$0 == j {on=1; next} on && /^  [a-z][a-z0-9_-]*:$/ {exit} on' "$K2_CI"; }
+for ts_j in lint suites hooks kit; do
+    [[ -n "$(ts_job "$ts_j")" ]] || { echo "TS4: kit-ci.yml has no job $ts_j" >&2; exit 1; }
+done
+ts_hooks="$(ts_job hooks)"
+grep -Eq '^[[:space:]]+fail-fast: false$' <<<"$ts_hooks" || { echo 'TS4: hooks matrix is fail-fast' >&2; exit 1; }
+ts_shards="$(sed -nE 's/^[[:space:]]+shard: \[([0-9, ]+)\]$/\1/p' <<<"$ts_hooks")"
+ts_n="$(tr ',' '\n' <<<"$ts_shards" | grep -c '[0-9]')"
+[[ "$(tr -d ' ' <<<"$ts_shards")" == "$(seq -s, 1 "$ts_n")" && "$ts_n" -ge 2 ]] \
+    || { echo "TS4: hooks matrix shard list is not 1..N: [$ts_shards]" >&2; exit 1; }
+grep -Fq "run: .claude/hooks/test-hooks.sh --shard \"\${{ matrix.shard }}/$ts_n\"" <<<"$ts_hooks" \
+    || { echo "TS4: hooks job does not run test-hooks.sh --shard <shard>/$ts_n" >&2; exit 1; }
+ts_kit="$(ts_job kit)"
+grep -Eq '^[[:space:]]+needs: \[lint, suites, hooks\]$' <<<"$ts_kit" || { echo 'TS4: kit does not need lint, suites, hooks' >&2; exit 1; }
+grep -Eq '^[[:space:]]+if: always\(\)$' <<<"$ts_kit" || { echo 'TS4: kit is not if: always()' >&2; exit 1; }
+for ts_need in needs.lint.result needs.suites.result needs.hooks.result; do
+    grep -Fq "$ts_need" <<<"$ts_kit" || { echo "TS4: kit does not read $ts_need" >&2; exit 1; }
+done
+grep -Fq '= success' <<<"$ts_kit" || { echo 'TS4: kit does not compare the results to success' >&2; exit 1; }
+for ts_j in lint suites hooks; do
+    grep -Fq 'apt-get install -y jq' <<<"$(ts_job "$ts_j")" || { echo "TS4: job $ts_j does not install jq" >&2; exit 1; }
+done
+# TS5 a new kit suite cannot be forgotten in CI: each test-*.sh but test-hooks.sh has its run step.
+for ts_s in "$ROOT"/.claude/hooks/test-*.sh; do
+    ts_b="${ts_s##*/}"
+    [[ "$ts_b" == test-hooks.sh ]] && continue
+    grep -Eq "^[[:space:]]+run: \\.claude/hooks/${ts_b//./\\.}\$" "$K2_CI" \
+        || { echo "TS5: kit-ci.yml has no run step for $ts_b" >&2; exit 1; }
+done
 
 echo 'workflow contract fixtures: green.'

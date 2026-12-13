@@ -335,7 +335,8 @@ Légende : (+) nouveau · (~) modifié · (-) supprimé
    **[utils RED→GREEN]** → **[mapper RED→GREEN]** → **[repository RED→GREEN]**
    → hooks → store → components → forms
 4. Wiring — routes, guards, providers
-5. Tests — <the test-after layers: hooks, gateway if needed, UI if any>
+5. Tests — <the test-after layers: hooks, gateway if needed, UI if any>; run only the
+   suites the diff touches — the full set runs once, at ship
 6. Refactor — <clean the logic under a green suite, no test edited>
 
 ## Parallel lots (inside this track, same tree)

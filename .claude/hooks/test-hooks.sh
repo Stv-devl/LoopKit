@@ -9069,6 +9069,69 @@ run_target_tree_cases() {
     rm -rf "$tmp"
 }
 
+run_addon_imported_symbols() {
+    ADDON_TEST="$HOOKS_DIR/../../addons/fastapi/hooks/test_imported_symbols.py"
+    if [[ -f "$ADDON_TEST" ]]; then
+        CASES=$((CASES + 1))
+        python3 "$ADDON_TEST" || fail tdd-prove-red-py imported_symbols "parser cases failed"
+    fi
+}
+
+# The default run, in this order; `--shard i/N` takes every unit whose index k has k mod N == i-1.
+UNITS=(run_fixture_sweep
+    run_kit_boundary_step1_cases run_kit_boundary_step2_cases run_kit_boundary_step3_cases
+    run_kit_boundary_step4_cases run_kit_boundary_review1_cases run_kit_boundary_review1_git_cases
+    run_kit_boundary_review2_shell_cases run_kit_boundary_review2_git_cases
+    run_kit_boundary_review3_git_cases run_kit_boundary_ship_cases run_kit_prompts_step1_cases
+    run_kit_prompts_step23_cases run_kit_prompts_step4_cases run_kit_health_cases
+    run_ask_journal_cases run_blank_kit_args_cases run_blank_data_args_cases run_blank_kit_am_cases
+    run_loop_to_pr_step2_cases run_loop_to_pr_step4_cases run_loop_to_pr_step5_cases
+    run_loop_to_pr_step6_cases run_pr_state_multi_cases run_loop_to_pr_hash_cases
+    run_loop_to_pr_review3_cases run_loop_to_pr_review4_cases run_loop_to_pr_review5_cases
+    run_loop_to_pr_review6_cases run_row_fallback_cases run_target_tree_cases
+    run_auto_mode_step1_cases run_auto_mode_step2_cases run_auto_mode_step3_cases
+    run_auto_mode_step4_cases run_auto_mode_import_cases run_auto_mode_step5_cases
+    run_released_record_cases run_contract_release_cases run_guarded_block_cases
+    run_auto_mode_review1_cases run_auto_mode_review2_cases run_trial_auto_git_cases
+    run_harness_reproduction run_harness_edges run_missing_jq_cases run_guarded_cases
+    run_guarded_hardening_cases run_unfrozen_removal_cases run_freeze_partial_install_case
+    run_shell_guard_cases run_shell_guard_failure_cases run_shell_guard_budget_case
+    run_shell_guard_bash3_case run_shell_guard_reason_split_case run_shell_guard_no_base_case
+    run_git_guard_cases run_stash_guard_cases run_day_ids_cases run_py_import_head_cases
+    run_pf_cases run_git_add_lock_case run_git_add_long_reason_case
+    run_git_wt_foreign_fsmonitor_case run_git_untrusted_repo_cases run_git_linked_worktree_case
+    run_git_python_isolation_case run_git_secret_scope_cases run_git_expanded_dir_cases
+    run_git_unsafe_edge_cases run_git_restore_planted_case run_git_foreign_repo_cases
+    run_git_reason_cut_case run_project_config_cases run_project_config_v2_cases
+    run_project_config_review1_cases run_project_values_cases run_project_values_step3_cases
+    run_degraded_auto_cases run_project_values_step4_cases run_project_values_step5_cases
+    run_nextjs_cases run_prove_red_package_cases run_server_roots_cases
+    run_detect_server_roots_cases run_review1_cases run_review2_cases run_pw_cases
+    run_app_roots_cases run_app_roots_cfg_cases run_codegen_cases run_tokenizer_cases
+    run_locale_cases run_prove_red_symbols
+    run_addon_imported_symbols)
+
+cwk_usage() {
+    printf 'usage: %s [--shard i/N] [--list-units] | --<block>-only | --fixtures-only\n' "${0##*/}" >&2
+    exit 2
+}
+
+# cwk_select_units <i> <N>: the one selector, read by both the list and the run path.
+cwk_select_units() {
+    local k
+    SELECTED=()
+    for k in "${!UNITS[@]}"; do
+        if (( k % $2 == $1 - 1 )); then SELECTED+=("${UNITS[k]}"); fi
+    done
+}
+
+case "${1:-}" in
+    --tt-only|--rf-only|--bk-only|--kh-only|--aj-only|--gb-only|--sg-only|--guard-only|--am-only) ;;
+    --lp6-only|--lp5-only|--lp4-only|--lp3-only|--pf-only|--day-only|--drift-only|--trial-only) ;;
+    --lp-only|--kb-only|--fixtures-only|--shard|--list-units) ;;
+    --*) cwk_usage ;;
+esac
+
 set -e
 if [[ "${1:-}" == --tt-only ]]; then
     run_target_tree_cases
@@ -9210,7 +9273,6 @@ if [[ "${1:-}" == --lp-only ]]; then
     printf 'Hook fixtures (loop-to-pr only): %d case(s), all green.\n' "$CASES"
     exit 0
 fi
-[[ "${1:-}" == --kb-only ]] || run_fixture_sweep
 if [[ "${1:-}" == --kb-only ]]; then
     run_kit_boundary_step1_cases
     run_kit_boundary_step2_cases
@@ -9229,105 +9291,33 @@ if [[ "${1:-}" == --kb-only ]]; then
     printf 'Hook fixtures (kit-boundary only): %d case(s), all green.\n' "$CASES"
     exit 0
 fi
-if [[ "${1:-}" != --fixtures-only ]]; then
-    run_kit_boundary_step1_cases
-    run_kit_boundary_step2_cases
-    run_kit_boundary_step3_cases
-    run_kit_boundary_step4_cases
-    run_kit_boundary_review1_cases
-    run_kit_boundary_review1_git_cases
-    run_kit_boundary_review2_shell_cases
-    run_kit_boundary_review2_git_cases
-    run_kit_boundary_review3_git_cases
-    run_kit_boundary_ship_cases
-    run_kit_prompts_step1_cases
-    run_kit_prompts_step23_cases
-    run_kit_prompts_step4_cases
-    run_kit_health_cases
-    run_ask_journal_cases
-    run_blank_kit_args_cases
-    run_blank_data_args_cases
-    run_blank_kit_am_cases
-    run_loop_to_pr_step2_cases
-    run_loop_to_pr_step4_cases
-    run_loop_to_pr_step5_cases
-    run_loop_to_pr_step6_cases
-    run_pr_state_multi_cases
-    run_loop_to_pr_hash_cases
-    run_loop_to_pr_review3_cases
-    run_loop_to_pr_review4_cases
-    run_loop_to_pr_review5_cases
-    run_loop_to_pr_review6_cases
-    run_row_fallback_cases
-    run_target_tree_cases
-    run_auto_mode_step1_cases
-    run_auto_mode_step2_cases
-    run_auto_mode_step3_cases
-    run_auto_mode_step4_cases
-    run_auto_mode_import_cases
-    run_auto_mode_step5_cases
-    run_released_record_cases
-    run_contract_release_cases
-    run_guarded_block_cases
-    run_auto_mode_review1_cases
-    run_auto_mode_review2_cases
-    run_trial_auto_git_cases
-    run_harness_reproduction
-    run_harness_edges
-    run_missing_jq_cases
-    run_guarded_cases
-    run_guarded_hardening_cases
-    run_unfrozen_removal_cases
-    run_freeze_partial_install_case
-    run_shell_guard_cases
-    run_shell_guard_failure_cases
-    run_shell_guard_budget_case
-    run_shell_guard_bash3_case
-    run_shell_guard_reason_split_case
-    run_shell_guard_no_base_case
-    run_git_guard_cases
-    run_stash_guard_cases
-    run_day_ids_cases
-    run_py_import_head_cases
-    run_pf_cases
-    run_git_add_lock_case
-    run_git_add_long_reason_case
-    run_git_wt_foreign_fsmonitor_case
-    run_git_untrusted_repo_cases
-    run_git_linked_worktree_case
-    run_git_python_isolation_case
-    run_git_secret_scope_cases
-    run_git_expanded_dir_cases
-    run_git_unsafe_edge_cases
-    run_git_restore_planted_case
-    run_git_foreign_repo_cases
-    run_git_reason_cut_case
-    run_project_config_cases
-    run_project_config_v2_cases
-    run_project_config_review1_cases
-    run_project_values_cases
-    run_project_values_step3_cases
-    run_degraded_auto_cases
-    run_project_values_step4_cases
-    run_project_values_step5_cases
-    run_nextjs_cases
-    run_prove_red_package_cases
-    run_server_roots_cases
-    run_detect_server_roots_cases
-    run_review1_cases
-    run_review2_cases
-    run_pw_cases
-    run_app_roots_cases
-    run_app_roots_cfg_cases
-    run_codegen_cases
-    run_tokenizer_cases
-    run_locale_cases
-    run_prove_red_symbols
-    ADDON_TEST="$HOOKS_DIR/../../addons/fastapi/hooks/test_imported_symbols.py"
-    if [[ -f "$ADDON_TEST" ]]; then
-        CASES=$((CASES + 1))
-        python3 "$ADDON_TEST" || fail tdd-prove-red-py imported_symbols "parser cases failed"
+if [[ "${1:-}" == --fixtures-only ]]; then
+    run_fixture_sweep
+else
+    SHARD_I=1
+    SHARD_N=1
+    LIST_ONLY=0
+    if [[ "${1:-}" == --shard ]]; then
+        [[ $# -ge 2 && "$2" =~ ^([1-9][0-9]{0,3})/([1-9][0-9]{0,3})$ ]] || cwk_usage
+        SHARD_I="${BASH_REMATCH[1]}"
+        SHARD_N="${BASH_REMATCH[2]}"
+        (( SHARD_I <= SHARD_N && SHARD_N <= ${#UNITS[@]} )) || cwk_usage
+        shift 2
     fi
+    if [[ "${1:-}" == --list-units ]]; then
+        LIST_ONLY=1
+        shift
+    fi
+    [[ $# -eq 0 ]] || cwk_usage
+    cwk_select_units "$SHARD_I" "$SHARD_N"
+    if [[ "$LIST_ONLY" -eq 1 ]]; then
+        printf '%s\n' "${SELECTED[@]}"
+        exit 0
+    fi
+    for CWK_UNIT in "${SELECTED[@]}"; do
+        [[ -z "${CWK_UNIT_TRACE:-}" ]] || printf '%s\n' "$CWK_UNIT" >>"$CWK_UNIT_TRACE"
+        [[ "${CWK_UNIT_NOOP:-}" == 1 ]] || "$CWK_UNIT"
+    done
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

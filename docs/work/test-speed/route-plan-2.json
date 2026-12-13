@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "Q8",
+      "severity": "Minor",
+      "claim": "CWK_UNIT_NOOP left exported makes kit-suites.sh report every hooks shard ok with 0 cases; the runner does not clear it",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-kit-suites.sh"
+    }
+  ]
+}
