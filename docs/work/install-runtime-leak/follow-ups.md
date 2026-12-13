@@ -1,0 +1,1 @@
+- [correctness] install.sh:357 — anchored find -path patterns are built from "$src/…": a kit cloned under a path holding [, * or ? makes every anchored exclusion miss (pre-existing for project.json and overlays) (minor)

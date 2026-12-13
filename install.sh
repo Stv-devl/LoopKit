@@ -340,6 +340,8 @@ install_deploy() {
 # copy_tree <source dir> <destination dir>
 # Ignore les artefacts de build : un .pyc compilé sur la machine du kit n'a rien
 # à faire dans le projet cible, et .claude/ est présenté comme lisible.
+# Les fichiers runtime du kit (RUNTIME_PATHS de kit-doctor.py) ne partent jamais ;
+# IN98 vérifie que les deux listes concordent.
 copy_tree() {
     local src="$1" dst="$2" rel
     while IFS= read -r -d '' f; do
@@ -356,7 +358,14 @@ copy_tree() {
         -type f ! -name '*.pyc' ! -name '.DS_Store' ! -name 'settings.json' \
                  ! -name '.loop-record.json' ! -name '.loop-record.lock' \
                  ! -path "$src/project.json" \
-                 ! -name '.hook-timings.log' ! -name '.eslint-queue*' -print0)
+                 ! -name '.hook-timings.log' ! -name '.eslint-queue*' \
+                 ! -path "$src/.tdd-unfrozen" ! -path "$src/.token-*" \
+                 ! -path "$src/.restart-ready" ! -path "$src/.codex-ready" \
+                 ! -path "$src/.quota-warning" ! -path "$src/.kit-health.jsonl" \
+                 ! -path "$src/settings.local.json" ! -path "$src/project.snapshot.json" \
+                 ! -path "$src/project.proposed.json" ! -path "$src/INSTALL_PROFILE" \
+                 ! -path "$src/.kit-snapshot" ! -path "$src/.fullset-record.json" \
+                 ! -path "$src/.fullset-record.lock" ! -path "$src/hooks/probe" -print0)
 }
 
 # migrate_config <target>
