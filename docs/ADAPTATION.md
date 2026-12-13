@@ -12,7 +12,7 @@ correspondante ne protège rien.
 grep -rnE "FILL|CONFIGURE" .claude/ CLAUDE.md docs/
 ```
 
-21 fichiers en contiennent. Dans l'ordre où ça compte :
+Plusieurs fichiers en contiennent. Dans l'ordre où ça compte :
 
 ## 1. `.claude/rules/01-stack.md` → tableau « The data client »
 
@@ -139,8 +139,7 @@ il a **sa propre dépendance** : `@vitest/coverage-v8`, qui ne vient pas avec le
 core de Vitest. Sans elle la commande meurt avant la collecte — raison pour
 laquelle `ci.yml` lance `test:run` et `test:coverage` en **deux steps** : le rôle
 obligatoire « tests run-once » ne doit pas tomber avec un provider optionnel. Les
-seuils sont dans `.claude/rules/05-testing.md` (« The three things that check
-the suite itself »), le bloc de config dans
+seuils sont dans `.claude/rules/05-testing.md` (« Suite integrity and coverage »), le bloc de config dans
 `.claude/skills/templates/tooling-config.md`. Attention à une asymétrie qui coûte
 cher : le `include` de couverture doit couvrir **exactement** ce que les hooks
 gèlent, les deux orthographes de chaque mot de couche (`x.utils.ts` **et**
@@ -182,7 +181,7 @@ pnpm add -D eslint-plugin-jsx-a11y      # l'a11y devient un échec de build, pas
 
 Le bloc `eslint.config.js` est dans
 `.claude/skills/templates/tooling-config.md` (la liste des règles et le pourquoi
-restent dans `01-stack.md`, « The lint on the tests »). Sans lui,
+sont dans `.claude/rules/05-testing.md` (lint des tests, « Suite integrity and coverage ») et `.claude/rules/01-stack.md` (bail-outs du Compiler) ; le pourquoi dans `.claude/guides/05-testing.md`). Sans lui,
 `expect-expect` (un test sans aucune assertion),
 `it.only` et `it.skip` ne bloquent rien — et ce sont exactement les trois choses
 qu'un agent pressé de finir produit.
@@ -251,8 +250,8 @@ Sinon, `install.sh` a déposé deux fichiers, et ils dépendent entièrement des
 scripts que tu viens de déclarer en §4 — un nom de script différent chez toi et le CI casse
 au premier push, pas plus tard.
 
-- **`ci.yml`** part opérationnel : cinq des six rôles de gate (`typecheck`,
-  `lint`, `test:coverage`, `audit`, `build`), tous exécutés même si l'un échoue
+- **`ci.yml`** part opérationnel : les six rôles de gate (`typecheck`,
+  `lint`, `test:run`, `test:coverage`, `audit`, `build`), tous exécutés même si l'un échoue
   pour voir l'ensemble des dégâts en un run. Rien à remplir **si** tes scripts
   portent les noms de `00-project.md`. Sinon, aligne les `run:` — et tu n'as pas
   à le vérifier à l'œil : `/kit:doctor` compare les deux (`ci-scripts`), parce
@@ -330,10 +329,11 @@ Laissée vide = projet front-only, et du code backend dans un diff devient
 lui-même un finding. Sinon : structure des handlers, style, validation, forme des
 erreurs. Les addons fournissent le bloc à coller — `addons/supabase/` pour les
 edge functions, `addons/fastapi/` pour un service FastAPI (qui ajoute aussi
-`07-backend.md`, les commandes `/backend:*` et trois hooks Python — câblés
-automatiquement sur une install neuve, à fusionner depuis le `.new` sinon :
-voir le README de l'addon, qui liste aussi les gates backend à ajouter dans
-`/loop:ship` et `07-backend.md` à ajouter aux dimensions du `reviewer`).
+`07-backend.md`, les commandes `/backend:*` et six hooks Python — câblés
+à chaque install : voir le README de l'addon, qui liste aussi les gates backend à
+ajouter dans `## extra-gates` de `.claude/overlays/commands/loop/ship.md` et
+`07-backend.md` à ajouter dans `## extra-checks` de
+`.claude/overlays/guides/review/correctness.md` et de `security.md`).
 `addons/nextjs/` (`--nextjs`, install neuve, refusé avec les deux autres) n'apporte pas
 de backend : ses Server Actions et Route Handlers sont des patterns pour le projet cible.
 
@@ -626,8 +626,9 @@ valeurs de tes hooks **avant** de les remplacer (un ancien hook modifié à la m
 et nomme chaque valeur qu'il n'a pas pu lire ; un élément illisible
 d'`PROTECTED_DIRS` ou `PROTECTED_BRANCHES` est écarté seul, avec une note, et les
 valeurs par défaut s'ajoutent. Sans valeur trouvée, la migration écrit les valeurs
-par défaut et le dit. Les suites de développement du kit `test-install` et
-`test-workflow-contracts` gardent leur autorisation dans le kit seul, jamais dans
+par défaut et le dit. Les allows de développement du kit (ceux de `RETIRED_ALLOWS` dans
+`install.sh` : `test-install`, `test-workflow-contracts`, `kit-lint`, `kit-suites`,
+`kit-fullset`, `test-fullset`…) restent dans le kit seul, jamais dans
 une cible : une autorisation identique ajoutée par toi est retirée. Seuls ces
 réglages du kit sont retirés ; tes autres autorisations et un `defaultMode` choisi
 par toi restent. `install.sh` ne touche pas `.claude/settings.local.json` : une

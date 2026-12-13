@@ -35,13 +35,13 @@ Or, from the kit: `./install.sh /path/to/project --fastapi`.
 ## Wiring
 
 `./install.sh <project> --fastapi` now wires **what it owns** — meaning only the
-files this run just wrote, never one that already existed:
+files it owns: `settings.json` and `project.json` on every install, `CLAUDE.md` only when the kit wrote it:
 
 | Wired automatically | Condition |
 | --- | --- |
-| The six hooks in `settings.json` | the kit wrote that `settings.json` (otherwise they land in the `.new`, for you to merge) |
-| `@07-backend.md` in the `CLAUDE.md` rules index | same |
-| `app\|alembic` in `protected_dirs` of `.claude/project.json` | same |
+| The six hooks in `settings.json` | every install: merged into the existing `settings.json`, never a `.new` (needs `jq`) |
+| `@07-backend.md` in the `CLAUDE.md` rules index | the kit wrote that `CLAUDE.md` |
+| `app\|alembic` in `protected_dirs` of `.claude/project.json` | every install (needs `python3`); its `CLAUDE.md` twin only when the kit wrote that `CLAUDE.md` |
 
 Everything below needs to know what **your** project does, and stays manual.
 None of it is optional: a guardrail that is not wired is indistinguishable from

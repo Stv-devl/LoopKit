@@ -205,8 +205,8 @@ from a test file behind your back.
 ## The `test` block — the runtime, what Vitest collects, the coverage floor
 
 This is the `test: { … }` key of the `vite.config.ts` above, expanded. Thresholds
-and scope are the contract (`05-testing.md`, "The three things that check the
-suite itself"); this is where they are written down.
+and scope are the contract (`05-testing.md`, "Suite integrity and
+coverage"); this is where they are written down.
 
 `coverageConfigDefaults` is an extra import on that file:
 `import { defineConfig, coverageConfigDefaults } from 'vitest/config';`
@@ -223,8 +223,8 @@ words, written **once** in this file:
 // reads them from there. The two cannot be shared — one is bash, one is TS —
 // so they are kept to one declaration each and this comment is the link.
 // They must cover the same set: a word in the hooks and not here produces a
-// file that is frozen and unmeasured, which `05-testing.md` calls the worst
-// combination available.
+// file that is frozen and unmeasured, which `guides/05-testing.md` calls the
+// worst combination available.
 const TEST_FIRST = '{utils,mapper,repository,services}';
 ```
 
@@ -286,7 +286,7 @@ const TEST_FIRST = '{utils,mapper,repository,services}';
       // `shared/schemas/order.utils.ts` is test-first and frozen like any other,
       // while a floor scoped to `src/**` would never measure it. That is not a
       // hypothetical corner: `02-architecture.md` ends its import rules with
-      // "if two features share code -> move it into shared/", so the prescribed
+      // "If two features share logic, move it down once.", so the prescribed
       // destination is the one the floor used to miss. The suite already
       // collects `shared/**/*.test.ts` in `include` above — this is the same
       // scope, one key down.

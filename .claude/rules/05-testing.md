@@ -15,7 +15,7 @@ Work one layer at a time: RED → GREEN → REFACTOR, then the next dependency.
 implementation. A real failing run must be observed before creating the module.
 Once validated, the test is frozen; implementation bends to it.
 
-The matcher keys on a filename boundary, under `src/` or `shared/`: bare or
+The matcher keys on a filename boundary, anywhere in the tree: bare or
 prefixed `utils`, `mapper`, `repository`, `services`. `microservices.ts` does not
 match. Snapshots and the scaffolded shared Result/errors files are outside the
 ordering, not outside coverage. Foreign toolchains use their own cycle.
@@ -59,7 +59,7 @@ Lint forbids assertionless/focused/disabled/conditional/duplicate-title tests.
 Coverage thresholds: **lines 90 / functions 90 / branches 85**. Scope is all
 four layer names under `src/` and `shared/`, plus `src/lib/**`, excluding three
 wiring files and only three: `lib/client.ts`, `lib/queryClient.ts`,
-`lib/utils/cn.ts`. The freeze and floor cover the same surface.
+`lib/utils/cn.ts`. The freeze matches wider: keep layers where the floor measures.
 
 ## Router
 

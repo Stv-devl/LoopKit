@@ -99,7 +99,7 @@ overlays.
 which ones are the layers would be the least reliable check in the file. The
 three **mechanical** copies are compared instead — the freeze, the coverage
 floor and the mutation scope must cover the same set, or a layer is frozen and
-unmeasured, which `05-testing.md` calls the worst combination available.
+unmeasured, which `guides/05-testing.md` calls the worst combination available.
 
 **Budget** — the cost nothing else measures. `CLAUDE.md` and `.claude/rules/**`
 are re-read in full by every session **and by every subagent**, so a paragraph
@@ -154,7 +154,8 @@ normal state. Nor are `.claude/overlays/**` and `.claude/recipes/**`: the projec
 writes them, and `.claude/kit-manifest` in the kit source, where install.sh never ran.
 
 **Only kit-owned docs are scanned** — `CLAUDE.md`, `AGENTS.md`, `.claude/**` and
-the two `docs/` files the installer ships. An installed project's own README and
+the three scanned `docs/` files the installer ships (`docs/Claude_Workflows.md`,
+`docs/ADAPTATION.md`, `docs/measuring-the-loop.md`). An installed project's own README and
 docs name that project's commands and paths, which this file knows nothing
 about, and a doctor reporting someone else's vocabulary as broken is a doctor
 that gets turned off. Same reason a backticked slash-token on a line carrying an

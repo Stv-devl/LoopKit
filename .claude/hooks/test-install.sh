@@ -1309,4 +1309,49 @@ IN94_TC="$IN75/.claude/skills/templates/tooling-config.md"
 grep -Fq '"react-hooks/purity": "error"' "$IN94_TC" || fail_in 'IN94: tooling-config.md lacks react-hooks/purity at error'
 grep -Fq '"react-hooks/exhaustive-deps": "error"' "$IN94_TC" || fail_in 'IN94: tooling-config.md lacks react-hooks/exhaustive-deps at error'
 
+# IN95 a fresh core install ships docs/measuring-the-loop.md, and a re-install over an edited copy writes the .new.
+IN95="$SCRATCH/in95"
+mkdir -p "$IN95"
+"$ROOT/install.sh" "$IN95" --no-ci </dev/null >/dev/null 2>&1 || fail_in 'IN95: core install failed'
+cmp -s "$IN95/docs/measuring-the-loop.md" "$ROOT/docs/measuring-the-loop.md" \
+    || fail_in 'IN95: docs/measuring-the-loop.md is missing or differs from the kit copy'
+echo 'local note' >>"$IN95/docs/measuring-the-loop.md"
+"$ROOT/install.sh" "$IN95" --no-ci </dev/null >/dev/null 2>&1 || fail_in 'IN95: re-install failed'
+grep -Fq 'local note' "$IN95/docs/measuring-the-loop.md" || fail_in 'IN95: the re-install overwrote the edited copy'
+cmp -s "$IN95/docs/measuring-the-loop.md.new" "$ROOT/docs/measuring-the-loop.md" \
+    || fail_in 'IN95: the re-install did not write docs/measuring-the-loop.md.new'
+
+# IN96 both jq fallback messages name the installed addon README and its § 8, which holds the hook list.
+in96_jq_absent="$(grep -F 'jq absent' "$ROOT/install.sh" || true)"
+in96_jq_failed="$(grep -F 'échec du câblage jq' "$ROOT/install.sh" || true)"
+for in96_line in "$in96_jq_absent" "$in96_jq_failed"; do
+    [[ -n "$in96_line" ]] || fail_in 'IN96: a jq fallback message is gone from install.sh'
+    grep -Fq '.claude/skills/patterns/FASTAPI-ADDON.md' <<<"$in96_line" \
+        || fail_in "IN96: message does not name FASTAPI-ADDON.md: $in96_line"
+    grep -Fq '§ 8' <<<"$in96_line" || fail_in "IN96: message does not name § 8: $in96_line"
+    grep -Fq 'README, § 6' <<<"$in96_line" && fail_in "IN96: message still points to README, § 6: $in96_line"
+done
+grep -q '^### 8\. The hooks' "$PY_TARGET/.claude/skills/patterns/FASTAPI-ADDON.md" \
+    || fail_in 'IN96: the installed FASTAPI-ADDON.md has no "### 8. The hooks" heading'
+
+# IN97 the shipped docs are one list: install.sh copies, kit-doctor.py KIT_DOCS, the /kit:doctor sentence.
+in97_kit_docs="$(awk '/^KIT_DOCS = \(/,/\)/' "$ROOT/.claude/hooks/kit-doctor.py" | grep -oE '"[^"]+"' | tr -d '"' || true)"
+in97_copied="$(grep -oE 'copy_file "\$KIT_DIR/[^"]+"' "$ROOT/install.sh" | sed 's|copy_file "\$KIT_DIR/||; s|"$||' || true)"
+in97_sentence="$(awk '/^\*\*Only kit-owned docs are scanned\*\*/,/^$/' "$ROOT/.claude/commands/kit/doctor.md" || true)"
+[[ -n "$in97_kit_docs" ]] || fail_in 'IN97: KIT_DOCS not found in kit-doctor.py'
+[[ -n "$in97_sentence" ]] || fail_in 'IN97: the "Only kit-owned docs are scanned" sentence not found in doctor.md'
+while IFS= read -r in97_doc; do
+    grep -Fxq "$in97_doc" <<<"$in97_copied" || fail_in "IN97: KIT_DOCS names $in97_doc, which install.sh does not copy"
+    if [[ "$in97_doc" == docs/* ]]; then
+        grep -Fq "\`$in97_doc\`" <<<"$in97_sentence" || fail_in "IN97: /kit:doctor does not name $in97_doc"
+    fi
+done <<<"$in97_kit_docs"
+while IFS= read -r in97_doc; do
+    [[ "$in97_doc" == docs/* && "$in97_doc" != docs/research-cache/* ]] || continue
+    grep -Fxq "$in97_doc" <<<"$in97_kit_docs" || fail_in "IN97: install.sh ships $in97_doc, which KIT_DOCS does not scan"
+done <<<"$in97_copied"
+for in97_named in $(grep -oE '`docs/[^`]+`' <<<"$in97_sentence" | tr -d '`'); do
+    grep -Fxq "$in97_named" <<<"$in97_copied" || fail_in "IN97: /kit:doctor names $in97_named, which install.sh does not copy"
+done
+
 echo 'install fixtures: green.'

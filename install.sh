@@ -430,12 +430,13 @@ PROMPT_ALLOWS='["Bash(pnpm exec tsc --noEmit)",
 # permissions.deny is a union in order, never `unique`: the target's entries
 # first, then the kit's missing ones, so `Read(!.env.example)` stays after
 # `Read(.env.*)` (sorting would put the `!` first and carve nothing).
-# P1 (defaultMode + the narrow git allows) is always applied: the guard hooks that
+# P1: the narrow git allows are always unioned in (a defaultMode the target already
+# set wins, $new * $old): the guard hooks that
 # police it are overwritten from the kit by this same run (copy_kit), so they are
 # current. The nine retired
 # argument wildcards of the test/lint/build/typecheck runners go from every target,
-# with the two kit-development suite allows (test-install,
-# test-workflow-contracts) that stay in the kit's own settings; the bare gate forms
+# with the kit-development allows (the suites and tools listed in RETIRED_ALLOWS
+# after the runners) that stay in the kit's own settings; the bare gate forms
 # and everything else stay.
 install_settings() {
     local target="$1" react="$2" selected tmp
@@ -558,11 +559,11 @@ wire_fastapi() {
     done
 
     if ! command -v jq &> /dev/null; then
-        echo "  ! jq absent : déclare les 6 hooks Python à la main (README, § 6. Hooks)." >&2
+        echo "  ! jq absent : déclare les 6 hooks Python à la main (.claude/skills/patterns/FASTAPI-ADDON.md, § 8)." >&2
     elif [[ -e "$t/.claude/settings.json" ]]; then
         add_py_hooks "$t/.claude/settings.json" \
             && echo "  câblé : les 6 hooks Python et les autorisations des gates backend dans .claude/settings.json" \
-            || echo "  ! échec du câblage jq : déclare les 6 hooks à la main (README, § 6)." >&2
+            || echo "  ! échec du câblage jq : déclare les 6 hooks à la main (.claude/skills/patterns/FASTAPI-ADDON.md, § 8)." >&2
     fi
 
     if $installed_claude && ! grep -q "07-backend.md" "$t/CLAUDE.md"; then
@@ -865,6 +866,8 @@ copy_file "$KIT_DIR/docs/Claude_Workflows.md" "$TARGET/docs/Claude_Workflows.md"
 # et le README désignent, et sans elle le projet cible n'a aucune trace de ce
 # qu'il reste à remplir.
 copy_file "$KIT_DIR/docs/ADAPTATION.md" "$TARGET/docs/ADAPTATION.md"
+# La methode de mesure part avec kit-measure.py, qui la cite.
+copy_file "$KIT_DIR/docs/measuring-the-loop.md" "$TARGET/docs/measuring-the-loop.md"
 
 # Le ledger des faits externes deja etablis. Il est FROID par construction :
 # .claude/rules/01-stack.md le nomme, /loop:research et doc-researcher le lisent, et

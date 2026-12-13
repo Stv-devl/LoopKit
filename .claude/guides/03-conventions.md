@@ -10,7 +10,7 @@ was also the only rule in the kit with no enforcer named, which is how a
 principle becomes decoration: everyone agrees with it and nobody can point at a
 diff and say it is violated.
 
-So each row names what the violation looks like **here**, and who catches it. Two
+So the section names what the violation looks like **here**, and who catches it. Two
 of the five are already carried by the layering and by
 `enforce-architecture.py` — listing them is about the seam, not a second check.
 The remaining three are review checkboxes and nothing else, because no hook can

@@ -62,7 +62,9 @@ Neither file is required: no brief and the commands say so and investigate more;
 no board and the gate is announced skipped. They are what stops the twentieth
 feature being framed against a product description written for the first.
 
-## Two entry points, one loop
+## Several entry points, one loop
+
+(`/loop:small` for a contained change, `/loop:debug` for a bug; out of the loop: `/loop:spike`, a throwaway probe; the two main entries follow.)
 
 **Simple** — one screen, a CRUD, a fix: `/loop:spec` asks 3–4 questions, writes the
 contract and chains into the loop. You validate the contract at the first gate,
@@ -115,7 +117,7 @@ Artifacts that read the same source are grouped: `/bmad:sm` writes up to 8
 stories inline then in batches, and `/stories:review` uses at most 3 critics.
 **EXECUTE stays strictly sequential**: two agents on coupled code cost more than
 waiting. One exception, and it is not there for speed: the **RED** leg runs in an
-isolated `test-writer`, so that the context writing the test is not the one about
+isolated `test-writer` (one per feature), so that the context writing the test is not the one about
 to write the implementation.
 
 What holds _inside_ a feature does not hold _between_ features: two distinct
@@ -143,13 +145,13 @@ Use the wrapper instead of `claude`:
 The status line watches the context window: checkpoint at 90%, no new subagent at
 95%, controlled interruption at 97% and a fresh Claude session resumed on the
 handoff (two per feature, then the phase goes back to the plan). Codex takes over
-only on a usage limit detected in Claude's output, and only for a step whose
+only on a usage limit detected in Claude's output (or exhausted retries), and only for a step whose
 handoff says `codex_safe: yes`. Checkpoints are refreshed after every
 phase and every TDD layer.
 
-For the subscription quota, the supervisor reads the CLI's warnings: 90–94%
-writes a checkpoint without interrupting Claude, 95% triggers Codex, and a real
-limit hands over immediately. If the CLI's wording differs, the pattern can be
+For the subscription quota, the supervisor reads the CLI's warnings: a percentage
+at or above 90% writes a checkpoint without interrupting Claude; only an explicit
+limit message or exhausted retries hand over to Codex. If the CLI's wording differs, the pattern can be
 supplied through `CLAUDE_WORKFLOW_QUOTA_WARNING_REGEX`; the first capturing group
 must be the percentage used.
 
@@ -188,8 +190,8 @@ choice. `.claude/workflow-routing.yml` is a separate, deliberate split:
 `review-fixes` (writing the fix for a Critical/Major finding Claude already
 judged) default to Codex at `codex_effort: low` — mechanical work only,
 judgement stays on Claude. `/loop:orchestrate` reads the file at each of those
-two boundaries, falls back to Claude unchanged if the file is absent,
-`command -v codex` fails, or `--inline-execute` was passed.
+two boundaries, falls back to Claude (inline, or `implementer` past 70% and for every fix batch) if the file is absent,
+`codex --version` fails, or `--inline-execute` was passed.
 
 ### 2. Everything goes through disk
 
@@ -217,7 +219,9 @@ read again.
 | `story-critic` | Judges a batch of stories and the overall coherence from their catalogue                           | no                                     |
 | `plan-critic` | Scores plan completeness and quality independently before EXECUTE                                 | no                                     |
 | `designer`     | Proposes a UI on an assigned angle, judges the 3, or (mode `system`) proposes a whole design system | its candidate folder, in `system` mode |
-| `test-writer`  | Writes ONE test-first file, runs it, returns the failure — without ever reading the module under test | 1 file                                 |
+| `test-writer`  | Writes the test-first files of one feature, runs them, returns the failure — test-first without reading the module under test (in test-after mode it reads it) | test files |
+| `implementer`  | Writes one bounded batch of code: a GREEN layer against its frozen test, or a verified fix batch | the batch's files |
+| `arbiter`      | Auto mode: takes, in your place, one gate decision after the contract go (read-only)               | no                                     |
 | `reviewer`     | Adversarial review on one bounded group of dimensions                                              | no                                     |
 | `e2e-tester`   | Writes and runs ONE Playwright spec — proves a flow in a real browser                              | 1 spec                                 |
 | `verifier`     | Tries to **refute** a finding — what survives is real                                              | no                                     |
@@ -231,15 +235,15 @@ The rules live in `.claude/rules/` and are loaded at every session. Whatever is
 beats a rule you re-read.
 
 **The loading mechanism is `CLAUDE.md`'s `@` import list**, and nothing else —
-there is no `SessionStart` hook, and no directory is walked on its own. A rule
+no `SessionStart` hook loads rules, and no directory is walked on its own. A rule
 dropped into `.claude/rules/` without an `@` line **never reaches a session**;
 `/kit:doctor`'s `rules-loaded` is what says so. A rule you want read on demand is
 **moved** into `.claude/guides/`, which nobody loads and which is cited by path.
 
 Those files are re-read in full by every session **and by every subagent**, so
 each one declares a `<!-- budget: N lines -->` ceiling that `/kit:doctor`'s
-`rules-budget` enforces, and the run prints the **session floor** — the token
-floor is currently 557 lines / about 6,200 tokens, reduced from 1,245 lines by
+`rules-budget` enforces, and the run prints the **session floor** — the floor
+is currently 518 lines (ceiling 520), reduced from 1,245 lines by
 routing contextual material through `.claude/skills/project-rules/` while
 keeping traps and enforced twins in the hot rules. That is the cost paid
 unconditionally, before any work. Three exits for what does not fit,
@@ -253,7 +257,7 @@ never met it.
 | `no-any-type`                     | before write           | refuses `: any`, `as any`, `<any>`                                                               |
 | `enforce-architecture`            | before write           | refuses a cross-feature import, shared code depending on a feature, or the data client outside the data layer |
 | `english-comments`                | before write           | refuses a non-English comment, a non-JSDoc implementation comment, a floating or overlong JSDoc block |
-| `protect-files`                   | before write/read      | refuses `.env*`, `.pem`, `.key` in both directions; lock files, `.git/` and `node_modules/` on write only |
+| `protect-files`                   | before write/read/grep/glob | refuses `.env*`, `.pem`, `.key` in every direction; lock files, `.git/` and `node_modules/` on write only |
 | `no-forbidden-icons`              | before write           | refuses the project's forbidden icon list                                                        |
 | `prevent-destructive-commands`    | before Bash            | refuses `rm -rf` on protected directories, reading secrets from the shell, `chmod 777`, `dd`, force-removing a worktree, writing a test-first layer from the shell, and a snapshot `-u` on a frozen test |
 | `enforce-git-workflow`            | before Bash            | refuses a commit on `main`/`master`, a signature (`-S`, `Co-Authored-By`); asks again for `git push`/`send-pack`, `gh pr/issue/comment`, any merge into a protected branch, an alias that hides one, and a mutating git call on a directory it cannot read; reads every git call in the command on its own (global options, `-C`, aliases) |
@@ -264,6 +268,8 @@ never met it.
 | `eslint-batch`                    | end of turn / of agent | lints the whole queue in **one** ESLint process, non-blocking (the blocking lint stays `/loop:ship`)   |
 | `tdd-prove-red`                   | after write            | runs the test just written, judges whether the red is real (symbols vs exports), and writes the marker `tdd-require-red` requires |
 | `auto-approve-config`             | before read            | auto-approves reading config and documentation files                                             |
+| `loop-record`                     | around questions, Bash, arbiter stop | records the gate answers and the loop state in `.claude/.loop-record.json`         |
+| `next-feature-on-clear`           | session start (`clear`) | names the interrupted or next feature after a `/clear`                                          |
 
 Hooks only catch what is mechanical and free of false positives; the ambiguous
 part (business logic in a component, a dubious cast) stays the `reviewer` agent's
@@ -283,7 +289,7 @@ including a wrong one. Details: `.claude/rules/05-testing.md`.
 | Level | What runs | When |
 | --- | --- | --- |
 | On the diff | `/loop:review`'s `security` dimension — the server-side barrier, exposed keys, Zod at the boundaries, leaks between users | every review; a Critical means FAIL |
-| At ship | `pnpm audit --prod --audit-level=high` (dev-only CVEs reported, not blocking) + a grep for secret-shaped `VITE_*` names | every ship, deterministic, zero tokens |
+| At ship | `pnpm audit --prod --audit-level=high` (dev-only CVEs reported, not blocking) + a grep for secret-shaped `VITE_*` / `NEXT_PUBLIC_*` names | every ship, deterministic, zero tokens |
 | On the repository | `/audit:security` — 6 surfaces, `security-auditor` fan-out, then refutation | on demand; **and automatically on a `critical` profile**, one `security-auditor` on the surfaces the diff touches (none if none), before the commit |
 
 The last row is the one that matters. An audit that only runs when someone
@@ -302,10 +308,13 @@ CVE published this week is invisible to any review of any diff.
 
 `settings.json` carries a `permissions.allow` block: read-only inspection
 (`grep`, `cat`, `ls`, `find`, `sed -n`…), the git that changes nothing (`status`,
-`log`, `diff`, `show`, `rev-parse`) and the project's six gates (`test:run`,
-`typecheck`, `lint`, `build`, `test:coverage`, `audit`). Nothing else. `git
-add`/`commit`/`merge`/`push` still ask — that is the `github` agent's convention
-and it is deliberate.
+`log`, `diff`, `show`, `rev-parse`), a few narrow local git writes (`git add`,
+`git commit -m`, `git switch -c`, `git fetch`), the project's six gates
+(`test:run`, `typecheck`, `lint`, `build`, `test:coverage`, `audit`) and the kit's
+own scripts (`kit-doctor`, `kit-health`, `loop-record`, `loop-pr-state.sh`…).
+Installed targets get the same list minus the kit-only suites and tools listed in `RETIRED_ALLOWS`. `git
+merge`/`push` and `gh` still ask — that is the `github` agent's convention and it
+is deliberate.
 
 Measured on a real project: out of 1925 tool calls, 22 blocked for more than two
 minutes, including **107 minutes of unwanted prompts** — an agent stopped in the
@@ -348,24 +357,32 @@ loopkit/
 │   ├── settings.json          # hook wiring + the allowlist
 │   ├── rules/                 # 10 rules, loaded at every session
 │   ├── guides/                # rationale + on-demand rules, never auto-loaded
-│   ├── agents/                # 12 subagents
-│   ├── commands/              # 30 slash commands
-│   ├── hooks/                 # 14 wired guardrails, the status line, 3 standalone scripts
+│   ├── agents/                # 14 subagents
+│   ├── commands/              # 31 slash commands
+│   ├── hooks/                 # 16 wired guardrails, the status line, standalone tools
+│   ├── scripts/               # kit scripts (loop-pr-state, kit-track, small-*, kit-suites…)
+│   ├── overlays/              # a project's own additions to kit prompts
 │   └── skills/                # patterns, templates, the e2e-playwright skill
 └── addons/
     ├── supabase/              # everything that only makes sense on Supabase
+    ├── nextjs/                # Next.js App Router: rules, patterns, hooks, CI
     └── fastapi/               # Python backend: rules, /backend:*, hooks
 ```
 
-**Commands** (26) — loop: `/loop:research` `/loop:interface` `/loop:plan`
+**Commands** (31, the FastAPI addon's `/backend:*` not counted) — loop: `/loop:research` `/loop:interface` `/loop:plan`
 `/loop:review` `/loop:ship` `/loop:orchestrate` · entries: `/loop:spec`,
-`/bmad:pm` `/bmad:sm` `/stories:review` `/bmad:architect` `/bmad:dev` `/bmad:qa`
+`/loop:small`, `/loop:debug`, `/loop:spike`, `/bmad:pm` `/bmad:sm` `/stories:review` `/bmad:architect` `/bmad:dev` `/bmad:qa`
 `/bmad:flow` · framing: `/loop:product` `/loop:design-system` · parallelism:
 `/loop:tracks` · out of the loop: `/database:migration` `/audit:security`
 `/audit:mutation` `/audit:part` `/refactor:split` `/refactor:clean`
-`/refactor:types` `/kit:doctor` · handover: `/handoff:codex`.
+`/refactor:types` `/kit:doctor` `/kit:init` `/kit:recipe` · handover: `/handoff:codex`.
 
 ## Addons, in full
+
+**`addons/nextjs/`** — the Next.js App Router variant: server-first stack,
+architecture and state rules, Server Component / Server Action / Route Handler /
+Query hydration patterns, the client-boundary and authz hooks, and the Next CI.
+Installed with `./install.sh <project> --nextjs`; it has no `deploy.yml`.
 
 **`addons/supabase/`** — stack + database rules (including **RLS**, the real
 authorization barrier), the Supabase version of `/database:migration`, the
@@ -384,6 +401,6 @@ The addon does not duplicate the official Supabase plugin: it owns the project's
 conventions, the plugin owns Postgres depth and whatever moves upstream.
 
 **`addons/fastapi/`** — a Python backend with its own twin TDD cycle
-(`app/services/**` test-first and frozen, its own three hooks, its own runner),
+(`app/services/**` test-first and frozen, its own six hooks, its own runner),
 its `/backend:*` commands, and its own dependency-audit role — `pnpm audit` says
 nothing about a Python tree.

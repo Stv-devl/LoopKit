@@ -90,15 +90,14 @@ Read by a `reviewer` assigned `correctness` (`.claude/agents/reviewer.md`). Also
       same rule — a duplicated date/price/permission computation, a second
       hand-rolled version of something in `src/lib/`, a validation restated in
       the component after the Zod schema already ran. `02-architecture.md` ends
-      its import rules with "if two features share code, move it into `shared/`
-      or `src/`" — **you are the only thing that checks it**, and it is the one
+      its import rules with "If two features share logic, move it down once." — **you are the only thing that checks it**, and it is the one
       DRY rule with a mechanical consequence, since the copy that is not
       exercised is the one that silently keeps the old behaviour. **Major** when
       the two copies can disagree, **Minor** when they are literal and adjacent.
       Not a finding: the deliberate copies this repo declares (the enforced
       twins of a rule, `templates/lib-core.md` scaffolded verbatim).
-- [ ] **SOLID, the three parts nothing else covers** (`03-conventions.md`, the
-      table there gives the shape of each). S and D are already carried by the
+- [ ] **SOLID, the three parts nothing else covers** (`03-conventions.md`;
+      the O, L and I shapes are the bullets below). S and D are already carried by the
       layering and by `enforce-architecture.py` — do not re-report them from
       here. What is yours:
       **O** — a `switch`/`if` ladder on a *kind* that grows a branch per case

@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "the re-audit acceptance criterion has no write-chain step: step 6 self-declares fixed (run D2), no grep pass for the 7 Major texts",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the write chain has a step after the edits that greps each of the 7 quoted Major texts (none is found) and a step that runs /audit:part docs on the fix diff (lane A refute on D-01..D-46 plus a sweep of the changed lines); that audit's verdicts are what get appended to docs/audits/docs.md as run D2, and step 6 no longer writes them itself",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "the doctor.md shipped-docs prose (third member of the one list) has no case; IN97 checks only install.sh against KIT_DOCS",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "one case fails if the doctor.md shipped-docs sentence leaves out a docs/ entry of KIT_DOCS or names one install.sh does not copy (IN97 extended), passing after step 3",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-install.sh"
+    }
+  ]
+}

@@ -16,7 +16,7 @@ Hence the ledger, and hence the discipline of writing the row **in the same
 pass** — deferred, it never happens and the next feature pays the fetch again.
 
 **Why the ledger is cold, and the rule only points at it.** It grows without
-bound: 30 rows today, and the rule is that a settled question is never
+bound, and the rule is that a settled question is never
 re-researched, so it never shrinks except when a version dies. Kept inside
 `01-stack.md` it was ~2 300 tokens re-read by every session and every subagent,
 to be consulted by exactly two readers — `/loop:research` and `doc-researcher` — both

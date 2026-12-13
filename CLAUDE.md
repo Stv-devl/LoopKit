@@ -88,13 +88,13 @@ A kit script (`.claude/hooks/kit-*.py`, `.claude/scripts/*`) runs first in its o
 
 ## Workflows
 
-**One loop, three entries.** Use the lightest entry that does the job.
+**One loop, four entries.** Use the lightest entry that does the job.
 
 ```
 frame (once) : /loop:product   (the product frame + the backlog board)
                /loop:design-system   (extract from code, or --new to create it
                                       with you, once, from zero)
-simple entry : /loop:spec
+simple entry : /loop:spec          bug entry: /loop:debug
 small entry  : /loop:small
 complex entry: /bmad:pm → /bmad:sm → /stories:review → /bmad:architect
 parallelism  : /loop:tracks   (what can run at once right now — 3 max — and

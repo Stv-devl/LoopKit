@@ -31,13 +31,13 @@ every turn would be a poor advertisement.
 
 ## Why the two threshold families are kept apart
 
-The status line's three markers measure **context-window** use. `workflow.py`'s
-two thresholds are parsed out of the CLI's *subscription* usage and land in
-`.quota-warning`. They carry the same numbers, 90 and 95, and mean unrelated
-things — which is exactly how a report ends up claiming the context is full when
+The status line's four markers measure **context-window** use. `workflow.py`'s
+one threshold (90) is parsed out of the CLI's *subscription* usage and lands in
+`.quota-warning`. It shares a number with the context thresholds (90) and means an unrelated
+thing — which is exactly how a report ends up claiming the context is full when
 the quota is.
 
-The supervisor clears all four markers at the start of every `claude` launch and
+The supervisor clears all five markers (the four context ones and `.quota-warning`) at the start of every `claude` launch and
 reads `.restart-ready` alone. `.token-warning` and `.token-stop-agents` are
 advisory: "start no new subagent at 95%" is a rule you honour, not one a process
 enforces.
