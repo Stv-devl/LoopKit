@@ -3,17 +3,17 @@
   "pass": 2,
   "findings": [
     {
-      "id": "Q8",
-      "severity": "Minor",
-      "claim": "CWK_UNIT_NOOP left exported makes kit-suites.sh report every hooks shard ok with 0 cases; the runner does not clear it",
-      "p1_class": null,
-      "kind": "vigilance",
+      "id": "N1",
+      "severity": "Major",
+      "claim": "the slot allows one command per line but one record per tree, and run/gate stop any live run of ours whatever its cmd: two slot commands kill each other at ship and in review",
+      "p1_class": "b",
+      "kind": "demonstrated",
       "status": "new",
       "in_rewritten_section": true,
-      "closure": null,
+      "closure": "the contract, the slot line and the template note say the slot holds exactly one command, pinned by TS6",
       "hook": null,
       "leg": "claude",
-      "test_path": ".claude/hooks/test-kit-suites.sh"
+      "test_path": null
     }
   ]
 }

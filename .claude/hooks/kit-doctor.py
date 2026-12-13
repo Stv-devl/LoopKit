@@ -968,6 +968,7 @@ RUNTIME_PATHS = {
     ".claude/settings.local.json", ".claude/worktrees", ".claude/project.snapshot.json",
     ".claude/INSTALL_PROFILE", ".claude/kit-backup", ".claude/project.proposed.json",
     ".claude/.loop-record.json", ".claude/hooks/probe", ".claude/.kit-snapshot",
+    ".claude/.fullset-record.json", ".claude/.fullset-record.lock",
 }
 PROJECT_HOMES = (".claude/overlays", ".claude/recipes")
 # In .claude/hooks/ but invoked by a human or by another script, never by
@@ -975,8 +976,8 @@ PROJECT_HOMES = (".claude/overlays", ".claude/recipes")
 # one per language.
 NON_HOOKS = {
     "hook-lib.sh", "hook-guarded.sh", "shell_targets.py", "tdd_py_lib.py", "hook-timings-report.sh", "kit-doctor.py",
-    "kit-attempts.py", "kit-audit-surface.py", "kit-gate-route.py", "kit-health.py", "kit-measure.py", "kit-pr-assets.py", "kit-pr-body.py",
-    "project_config.py", "test-attempts.sh", "test-audit-surface.sh", "test-gate-route.sh",
+    "kit-attempts.py", "kit-audit-surface.py", "kit-fullset.py", "kit-gate-route.py", "kit-health.py", "kit-measure.py", "kit-pr-assets.py", "kit-pr-body.py",
+    "project_config.py", "test-attempts.sh", "test-audit-surface.sh", "test-fullset.sh", "test-gate-route.sh",
     "test-hooks.sh", "test-install.sh", "test-kit-doctor.sh", "test-kit-lint.sh", "test-kit-suites.sh", "test-kit-track.sh", "test-measure.sh", "test-pr-assets.sh", "test-pr-body.sh",
     "test-rules-floor.sh",
     "test-small-lane.sh", "test-workflow-contracts.sh",

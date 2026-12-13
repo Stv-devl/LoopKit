@@ -18,9 +18,20 @@ run that step and could fail on it.
 
 `kit-suites.sh` runs every kit suite, `test-hooks.sh` in 12 shards, and kit-doctor, in parallel
 (~12 min on 16 cores). It runs at every ship whatever the diff touches: the "when the diff
-touches its surface" rule of the prompt does not apply to it. Launch it with `run_in_background`
-(or a Bash timeout above its wall time) and read its exit; any `FAIL` or `TIMEOUT` line is a red
-gate, never retried.
+touches its surface" rule of the prompt does not apply to it. It is also the
+`background-full-set` command below, so ship runs it through `kit-fullset.py gate --`: a green
+background run of the same tree is reused, anything else runs it again. Launch that gate with
+`run_in_background` (or a Bash timeout above its wall time) and read its exit; any `FAIL` or
+`TIMEOUT` line is a red gate, never retried.
+
+## background-full-set
+
+```bash
+.claude/scripts/kit-suites.sh
+```
+
+Started at review start, restarted after each fix batch, reused at ship when green on the same
+tree (the prompt's `background-full-set` slot).
 
 ## deploy
 

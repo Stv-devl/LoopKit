@@ -1,37 +1,40 @@
-# Plan: test-speed — pass A   (entry: docs/specs/test-speed.md · research: docs/work/test-speed/research.md · design: n/a)
+# Plan: test-speed — pass B   (entry: docs/specs/test-speed.md · research: docs/work/test-speed/research.md · design: n/a)
 Token profile: critical
-Base: 7162685
+Base: 989855b
+
+Pass A's plan: `git show 989855b:docs/work/test-speed/plan.md`.
 
 ## Pour toi (lecture 3 min)
 Taille : moyenne · Migration destructive : aucune migration
 
 ### Objectif
-Au ship, les suites du kit tournent en parallèle et `test-hooks.sh` (85 % du temps) est coupé en
-morceaux qui, ensemble, rejouent exactement tous ses cas : l'attente locale passe de ~40 min à
-quelques minutes. La CI fait pareil en parallèle (~28 min → ~7 min), et l'EXECUTE ne relance plus
-tout, seulement les suites touchées.
+Dès le début de la review, la suite complète du kit (~12 min) tourne en fond sur l'arbre
+relu, avec une empreinte de cet arbre. Au ship, si rien n'a bougé depuis et que c'était vert,
+on réutilise le résultat au lieu de relancer 12 min ; sinon on relance comme aujourd'hui.
 
 ### Ce que ça touche
 ~~~
 LoopKit/
 ├── .claude/
-│   ├── scripts/
-│   │   └── kit-suites.sh              (+) lance toutes les suites du kit en parallèle, dit lesquelles sont rouges
 │   ├── hooks/
-│   │   ├── test-kit-suites.sh         (+) prouve le lanceur et le découpage (rien d'oublié, rouge = rouge)
-│   │   ├── test-hooks.sh              (~) sait lister ses blocs et n'en jouer qu'un morceau ; refuse une option inconnue
-│   │   ├── kit-doctor.py              (~) sait que la nouvelle suite n'est pas un hook (sinon l'install la signale)
-│   │   └── test-workflow-contracts.sh (~) épingle la nouvelle CI, l'overlay, la règle EXECUTE et le choix vitest
+│   │   ├── kit-fullset.py              (+) empreinte de l'arbre, lancement en fond, décision « réutilisé ou relancé »
+│   │   ├── test-fullset.sh             (+) prouve chaque cas de relance (modif, fichier nouveau, rouge, en cours…)
+│   │   ├── kit-doctor.py               (~) connaît le nouveau script et son fichier de résultat
+│   │   └── test-workflow-contracts.sh  (~) épingle les nouvelles règles review / ship
+│   ├── scripts/
+│   │   └── kit-track.py                (~) ne recopie pas le fichier de résultat d'un worktree
 │   ├── commands/loop/
-│   │   ├── plan.md                    (~) ligne « Tests » : suites touchées seulement, tout au ship
-│   │   ├── orchestrate.md             (~) même règle dans l'EXECUTE
-│   │   └── ship.md                    (~) projets installés : vitest une seule fois si coverage existe
+│   │   ├── review.md                   (~) lance la suite complète en fond au début de la review
+│   │   ├── orchestrate.md              (~) la relance après chaque lot de corrections
+│   │   └── ship.md                     (~) réutilise ou relance, et le dit
 │   ├── overlays/commands/loop/
-│   │   └── ship.md                    (~) le ship du kit lance kit-suites.sh en plus de kit-lint.sh
-│   ├── skills/templates/ci.md         (~) une phrase : le ship dédoublonne, la CI garde ses deux étapes
-│   └── settings.json                  (~) autorise le lanceur et sa suite sans demande
-├── install.sh                         (~) ces autorisations restent propres au kit (retirées des projets)
-└── .github/workflows/kit-ci.yml       (~) lint, suites et 6 morceaux de test-hooks en parallèle, check final `kit`
+│   │   └── ship.md                     (~) déclare kit-suites.sh comme suite complète en fond
+│   └── settings.json                   (~) autorise le script et sa suite sans demande
+├── templates/overlays/commands/loop/
+│   └── ship.md                         (~) la case « suite complète en fond », vide par défaut pour un projet installé
+├── .gitignore                          (~) le fichier de résultat n'est jamais versionné
+├── install.sh                          (~) ces autorisations restent propres au kit
+└── .github/workflows/kit-ci.yml        (~) la CI joue la nouvelle suite
 ~~~
 Légende : (+) nouveau · (~) modifié · (-) supprimé
 
@@ -41,270 +44,276 @@ Légende : (+) nouveau · (~) modifié · (-) supprimé
 Aucune modification, aucune table lue (outillage du kit seulement).
 
 ### Pourquoi chaque ajout
-- `kit-suites.sh` : critère « le lanceur parallèle joue chaque cas de chaque suite » et « un rouge le fait sortir non-zéro et le nomme ».
-- `test-kit-suites.sh` : critère « l'union des morceaux égale la liste non découpée, vérifiée par un cas ».
-- options `--list-units` / `--shard` de `test-hooks.sh` : sans découpage, le mur reste ~35 min (85 % du total).
-- 3 jobs + check `kit` dans la CI : critère « une jambe rouge rend le check final rouge ».
-- 4 autorisations dans settings.json : sinon chaque ship du kit demande la permission pour le lanceur.
-- Alternative écartée : faire passer aussi la CI par `kit-suites.sh` (découverte automatique) — oblige à réécrire 4 épingles existantes (WT10, PK72.6, K4e, K2a) ; on garde une étape par suite et un cas TS5 qui interdit d'en oublier une.
+- `kit-fullset.py` : critères « réutilise seulement si vert et même empreinte » et « le résumé dit reused ou ran ».
+- `test-fullset.sh` : critère « un cas prouve une relance pour chaque situation » + « un fichier ignoré ne change pas l'empreinte ».
+- empreinte sans `docs/work/` : la review écrit elle-même dans `docs/work/<slug>/` (routes, follow-ups, attempts) ; sans cette exclusion, la réutilisation n'arriverait jamais. Aucune suite ne lit `docs/work/` (vérifié).
+- relance après un lot de corrections : sinon aucun gain sur une passe qui a eu des corrections (la passe A en a eu 2).
+- Alternative écartée : brancher aussi les projets installés (vitest) — le gain y est faible et la suite en fond se battrait avec l'e2e lancé au même moment ; ici seul le kit déclare une suite en fond, un projet peut l'activer plus tard par la même case d'overlay.
 
 ### Comment tu testes
-1. `.claude/scripts/kit-suites.sh` sur main → toutes les lignes `ok`, sortie 0, en quelques minutes (temps écrit dans le handoff).
-2. Casser exprès un cas dans une copie → le lanceur sort 1 et nomme la suite ou le morceau rouge.
-3. Sur la PR : les jobs `lint`, `suites`, `hooks (1..6)` tournent en parallèle et `kit` est vert ; durée relevée sur la PR.
+1. Sur une passe du kit : à la review, une commande `kit-fullset.py run -- .claude/scripts/kit-suites.sh` part en fond.
+2. Au ship sans rien changer → la ligne `kit-fullset: reused (<empreinte>)` en moins d'une seconde.
+3. Modifier un fichier du kit puis ship → `kit-fullset: ran (fingerprint changed)` et les 12 min habituelles.
 
 ## Skips
 - DB : SKIP — no data model (spec `Data model: none`).
 - Backend : SKIP — kit tooling only (spec `Custom backend: NONE`).
 - Front / UI : SKIP — no app UI; Impeccable n/a.
-- Pass B (background run at review + reuse at ship) : SKIP — planned after pass A ships, from its measured numbers (spec Scope).
-- Required status check on `main` : SKIP in this pass — a remote ruleset change, the user's call after merge (open question 3).
-- Target CI templates (`templates/github/ci.yml`, `addons/nextjs/github/ci.yml`) : unchanged — they keep `test:run` and `test:coverage` as two steps on purpose (`ci.md:48-56`); NC5 stays as is.
+- Installed projects : not wired — no target overlay declares `background-full-set`; the slot is generic, opt-in (open question 1).
+- Splitting `run_shell_guard_cases` / CI twice per push / pass A follow-ups : out of this pass (follow-ups.md).
 
 ## Write chain (sequential)
-No `utils`/`mapper`/`repository`/`services` layer (no `src/`, no `shared/`): the test-first matcher
-does not apply. Kit convention instead: the new suite is written first and observed red, then the code.
+No `utils`/`mapper`/`repository`/`services` layer: the test-first matcher does not apply. Kit
+convention (as pass A): the suite is written first and observed red, then the script.
 
-1. **Reference count.** Before any edit, on `main` (7162685), run the unsharded `test-hooks.sh` once
-   in the background (~35 min; no polling — its exit notifies) and record its last line
-   `Hook fixtures: <M> case(s), all green.` in the handoff: M is the reference for step 6. Steps 2-3
-   proceed meanwhile. Per-block timing (open question 1) is step 5, once the shards exist.
-2. **RED** — write `.claude/hooks/test-kit-suites.sh` (KS1-KS16, committed executable, mode 100755).
-   Every call to the real `test-hooks.sh` goes through one wrapper: it first checks once that the file
-   names `--list-units` (a `grep -F`, no run) and, absent, marks each real-file case red with
-   `test-hooks.sh has no --list-units` without calling it; present, each call runs under
-   `timeout -k 5 30`, a timeout counted red. Today's file treats an unknown word as a full ~35 min run
-   (Q2): the RED run must finish in seconds and never start that run.
-   Run it: KS1-KS5 and KS16 red because `test-hooks.sh` has no `--list-units`/`--shard`; KS6-KS15 red because
-   `.claude/scripts/kit-suites.sh` does not exist. Paste the red output into the handoff.
-3. **GREEN (test-hooks.sh dispatch only)** — in `.claude/hooks/test-hooks.sh`:
-   - wrap the addon python block (:9327-9331) into `run_addon_imported_symbols()`, body unchanged;
-   - replace the bulk list (:9213 `run_fixture_sweep` + :9233-9331) by one array
-     `UNITS=(run_fixture_sweep <the ~95 run_* in today's order> run_addon_imported_symbols)`;
-   - ONE selector function computes the selected units (k ≡ i-1 mod N) into an array; the list path
-     prints that array, the run path iterates that same array — never two index computations (F1);
-     the run loop appends each unit name to `$CWK_UNIT_TRACE` when set, and skips the call when
-     `CWK_UNIT_NOOP=1` (the trace still written), so KS16 checks execution in seconds;
-   - default run and `--shard i/N` run the selected units; `--list-units` prints them and exits 0
-     without running any; `--fixtures-only` still runs `run_fixture_sweep`
-     alone (the harness recursion :621/:641/:656 depends on it);
-   - malformed `--shard` (KS4) → usage on stderr, exit 2, before any unit; an unknown first word
-     starting with `--` → exit 2 (KS5). Every existing `--xx-only` branch is left byte-identical;
-     no case body is touched. Summary line and `FAILURES` exit unchanged.
-   KS1-KS5 and KS16 green.
-4. **GREEN (runner)** — write `.claude/scripts/kit-suites.sh` (mode 100755) per `## Contracts`, and add
-   `test-kit-suites.sh` to `NON_HOOKS` in `.claude/hooks/kit-doctor.py` (beside `test-kit-lint.sh`):
-   a target gets the file from `install.sh` with its allows retired, and kit-doctor would otherwise
-   flag it "installed but mute" and turn `test-install.sh` red (Q1).
-   KS6-KS15 green. `shellcheck -S warning` clean. `test-install.sh` green.
-5. **Measure per unit** — `kit-suites.sh --shards <unit count>` with one `--only` per hooks job gives
-   one time per unit; append the table (unit → seconds, commit, machine) under a new `## Measured —
-   test-hooks.sh units` section of `research.md` (AC1 names research.md) and summarise it in the handoff. Fix the local default `KIT_SUITES_SHARDS`
-   (proposed 12) so the slowest shard is ≤ ~1.5× the mean under round-robin; if round-robin cannot
-   reach it, stop and amend the plan (a weights table is a plan change, not an EXECUTE choice).
-6. **Union proof at full scale (once)** — run `kit-suites.sh` on the branch: every job `ok`, and the
-   sum of the case counts read off the hooks shards' `ok` lines (each ends with the shard's
-   `Hook fixtures: M case(s), all green.`, KS6) equals step 1's reference total. Record wall time, per-job times
-   and the CASES sums in the handoff (AC "Local ship wall time … measured and written in the handoff").
-   Check the real tree after the run: `git status --porcelain` empty except the pass's own edits, no
-   `.claude/.tdd-red/` leftover, `.claude/.kit-health.jsonl` diff noted (trap PX11).
-7. **Prompts** — `plan.md:338` template line 5, `orchestrate.md` Phase 4 block line `5. Tests`, the
-   vitest decision in `ship.md` gate fence + its comment, overlay `extra-gates`, `ci.md` one sentence
-   under the "two steps" note (the ship dedups locally; CI keeps both). Then TS1-TS3 contract cases.
-8. **Settings + install** — 4 allow entries in `.claude/settings.json` (guarded path: asks), the same
-   4 in `install.sh` `RETIRED_ALLOWS` (:395-396 neighbourhood). Then TS2's allow/retired lines.
-9. **CI** — rewrite `.github/workflows/kit-ci.yml` (guarded path: asks) per `## Contracts`; amend K2a
-   and K2b; add TS4, TS5. `actionlint .github/workflows/*.yml` clean.
-10. **Suites touched** — `test-kit-suites.sh`, `test-workflow-contracts.sh`, `kit-lint.sh`,
-    `kit-doctor.py`. The full set runs once, at ship, through `kit-suites.sh` (this pass's own rule).
-11. **Refactor** — dedupe the runner's report code under a green `test-kit-suites.sh`; no case edited.
+1. **RED** — write `.claude/hooks/test-fullset.sh` (FS1-FS24, mode 100755) per `## Test plan`;
+   run it: every case red with `kit-fullset.py missing` (a guard, no crash, in seconds). Paste the
+   red output into the handoff.
+2. **GREEN** — write `.claude/hooks/kit-fullset.py` per `## Contracts` (Python 3, stdlib only,
+   `python3 -I`, mode 100755). FS1-FS24 green. `ruff check --select E4,E7,E9,F` clean (kit-lint).
+3. **Registration** — `.gitignore` (record + lock, beside `:68-69`); `kit-doctor.py` `NON_HOOKS`
+   (`kit-fullset.py`, `test-fullset.sh`) and `RUNTIME_PATHS` (`:964-968`, record + lock);
+   `kit-track.py` `SKIP_NAMES` (`:37`, record + lock, as `.loop-record.json`/`.lock`).
+   `test-install.sh`, `test-kit-doctor.sh`, `test-kit-track.sh` green.
+4. **CI** — `kit-ci.yml` `suites` job: one `run: .claude/hooks/test-fullset.sh` step, before any
+   pin is run (TS5, at the end of `test-workflow-contracts.sh`, is red without it and the file stops
+   at its first failure). `kit-lint.sh` clean.
+5. **Prompts** — the slot line, in the PK16 form, goes in `ship.md` only, beside `extra-gates`
+   (`ship.md:74`): `**Project slot `background-full-set`** — `## background-full-set` in
+   `.claude/overlays/commands/loop/ship.md`; absent → none.` + the ship rule (gate form, `Gates:`
+   line, attempts pass). `templates/overlays/commands/loop/ship.md` gets `## background-full-set`
+   (an opt-in note: absent or empty → none), so PK16 holds both ways. `review.md` (before stage 1)
+   and `orchestrate.md` (Phase 5, once a fix batch landed) name ship's slot by name, with no slot
+   line of their own. Kit overlay: new `## background-full-set` section, `extra-gates` note
+   rewritten (the line `.claude/scripts/kit-suites.sh` stays, TS2). Then TS6; PK16 green.
+6. **Settings + install** — 5 allow entries in `.claude/settings.json` (guarded: asks), the same 5
+   in `install.sh` `RETIRED_ALLOWS`. TS7. `test-workflow-contracts.sh` green.
+7. **Suites touched** — `test-fullset.sh`, `test-workflow-contracts.sh`, `test-kit-doctor.sh`,
+   `test-install.sh`, `test-kit-track.sh`, `kit-lint.sh`, through `kit-suites.sh --only …`. The full
+   set runs once, at ship.
+8. **Refactor** — under green `test-fullset.sh`, no case edited.
 
 ## Parallel lots (inside this track, same tree)
-none — fully sequential (steps 3/4 share the red suite; steps 7-9 all touch `test-workflow-contracts.sh`).
+none — fully sequential (steps 5-6 both touch `test-workflow-contracts.sh`; step 2 needs step 1).
 
 ## Track isolation
-- Worktree: none, single track — branch `feat/test-speed` off `main` at EXECUTE.
-- Shared foundations touched: `.claude/settings.json`, `install.sh`, `.github/workflows/kit-ci.yml`,
-  `.claude/hooks/test-hooks.sh`, `.claude/hooks/test-workflow-contracts.sh` — no other kit pass runs
-  beside this one until it is merged.
+- Worktree: none, single track — branch `feat/test-speed` off `main` (989855b) at EXECUTE.
+- Shared foundations touched: `.claude/settings.json`, `install.sh`, `.gitignore`,
+  `.github/workflows/kit-ci.yml`, `.claude/hooks/test-workflow-contracts.sh` — no other kit pass
+  beside this one until merged.
 
 ## Files
 | Path | Create/Edit | Role |
 | --- | --- | --- |
-| .claude/hooks/test-kit-suites.sh | Create | KS1-KS16: shard listing and execution of test-hooks.sh + runner behaviour on a stub tree |
-| .claude/hooks/kit-doctor.py | Edit | `test-kit-suites.sh` added to `NON_HOOKS` (not a hook; installed with its allows retired) |
-| .claude/scripts/kit-suites.sh | Create | parallel runner: every suite, test-hooks.sh in N shards, kit-doctor |
-| .claude/hooks/test-hooks.sh | Edit | dispatch only: `UNITS` array, `--list-units`, `--shard i/N`, unknown `--` flag → exit 2 |
-| .claude/hooks/test-workflow-contracts.sh | Edit | TS1-TS5 added; K2a, K2b rewritten (see Test plan) |
-| .claude/commands/loop/plan.md | Edit | template `5. Tests` line: touched suites only, full set at ship |
-| .claude/commands/loop/orchestrate.md | Edit | Phase 4 `5. Tests` line: same rule |
-| .claude/commands/loop/ship.md | Edit | gate fence: one vitest invocation, decided by the `test:coverage` script shape |
-| .claude/overlays/commands/loop/ship.md | Edit | `extra-gates`: add `.claude/scripts/kit-suites.sh` |
-| .claude/skills/templates/ci.md | Edit | one sentence: ship runs vitest once, CI keeps two steps |
-| .claude/settings.json | Edit | 4 allow entries (below) |
-| install.sh | Edit | the same 4 entries in `RETIRED_ALLOWS` |
-| .github/workflows/kit-ci.yml | Edit | jobs `lint`, `suites`, `hooks` (matrix 1..6), aggregate `kit` |
+| .claude/hooks/test-fullset.sh | Create | FS1-FS24 on scratch git repos with a stub command |
+| .claude/hooks/kit-fullset.py | Create | `fingerprint`, `run`, `gate` (Contracts) |
+| .claude/hooks/kit-doctor.py | Edit | `NON_HOOKS` += script + suite; `RUNTIME_PATHS` += record + lock |
+| .claude/scripts/kit-track.py | Edit | `SKIP_NAMES` += record + lock |
+| .gitignore | Edit | `.claude/.fullset-record.json`, `.claude/.fullset-record.lock` |
+| .claude/commands/loop/review.md | Edit | names ship's slot `background-full-set`: start at review start, background, never waited on (no slot line) |
+| .claude/commands/loop/orchestrate.md | Edit | Phase 5: restart it once a fix batch has landed (names ship's slot, no slot line) |
+| .claude/commands/loop/ship.md | Edit | the slot line `background-full-set` (PK16 form) + gate rule; `Gates:` line |
+| .claude/overlays/commands/loop/ship.md | Edit | `## background-full-set` = `.claude/scripts/kit-suites.sh`; extra-gates note |
+| templates/overlays/commands/loop/ship.md | Edit | `## background-full-set` opt-in note (PK16 both ways) |
+| .claude/hooks/test-workflow-contracts.sh | Edit | TS6, TS7 |
+| .claude/settings.json | Edit | 5 allow entries (below) |
+| install.sh | Edit | the same 3 in `RETIRED_ALLOWS` |
+| .github/workflows/kit-ci.yml | Edit | `suites` job step for `test-fullset.sh` |
 
 Permission widening:
-Bash(.claude/scripts/kit-suites.sh)
-Bash(.claude/scripts/kit-suites.sh *)
-Bash(bash .claude/hooks/test-kit-suites.sh)
-Bash(bash .claude/hooks/test-kit-suites.sh *)
+Bash(python3 .claude/hooks/kit-fullset.py fingerprint)
+Bash(python3 .claude/hooks/kit-fullset.py run -- .claude/scripts/kit-suites.sh)
+Bash(python3 .claude/hooks/kit-fullset.py gate -- .claude/scripts/kit-suites.sh)
+Bash(bash .claude/hooks/test-fullset.sh)
+Bash(bash .claude/hooks/test-fullset.sh *)
 
 ## Contracts
 
-**`test-hooks.sh` argv (new words; every existing `--xx-only` unchanged)**
-- `--list-units` → the full `UNITS` list, one per line, exit 0, nothing run.
-- `--shard i/N` → runs `UNITS[k]` for every k with `k mod N == i-1`; `1 ≤ i ≤ N ≤ ${#UNITS[@]}`,
-  both decimal integers without sign or leading zero; anything else → `usage: … --shard i/N` on
-  stderr, exit 2, nothing run.
-- `--shard i/N --list-units` → that shard's units, one per line, exit 0, nothing run.
-- List and run read one selector's output. `CWK_UNIT_TRACE=<file>`: each unit name appended just
-  before its call; `CWK_UNIT_NOOP=1`: calls skipped, trace kept (test seam, KS16).
-- no argument ≡ `--shard 1/1`. First word starting with `--` and not known → exit 2.
-- Exit: 1 with `N fixture failure(s) across M case(s).` when `FAILURES > 0`; else 0 with
-  `Hook fixtures: M case(s), all green.` (shard runs print the same lines; M counts that shard).
+**`python3 .claude/hooks/kit-fullset.py <subcommand>`** — root: `git rev-parse --show-toplevel`
+from the cwd (a worktree fingerprints itself); not in a git tree → stderr usage line, exit 2.
+Record: `<root>/.claude/.fullset-record.json`, written mkstemp-in-dir + `os.replace` under an
+`flock` on `<root>/.claude/.fullset-record.lock` (`loop-record.py:154-165`, `:285-300` pattern).
 
-**`.claude/scripts/kit-suites.sh`**
-- Root: `git rev-parse --show-toplevel` from the script's own directory.
-- Jobs, in this order: every executable-or-not `.claude/hooks/test-*.sh` except `test-hooks.sh`
-  (sorted), then `test-hooks.sh [i/N]` for i = 1..N, then `kit-doctor` (`python3 .claude/hooks/kit-doctor.py`).
-- Options: `--shards N` (default `KIT_SUITES_SHARDS`, constant fixed at EXECUTE step 5, proposed 12),
-  `--list-jobs` (names only, nothing run), `--only <job>` (repeatable; exact job name). Unknown option,
-  non-integer or zero `--shards`, unknown `--only` name → usage on stderr, exit 2, nothing run.
-- Env: `KIT_SUITES_JOBS` (parallel cap, default `nproc`), `KIT_SUITES_TIMEOUT` (per job, seconds,
-  default 1800; `timeout -k 10`).
-- Per job, one line as it ends: `kit-suites: <job> ok (<s>s) — <the job's last non-empty output line>` | `kit-suites: <job> FAIL (exit <n>)` |
-  `kit-suites: <job> FAIL (not executable)` | `kit-suites: <job> TIMEOUT (<s>s)`; under a red line, the
-  job's `FAIL …` lines, or its last 20 lines when it printed none.
-- End: `kit-suites: <n> job(s), <r> red, <s>s wall`; exit 1 iff r > 0, else 0. No retry, ever.
-- Per-job logs in one `mktemp -d`, removed by an EXIT trap.
+- `fingerprint` → prints one lowercase sha256 hex line, exit 0. Input, in this order, each part a
+  `git ls-files --stage -z` listing with every entry under `docs/work/` and the two record paths
+  dropped:
+  1. `index:` the real index, read through git (`git ls-files --stage`, so a linked worktree's
+     index is found by git, never by opening `.git/index`; no write);
+  2. `worktree:` a temp index (`GIT_INDEX_FILE` in a TemporaryDirectory) built by `read-tree HEAD`
+     (`--empty` with no commit) then `git add -A` — never a copy of the real index, so no
+     assume-unchanged / skip-worktree bit hides an edit (`snapshot_tree` pattern). Honours
+     `.gitignore`; writes loose objects only, never the real index or a ref.
+  Identical trees → identical hex; a tracked edit, a staged-only change, or a new untracked
+  non-ignored file → different hex; an ignored file, a change under `docs/work/`, or the record →
+  same hex.
+- **Ownership of a run.** Each `run` draws a `run_id` (uuid4). The command starts in its own
+  session (`start_new_session=True`), so its pid is its process-group id; the record holds that
+  `pid` and its `pid_start` (field 22 of `/proc/<pid>/stat`). A record's run is **live and ours**
+  only if `/proc/<pid>/stat` exists and its start time equals `pid_start`; any other pid (dead, or
+  reused by an unrelated process) is never signalled. Field 22 is read after the last `)` of the
+  stat line (a command name may hold spaces). No `/proc` (a non-Linux host) → no run is ever ours,
+  nothing is stopped (reuse stays safe through `run_id`); the kit and its CI run on Linux.
+  **Stopping a live run**: TERM to its group, up to 20 s (longer than `kit-suites.sh`'s own 12 s
+  reaping), then KILL. The lock is held only to read or replace the record, never across a stop
+  wait or a command run, so an old `run` can always write its end.
+- **Fields per state** (all states: `version`, `run_id` str, `cmd` list of str, `state`, `pid` int,
+  `pid_start` int — `0` when there is no `/proc`, never matching a live run —, `start` 64-hex, `started` str): `running` needs nothing more; `stopped` needs
+  `exit` int; `done` needs `exit` int, `end` 64-hex, `ended` str. Any other `state` value →
+  `partial record`.
+- `run -- <cmd> [args…]` → first stops a live run of the current record (read under the lock, the
+  stop wait outside it) (one full
+  set at a time on one tree). Writes `{"version": 1, "run_id", "cmd": [...], "state": "running",
+  "pid", "pid_start", "start": <fp>, "started": <iso>}`; runs the command with cwd = root, its
+  stdout/stderr passed through unchanged. On the command's end, under the lock, and **only if the
+  record still holds its own `run_id`** (a later run's record is never overwritten): computes `end`
+  and writes `state: "done"`, `exit`, `end`, `ended` — or `state: "stopped"` when the command died
+  by signal N or `run` itself got SIGTERM/SIGINT/SIGHUP (then it stops the command as above).
+  Exit: the command's exit code; 128+N on a signal death or a stop. No `--` or no command →
+  usage, exit 2, nothing run, no record.
+- `gate -- <cmd> [args…]` → reads the record under the lock. **Reuse iff** it parses, `version`
+  is 1, every field its `state` needs is present and typed, `cmd` equals this argv, `state` is
+  `done`, `exit` is 0, `start` == `end` == the current fingerprint → prints
+  `kit-fullset: reused (<first 12 hex>)`, exit 0, the command NOT run. Otherwise the reason, first
+  match in this order: `no record` · `unreadable record` (not JSON, or not an object) · `partial
+  record` (parses, but `version` ≠ 1 or a field its `state` needs is missing or mistyped) · `other
+  command` · `still running` · `stopped` · `red (exit <n>)` · `tree moved during the run` ·
+  `fingerprint changed`. Then behaves exactly as `run` (stops a live run of ours, writes its own
+  record) and ends with `kit-fullset: ran (<reason>) — exit <n>`, exiting with the command's
+  exit code.
+- Unknown subcommand → usage, exit 2. Never retries a command. Never deletes the record except by
+  replacing it.
 
-**`ship.md` vitest decision (installed projects)** — replaces the two lines `pnpm test:run` /
-`pnpm test:coverage` in the gate fence by one block:
-```bash
-if jq -e '(.scripts["test:coverage"] // "") | test("vitest run") and test("--coverage")' package.json >/dev/null 2>&1
-then pnpm test:coverage   # run-once with coverage: runs every test AND checks the floor, vitest once
-else pnpm test:run        # no run-once coverage script: tests only, the floor is skipped in one line
-fi
-```
-Attempt key: `coverage` when the first branch ran, `test` otherwise (`orchestrate.md:113-116` keys unchanged).
-
-**`kit-ci.yml`**
-- `lint` job: today's checkout, jq, lint tools, JSON, shellcheck, ruff, actionlint, assembled-target steps.
-- `suites` job: checkout, jq, then one `run: .claude/hooks/<suite>.sh` step per suite except
-  `test-hooks.sh` (today's 14 steps + `test-kit-suites.sh`), then `run: python3 .claude/hooks/kit-doctor.py`.
-- `hooks` job: `strategy: { fail-fast: false, matrix: { shard: [1, 2, 3, 4, 5, 6] } }`, checkout, jq,
-  `run: .claude/hooks/test-hooks.sh --shard "${{ matrix.shard }}/6"`.
-- `kit` job: `needs: [lint, suites, hooks]`, `if: always()`, one step that exits 1 unless
-  `needs.lint.result`, `needs.suites.result` and `needs.hooks.result` are all `success`.
-- Every job: `timeout-minutes: 45`, checkout `persist-credentials: false`, `fetch-depth: 0`; every
-  `uses:` SHA-pinned with its tag (4 total: 3 checkouts + ruff). No `|| true`, no `continue-on-error`.
+**Slot `background-full-set`** — declared once, in `ship.md`, beside `extra-gates`, in the PK16
+form: `**Project slot `background-full-set`** — `## background-full-set` in
+`.claude/overlays/commands/loop/ship.md`; absent → none.` followed by the rule **the section holds
+exactly one command** (one line in a ```bash fence) — one record per tree, and `run`/`gate` stop
+any live run of ours: a second command would stop the first. `templates/overlays/commands/loop/ship.md`
+carries `## background-full-set` with an opt-in note written as an HTML comment (`<!-- Optional:
+exactly one command … -->`, never a FILL marker, so kit-doctor's fill check stays quiet in targets),
+so PK16 holds both ways and an installed project can opt in later. Installed projects today: none,
+nothing below applies.
+- `review.md`, before the stage 1 launch, names ship's slot by name (no slot line of its own): for
+  each command, `python3 .claude/hooks/kit-fullset.py run -- <command>` with `run_in_background`,
+  alone in its own Bash call; never waited on, never polled; its notification is ignored (the
+  record is what ship reads).
+- `orchestrate.md` Phase 5, same reference by name: once a fix batch has landed (implementer or
+  Codex returned), start it again the same way, before the round + 1 reviewers (`run` stops the
+  previous live run first).
+- `ship.md` step 1: a command listed in both `extra-gates` and `background-full-set` runs as
+  `python3 .claude/hooks/kit-fullset.py gate -- <command>` (in the batch, background as the
+  overlay says); its exit is the gate's. `Gates:` line: `<command>: reused (<fp>) | ran (<reason>)`.
+  A reused green records `pass` on that gate's attempts key, as a green run does.
 
 ## Test plan (gate — validated by the user before EXECUTE)
 
-Test-first (front/backend layers): **none** — no `utils`/`mapper`/`repository`/`services` file in this
-pass. Kit convention: `test-kit-suites.sh` is written first and observed red (write chain step 2).
-The plan corrects nothing: no reproduction case.
+Test-first (front/backend layers): **none** — no `utils`/`mapper`/`repository`/`services` file.
+Kit convention: `test-fullset.sh` written first and observed red (write chain step 1). The plan
+corrects nothing: no reproduction case.
 
-### Test-first by kit convention — `.claude/hooks/test-kit-suites.sh` (new)
+### Test-first by kit convention — `.claude/hooks/test-fullset.sh` (new)
+Fixtures: a git-initialised scratch repo per case (`mkrepo` pattern, `test-pr-assets.sh:67-78`),
+whose first commit holds `.gitignore` (`node_modules/`, `ran.log`), `a.txt` and the stub command
+`./stub.sh` (all three committed, so a clone has them). The stub appends one line to `ran.log`
+(ignored, outside the fingerprint), sleeps `$STUB_SLEEP` seconds (default 0) with a unique marker
+in its argv, and exits with `$STUB_EXIT` (default 0). The script under test is called as
+`python3 -I <kit>/.claude/hooks/kit-fullset.py` with cwd = the scratch repo. A record is
+hand-written into the fixture's `.claude/.fullset-record.json` only where a case says so, with every field its state needs
+(`## Contracts`, "Fields per state") unless the case is about a missing one. Every
+wait on a background process is a bounded poll (≤15 s), never an open `wait`.
 
-**Core behaviour — the shards of the real `test-hooks.sh` (list mode, and KS16 in no-op run mode; no case runs; every call bounded, see step 2)**
-- [ ] KS1 `test-hooks.sh --list-units` prints, one per line and without duplicate, exactly the `run_*` functions the file defines except `run_case`, with `run_fixture_sweep` first and `run_addon_imported_symbols` last — a block defined but not listed fails here
-- [ ] KS2 for N in 1, 2, 6, 7, 12 and N = the unit count, the N lists `--shard i/N --list-units` are pairwise disjoint, none is empty, and their union equals `--list-units`
-- [ ] KS3 `--shard 1/1 --list-units` equals `--list-units`, `run_fixture_sweep` is in shard 1 for every N of KS2, and two calls of `--shard 3/7 --list-units` print the same lines
+**Core behaviour — the fingerprint**
+- [ ] FS1 two `fingerprint` calls on an untouched repo print the same 64-hex line, and a clone of it prints the same line
+- [ ] FS2 an unstaged edit to `a.txt` changes the fingerprint, also when `a.txt` is marked `--assume-unchanged` in the real index
+- [ ] FS3 a staged-only change (edit `a.txt`, `git add`, restore the worktree file from HEAD) changes the fingerprint
+- [ ] FS4 a new untracked non-ignored file `b.txt` changes the fingerprint
+- [ ] FS5 a new file under `node_modules/` (ignored) leaves the fingerprint unchanged
+- [ ] FS6 a new or edited file under `docs/work/x/` leaves the fingerprint unchanged
+- [ ] FS7 `fingerprint` leaves the real index byte-identical (sha256 of `git rev-parse --git-path index` before = after) and creates no ref; it also prints a 64-hex line in a repo with no commit and in a linked worktree (`git worktree add`)
 
-**Business rules — refusals, nothing runs**
-- [ ] KS4 `--shard` with `0/3`, `4/3`, `1/0`, `a/b`, `3`, `1/3/5`, `01/3`, an empty value, or N above the unit count exits 2 with a usage line on stderr and no `Hook fixtures` line on stdout
-- [ ] KS5 an unknown first word starting with `--` (`--shrad 1/2`, `--list-unit`) exits 2 with a usage line, instead of running the whole suite
-- [ ] KS16 with `CWK_UNIT_NOOP=1 CWK_UNIT_TRACE=<file>`, running `--shard i/N` for N in 2 and 7 traces exactly the lines `--shard i/N --list-units` prints, in order, the concatenated traces over i, sorted, equal `--list-units` sorted, and the unsharded run traces exactly `--list-units`
+**Core behaviour — reuse**
+- [ ] FS8 `run -- ./stub.sh` then `gate -- ./stub.sh` on the same tree → gate prints `kit-fullset: reused (<12 hex>)`, exit 0, and `ran.log` holds exactly one line (the stub ran once)
+- [ ] FS9 after a green `run`, each of a tracked unstaged edit, a staged-only change and a new untracked file (three repos) → `gate` prints `kit-fullset: ran (fingerprint changed) — exit 0` and `ran.log` has two lines
+- [ ] FS10 a gate's own run records a reusable result: a second `gate` right after FS9's prints `reused`
 
-**Core behaviour — the runner, on a git-initialised scratch tree** (copy of `kit-suites.sh`; stub `test-a.sh`, `test-b.sh`; a stub `test-hooks.sh` implementing `--list-units`/`--shard` over 5 fake units; stub `kit-doctor.py`)
-- [ ] KS6 all stubs green → exit 0, exactly one `kit-suites: <job> ok` line for each of `test-a.sh`, `test-b.sh`, `test-hooks.sh [1/2]`, `test-hooks.sh [2/2]` (with `--shards 2`), `kit-doctor`, each `ok` line ending with that stub's last output line (stub `test-a.sh` prints `A: 3 case(s), all green.` last → its line ends with it), and the summary line `kit-suites: 5 job(s), 0 red`
-- [ ] KS7 `test-b.sh` prints `FAIL b / case-1: broken` and exits 1 → runner exits 1, prints `kit-suites: test-b.sh FAIL (exit 1)` followed by that FAIL line, and every other job still reports `ok`
-- [ ] KS8 fake unit 4 of the stub `test-hooks.sh` fails → with `--shards 2` the runner exits 1 and names `test-hooks.sh [2/2]` (units 2 and 4) as `FAIL` with the unit's FAIL line, `test-hooks.sh [1/2]` stays `ok`
-- [ ] KS9 the union of the stub's shard runs executes each of the 5 fake units exactly once (each unit appends its name to a log file; the sorted log equals the literal list `u1 u2 u3 u4 u5`), for `--shards 1`, `2` and `5`
+**Business rules — the exit code is the command's**
+- [ ] FS11 `gate -- ./stub.sh` with `STUB_EXIT=1` and no record exits 1, prints `kit-fullset: ran (no record) — exit 1`, and leaves a record with `"exit": 1`; a second `gate` (stub still red) prints `ran (red (exit 1))` and exits 1
+- [ ] FS12 a red `run` (`STUB_EXIT=1`) exits 1; then `gate` with the stub green prints `ran (red (exit 1))` and exits 0
 
-**Business rules — red is red**
-- [ ] KS10 a job killed by `kill -9 $$` with no FAIL line → `FAIL (exit 137)`, its last lines printed, runner exit 1
-- [ ] KS11 with `KIT_SUITES_TIMEOUT=2`, a job sleeping 60 s → `TIMEOUT`, runner exit 1, the runner returns within 20 s, and no process of that stub remains afterwards
-- [ ] KS12 a suite committed without the exec bit (mode 644) → `kit-suites: test-c.sh FAIL (not executable)`, runner exit 1
-- [ ] KS13 a job that fails on its first run and would pass on a second (counter file) → `FAIL`, runner exit 1, counter file reads `1` (no retry)
-- [ ] KS14 jobs run concurrently: three stubs that each write a marker and wait (≤ 10 s) for the other two markers all report `ok` with the default cap; with `KIT_SUITES_JOBS=1` at least one reports `FAIL`
+**Business rules — every other record state runs**
+- [ ] FS13 no record → `ran (no record)`; a record holding `{` → `ran (unreadable record)`; each runs the stub once
+- [ ] FS14 a record that parses but is partial — `"state": "done"` with no `end` and no `exit`, and separately one with `"version": 2` — → `ran (partial record)`, the stub runs once each time
+- [ ] FS15 a `run` of a sleeping stub sent TERM leaves a record with `"state": "stopped"` and exits 143; then `gate` prints `ran (stopped)` and runs the stub once
+- [ ] FS16 a run still in progress (`run` of a sleeping stub started in the background) → `gate` prints `ran (still running)`; afterwards no process of the first stub remains, the first `run` exited 143, and the record is the gate's own (`done`, its exit), not the first run's
+- [ ] FS17 a hand-written `running` record whose pid is dead → `ran (still running)`, the stub runs once
+- [ ] FS18 a hand-written `running` record naming a live unrelated process (a `sleep 300` started by the test, with a wrong `pid_start`) → `ran (still running)`, the stub runs once, and that `sleep` is still alive afterwards (then the test stops it)
+- [ ] FS19 a stub that edits `a.txt` while it runs → the record's `start` ≠ `end` → `gate` prints `ran (tree moved during the run)`
+- [ ] FS20 a record for `./stub.sh` then `gate -- ./stub.sh --other` → `ran (other command)`
+- [ ] FS21 the record file itself is untracked and NOT ignored in the fixture, yet `fingerprint` before and after a `run` is equal (the record never invalidates itself)
+- [ ] FS22 a second `run` started while a first `run` of a sleeping stub is live stops the first (first `run` exits 143, its stub gone) before its own stub starts
 
 **Edge cases — the interface**
-- [ ] KS15 `--list-jobs --shards 3` prints the 6 job names in the contract's order and writes no marker; `--only test-a.sh` runs that job alone; an unknown option, `--shards 0`, `--shards x` and `--only nope` each exit 2 with a usage line and run nothing
+- [ ] FS23 `run` and `gate` with no `--` or no command, an unknown subcommand, and a cwd outside any git repo each exit 2 with a usage line on stderr, run nothing and write no record
+- [ ] FS24 a `run` of a sleeping stub whose record is overwritten by a hand-written `done` record (run_id `hand-written-1`) while it runs ends exit 0 and leaves that record untouched (the end write is guarded by `run_id`)
 
 ### Test-after — `.claude/hooks/test-workflow-contracts.sh` (pins, outside the freeze)
-New:
-- TS1 `plan.md` template line `5. Tests` and `orchestrate.md` Phase 4 line `5. Tests` both say the suites the diff touches only and that the full set runs once, at ship; neither tells EXECUTE to run the full set
-- TS2 the kit overlay's `## extra-gates` holds `.claude/scripts/kit-lint.sh` and `.claude/scripts/kit-suites.sh`; `.claude/settings.json` allows the 4 widening entries; `install.sh` `RETIRED_ALLOWS` holds the same 4 and the target prompt allows (`HP_KIT`) hold none (K4f's shape)
-- TS3 the vitest decision block, extracted from `ship.md` and run in a scratch dir with a stub `pnpm` logging its argv: (a) `"test:coverage": "vitest run --coverage"` → log is exactly `test:coverage`; (b) no `test:coverage` script → exactly `test:run`; (c) `"test:coverage": "vitest --coverage"` (watch shape) → exactly `test:run`; (d) no `package.json` → exactly `test:run`
-- TS4 `kit-ci.yml` has jobs `lint`, `suites`, `hooks`, `kit`; `hooks` has `fail-fast: false`, matrix `shard: [1, 2, 3, 4, 5, 6]` and runs `test-hooks.sh --shard "${{ matrix.shard }}/6"` where 6 equals the matrix length; `kit` has `needs: [lint, suites, hooks]`, `if: always()`, and a step naming `needs.lint.result`, `needs.suites.result`, `needs.hooks.result` against `success`; every suite-running job installs jq
-- TS5 every `.claude/hooks/test-*.sh` except `test-hooks.sh` has a `run: .claude/hooks/<name>` step in `kit-ci.yml` (a new suite cannot be forgotten in CI)
-
-Rewritten (test-after shell suite, outside the freeze — no `.tdd-unfrozen` line, no guarded-block id):
-- K2a — title unchanged; body: `test-hooks` leaves the `k2_suite` loop (its plain `run:` step is gone), the shard line is pinned by TS4. Every other K2a needle stays.
-- K2b — title unchanged; body: `uses:` count `-eq 2` → `-eq 4` (3 checkouts + ruff); the SHA + tag regex unchanged.
-- Untouched and expected green: K2c, K2d, K2e, K4a-K4g, WT10, WT10.2, PK72.6, NC5.
+- TS6 `ship.md` says the slot `background-full-set` holds exactly one command, and `templates/overlays/commands/loop/ship.md` `## background-full-set` holds the `exactly one command` note; `review.md` names the slot `background-full-set` and the form `python3 .claude/hooks/kit-fullset.py run --` with `run_in_background` before its stage 1 launch; `orchestrate.md` Phase 5 restarts it after a fix batch; `ship.md` holds the slot line, names `python3 .claude/hooks/kit-fullset.py gate --`, the `reused (` / `ran (` wording on its `Gates:` line, and the sentence that a reused green records `pass` on the gate's attempts key; the kit overlay has `## background-full-set` holding the line `.claude/scripts/kit-suites.sh`
+- TS7 `.claude/settings.json` allows the 5 widening entries; `install.sh` `RETIRED_ALLOWS` holds them; neither holds a `kit-fullset.py …*)` wildcard (review S1); the target prompt allows (`HP_KIT`) hold none; `.gitignore` ignores `.claude/.fullset-record.json` and `.claude/.fullset-record.lock`
+- Untouched and expected green: TS1-TS5 (TS5 needs the CI step of write-chain step 4), PK16 (slot line in ship.md + template section), K4c, NC4/NC6, PK21, AMC11/11.2/20.4/23.5, T8, T13, AMC13.
 
 ### Measured, not a case (handoff)
-- Step 6: sum of shard `CASES` == unsharded `CASES`; wall time of `kit-suites.sh`; per-job times.
-- On the PR: CI wall time per run.
+- One real kit pass through review → ship on this branch's own ship: the `Gates:` line shows `reused` or `ran (<reason>)` — whichever happened, reported as is.
 
 ## Vigilance (carried from research)
-- The union of shards equals the default run: KS1+KS2 on the list, step 6 on the CASES total — check both happened.
-- `test-hooks.sh` unknown argv used to run everything: KS5 must be red before step 3.
-- `set -e` + per-block `exit 0`: a shard's exit reflects `FAILURES` (the shared tail), not reaching the end.
-- Timing shims (`sleep 3/5`, 3 s git cut) under 16+ parallel jobs: a flake is reported red, never retried (KS13); if step 6 shows one, lower the cap or N, do not add a retry.
-- Real-tree writes under parallel load: `.claude/.tdd-red/` marker (unique name) and a possible `.kit-health.jsonl` append (PX11) — step 6 checks the tree after the run.
-- A killed / timed-out job is red (KS10, KS11), and a timed-out job leaves no orphan.
-- Ship never relies on CI: the overlay runs `kit-suites.sh` (every suite), CI is additive.
-- Vitest: only a run-once `vitest run … --coverage` script replaces `test:run` (TS3c).
-- F3: CI runs 6 shards, local 12 (open question 5, at the gate); if 6 is kept, KS2 includes N=6.
-- F4: step 5 also writes the `kit-doctor` job time into research.md's table (the spec's measure list names `kit-doctor.py`).
-- Q4: KS7/KS8 stubs print their `FAIL` line on stderr, as every real suite's `fail()` does; the runner captures both streams.
-- Q5: KS14 sets `KIT_SUITES_JOBS=3` explicitly (a 2-vCPU runner would fail it); KS11's 20 s bound must hold under the kit's own parallel load.
-- Q6: ship.md vitest block — kit-doctor's fence readers only see lines starting with `pnpm` (kit-doctor.py:509, :632): keep `pnpm test:run` / `pnpm test:coverage` each at a line start; the `jq` probe must not add a prompt (an allowed form, or say so); the `Gates:` summary line (ship.md:359) names the one that ran.
-- Q7: the overlay says `kit-suites.sh` runs at every ship whatever the diff (ship.md:69's "when the diff touches its surface" does not apply); its Bash call runs with `run_in_background` or a timeout above its wall time; the new ci.md sentence holds no `kit` in backticks (K3b).
-- Q8: `CWK_UNIT_NOOP` / `CWK_UNIT_TRACE` left exported would make every hooks shard `ok` with 0 cases — `kit-suites.sh` unsets both (and `CWK_CASE_PREFIX`) for its jobs; review checks it.
-- `kit-ci.yml` and `settings.json` edits ask (guarded paths); a new suite is committed 100755 (kit-health 3990).
-- K2c's `timeout-minutes: 45` and `persist-credentials: false` greps still match with 4 jobs — they check presence, not count; each job must carry both anyway (contract).
-- `docs/ADAPTATION.md:241` says check `kit` is required; the ruleset does not enforce it — the aggregate keeps the name `kit` so the doc's name stays right; enforcement is open question 3.
+- Review writes tracked `docs/work/<slug>/` files: the fingerprint drops all of `docs/work/` (FS6) — a deliberate narrowing of the spec's "exact tree", taken at the plan gate; check no kit suite reads the real `docs/work/` (grep at plan time: none) — review re-checks for the diff. A future suite that reads it would reuse stale greens.
+- Staged vs worktree: both the real index and the worktree are hashed (FS3); the worktree part never copies the real index, so assume-unchanged hides nothing (FS2); the index is read through git, so a linked worktree works (FS7).
+- The record never dirties the tree and never invalidates itself (FS21), lives in an ignored `.claude/` file, atomic write under a lock.
+- Runs write into the real tree (`.claude/.tdd-red/`, `.kit-health.jsonl`): ignored → no effect; any non-ignored write during the run → `tree moved during the run` (FS19), never a reuse. Known limit: a tree that changes and returns to the same content during one run (A → B → A) is not caught by start == end.
+- One full set at a time on one tree: `run` and `gate` stop a live run of ours first (FS16, FS22); kit-suites.sh's TERM trap (pass A) reaps its jobs within the 20 s grace.
+- The slot holds exactly one command (TS6): two would stop each other through the one record.
+- The template's opt-in note is an HTML comment, never a FILL marker; its edit gives targets with an edited ship overlay a `ship.md.new` on the next install (expected, `seed_overlays`).
+- `/proc` ownership is Linux-only: elsewhere nothing is ever stopped; the lock never spans a wait (FS16, FS22 within their 15 s poll).
+- Only our own process is ever signalled: pid + `/proc` start time (FS18); a late end write never overwrites a newer record (`run_id`, FS24 — FS16 does not prove it, review T1).
+- Restart: a session restarted mid-review finds a `running` record with a dead pid (FS17) or a live run of ours (FS16) — both run.
+- e2e contention: no slot in installed projects → no background vitest beside Playwright.
+- Attempts: a reused green records `pass` on the gate key (pinned in TS6).
+- The gate's exit is the command's: a red full set never yields exit 0 (FS11).
+- Fence parsers: the ship gate fence stays the first bash block after `### 1. Gates`; no new `pnpm` line (kit-doctor `:494`, `:630`).
+- Ship step 4 edits `.tdd-unfrozen` after the gates: the gate decision is taken at step 1, as today.
+- Runner ROOT = script location: the slot command is relative to the tree's root (`run`/`gate` use cwd = root).
+- `kit-fullset.py` writes only its record and lock (both ignored) and loose git objects; review checks no real-index write (FS7).
+- The command's output passes through unchanged so `kit-suites.sh` lines stay readable in the ship log.
+
+- Plan-critic pass 3 Minors, applied in the plan, review checks them: M1 the stop wait is outside the lock in `run` too; M2 `pid_start` is `0` without `/proc`; M3 TS6 pins the template note.
 
 ## Acceptance criteria (carried from the entry artifact)
-Pass A
-- [ ] `research.md` holds a measured table: suite (and `test-hooks.sh` block) →
-      seconds, on this machine, with the commit measured.
-- [ ] A pass's EXECUTE no longer prescribes a full-set run; ship still runs the
-      full set, enforced by a contract case.
-- [ ] The parallel runner runs every case of every kit suite: the union of shards
-      equals the unsharded case list (checked by a case, not by eye), and a red
-      case in any shard makes the runner exit non-zero and name it.
-- [ ] Local ship wall time for the kit suites drops to ≤ the longest shard + a
-      small overhead, measured and written in the handoff.
-- [ ] In an installed project with a coverage config, ship runs vitest once; with
-      no coverage config, `test:run` still runs.
-- [ ] `kit-ci.yml` runs the suites as matrix legs; a red leg makes the aggregate
-      check red; actionlint passes; CI wall time per PR measured on the PR.
+Pass B
+- [ ] Ship reuses a background result only when green and fingerprint-equal; a
+      case each proves a rerun for: a tracked edit, a staged-only edit, a new
+      untracked file, a red result, a missing / partial / malformed record, a run
+      still in progress.
+- [ ] An ignored file (e.g. under `node_modules/`) does not change the
+      fingerprint; a non-ignored untracked file does.
+- [ ] The ship summary says which it did: `reused (<fingerprint>)` or `ran`.
 
 ## Plan critic
-- completeness: 88 (pass 1: 72)
-- quality: 85 (pass 1: 58)
-- surviving blockers: none — pass 1 F1, Q1, Q2, Q3 fixed by the rewrite; F2 refuted by the verifier; F3, F4, Q4-Q8 in Vigilance
+- completeness: 94
+- quality: 88
+- surviving blockers: none
+- passes: 1 rewrite (F1 F2 F3 Q1 Q2) · 2 rewrite (N1) · 3 clear (M1-M3 vigilance)
 
 ## Gate
-- 2026-12-13 go (user, Plan gate)
-- Contract: as written (user, same call)
-- widening Bash(.claude/scripts/kit-suites.sh) → go
-- widening Bash(.claude/scripts/kit-suites.sh *) → go
-- widening Bash(bash .claude/hooks/test-kit-suites.sh) → go
-- widening Bash(bash .claude/hooks/test-kit-suites.sh *) → go
-- Frozen cases to amend: none (kit shell suites, outside the freeze; K2a/K2b body rewrites declared in Test plan)
-- Q1 test-hooks.sh block timing → measured at EXECUTE step 5 once shards exist, appended to research.md; local default shards fixed there (proposed 12)
-- Q2 shard selector → `--shard i/N` round-robin over one `UNITS` list, one selector for list and run (KS1-KS3, KS16)
-- Q3 required check `kit` on main → not in this pass; asked separately after merge (remote ruleset)
-- Q4 vitest dedup → by `test:coverage` script shape (`vitest run` + `--coverage`), TS3
-- Q5 CI shards → 6 fixed legs, local 12; each split proven complete (KS2 includes 6 and 12)
-- amended 2026-12-13 (user, step 5 stop): round-robin cannot reach 1.5× mean (run_shell_guard_cases = 624 s of 2071 s); CI legs 6 → 12 (N=6 max 1194 s, N=12 max 672 s); step 5 criterion → slowest shard ≤ longest unit + 10 %; splitting shell_guard/git_guard → follow-ups / pass B. Applies to `## Contracts` kit-ci.yml (`shard: [1..12]`, `--shard "${{ matrix.shard }}/12"`) and TS4 (12 = matrix length).
-- added 2026-12-13 KS17 (runner keeps the caller locale): reproduction of the step 5 red (runner exported LC_ALL=C → shard 18/95 BD31/BD32 red); red observed, then fixed.
+- 2026-12-13 go (test plan FS1-FS23, frozen cases to amend: none)
+- Contract: as written
+- widening Bash(python3 .claude/hooks/kit-fullset.py *) → go
+- widening Bash(bash .claude/hooks/test-fullset.sh) → go
+- widening Bash(bash .claude/hooks/test-fullset.sh *) → go
+- Q1 kit or installed → kit only; generic slot, empty by default, opt-in later
+- Q2 fingerprint exclusion → all of `docs/work/` (FS6)
+- Q3 start time → before the stage 1 reviewers (no e2e in the kit)
+- Q4 after a fix batch → restart on the fixed tree (orchestrate.md Phase 5)
+- Q5 run still in progress at ship → stop it, then run (FS16)
+- Q6 attempts → a reused green records `pass` on the gate key
+- amended 2026-12-13 FS18: setup line `[[ "$(<"/proc/$SP/comm")" == sleep ]] || fail …` → bounded poll until `/proc/$SP/comm` is `sleep` (race with setsid's exec; assertions unchanged; user yes)
+- widening Bash(python3 .claude/hooks/kit-fullset.py *) → replaced 2026-12-13 (review S1: it ran any command unguarded) by: widening Bash(python3 .claude/hooks/kit-fullset.py fingerprint) → go; widening Bash(python3 .claude/hooks/kit-fullset.py run -- .claude/scripts/kit-suites.sh) → go; widening Bash(python3 .claude/hooks/kit-fullset.py gate -- .claude/scripts/kit-suites.sh) → go
+- amended 2026-12-13 FS14: setup `mkrec done …` → `mkrec "done" …` twice (shellcheck SC1010; same argv, no behaviour change)
+- amended 2026-12-13 FS24 added (review T1, run_id guard), floor 23 → 24 — a pure insertion (review fix reproduction case), no existing case edited

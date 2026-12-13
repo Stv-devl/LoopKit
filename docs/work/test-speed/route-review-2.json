@@ -3,43 +3,17 @@
   "round": 2,
   "findings": [
     {
-      "id": "F2",
-      "severity": "Major",
-      "dimension": "tests",
+      "id": "R2a",
+      "severity": "Minor",
+      "dimension": "security",
       "class": "test-quality",
-      "path": ".claude/hooks/test-kit-suites.sh",
-      "line": 609,
-      "problem": "KS18 waits on the runner with no time bound, so the 15 s closure is measured from the runner's exit, not from the signal",
-      "scenario": "a runner whose INT handler only waits (or that ignores TERM) blocks KS18 ~910 s until the job timeout kills the stub, then KS18 passes green",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2356,
+      "problem": "the TS7 wildcard ban only matches the literal prefix Bash(python3 .claude/hooks/kit-fullset.py; HP_KIT is not checked for a kit-fullset wildcard",
+      "scenario": "Bash(python3 -I .claude/hooks/kit-fullset.py *) would pass TS7 while allowing any command",
       "regression": false,
       "status": "new",
-      "closure": "KS18 polls kill -0 on the runner for at most 15 s after the signal, then kills it and fails; it also asserts the runner exit code is non-zero (130/143)"
-    },
-    {
-      "id": "M9",
-      "severity": "Minor",
-      "dimension": "correctness",
-      "class": "correctness",
-      "path": ".claude/scripts/kit-suites.sh",
-      "line": 138,
-      "problem": "fix-introduced: `cd \"$ROOT\" || exit 2` leaves the job subshell without writing .done (before: reported FAIL (exit 1))",
-      "scenario": "ROOT removed mid-run: running never reaches 0 and the loop spins at full CPU",
-      "regression": true,
-      "status": "new",
-      "closure": "the cd failure path writes .done with a non-zero rc"
-    },
-    {
-      "id": "M10",
-      "severity": "Minor",
-      "dimension": "correctness",
-      "class": "correctness",
-      "path": ".claude/scripts/kit-suites.sh",
-      "line": 139,
-      "problem": "the pid file is written after timeout is forked (signal window), and the reaped pid stays recorded until rm -f (pid reuse gap)",
-      "scenario": "a group TERM landing between fork and printf orphans that job until its limit",
-      "regression": false,
-      "status": "new",
-      "closure": "the job records its pid before the command runs, or stop_jobs reaps by process group"
+      "closure": "TS7 fails on any allow entry holding both kit-fullset.py and *, in settings.json, RETIRED_ALLOWS and HP_KIT"
     }
   ]
 }

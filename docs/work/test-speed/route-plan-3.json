@@ -1,0 +1,45 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {
+      "id": "M1",
+      "severity": "Minor",
+      "claim": "run's 'first, under the lock, stops a live run' contradicts 'the lock is never held across a stop wait'",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "M2",
+      "severity": "Minor",
+      "claim": "pid_start is a required int but nothing says what run writes without /proc",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "M3",
+      "severity": "Minor",
+      "claim": "TS6 does not pin the exactly-one-command note in the template overlay",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

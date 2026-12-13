@@ -473,6 +473,9 @@ On `fix-batch`, the `blocking` findings always leave the main thread, in three s
    - otherwise → one `implementer`, the findings as its fix batch, `fix-introduced` ones first.
      Print its `Growth:` line.
    - An e2e spec the change broke → `e2e-tester` in repair mode.
+   - Once the batch has landed, when ship's overlay holds a `background-full-set` command, start
+     `python3 .claude/hooks/kit-fullset.py run -- <command>` again with `run_in_background`, alone in its
+     own Bash call (it stops the previous live run first), as `/loop:review` does at its start.
 3. Re-run only the affected dimensions, round + 1, on the fix diff.
    - Each reviewer gets the confirmed findings with their `Closure:`, plus
      `kit-gate-route.py diff docs/work/<slug>/plan.md fix` and `… feature`.

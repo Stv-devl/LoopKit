@@ -2314,5 +2314,53 @@ for ts_s in "$ROOT"/.claude/hooks/test-*.sh; do
     grep -Eq "^[[:space:]]+run: \\.claude/hooks/${ts_b//./\\.}\$" "$K2_CI" \
         || { echo "TS5: kit-ci.yml has no run step for $ts_b" >&2; exit 1; }
 done
+# TS6 pass B: the full set starts at review, restarts after a fix batch, is reused or run at ship.
+ts_flat() { tr -s ' \n' ' ' <"$1"; }
+ts_slot='**Project slot `background-full-set`**'
+ts_slot="$ts_slot — \`## background-full-set\` in \`.claude/overlays/commands/loop/ship.md\`"
+grep -Fq "$ts_slot" "$SHIP" || { echo 'TS6: ship.md has no background-full-set slot line' >&2; exit 1; }
+for ts_need in 'holds exactly one command' 'python3 .claude/hooks/kit-fullset.py gate -- <command>' \
+    'kit-fullset: reused (<fingerprint>)' 'kit-fullset: ran (<reason>)' \
+    "A reused green records \`pass\` on that gate's attempts key"; do
+    ts_flat "$SHIP" | grep -Fq "$ts_need" || { echo "TS6: ship.md lacks: $ts_need" >&2; exit 1; }
+done
+grep -E '^- Gates:' "$SHIP" | grep -Fq 'reused (<fingerprint>) | ran (<reason>)' \
+    || { echo 'TS6: ship.md Gates: line does not say reused or ran' >&2; exit 1; }
+ts_review="$ROOT/.claude/commands/loop/review.md"
+ts_pre="$(sed -n '1,/^### Stage 1 /p' "$ts_review" | tr -s ' \n' ' ')"
+for ts_need in 'background-full-set' 'python3 .claude/hooks/kit-fullset.py run -- <command>' 'run_in_background'; do
+    grep -Fq "$ts_need" <<<"$ts_pre" || { echo "TS6: review.md lacks before stage 1: $ts_need" >&2; exit 1; }
+done
+ts_p5="$(sed -n '/^## Phase 5/,/^## Phase 6/p' "$ORCHESTRATE" | tr -s ' \n' ' ')"
+for ts_need in 'background-full-set' 'python3 .claude/hooks/kit-fullset.py run -- <command>' 'Once the batch has landed'; do
+    grep -Fq "$ts_need" <<<"$ts_p5" || { echo "TS6: orchestrate.md Phase 5 lacks: $ts_need" >&2; exit 1; }
+done
+ts_bg="$(sed -n '/^## background-full-set$/,/^## [a-z]/p' "$ROOT/.claude/overlays/commands/loop/ship.md")"
+grep -Fxq '.claude/scripts/kit-suites.sh' <<<"$ts_bg" || { echo 'TS6: kit overlay background-full-set lacks kit-suites.sh' >&2; exit 1; }
+sed -n '/^## background-full-set$/,/^## [a-z]/p' "$ROOT/templates/overlays/commands/loop/ship.md" \
+    | tr -s ' \n' ' ' | grep -Fq 'exactly one command' \
+    || { echo 'TS6: template overlay background-full-set lacks the exactly one command note' >&2; exit 1; }
+# TS7 the background full set's allows are kit-only, and its record is never versioned.
+for ts_form in 'Bash(python3 .claude/hooks/kit-fullset.py fingerprint)' \
+    'Bash(python3 .claude/hooks/kit-fullset.py run -- .claude/scripts/kit-suites.sh)' \
+    'Bash(python3 .claude/hooks/kit-fullset.py gate -- .claude/scripts/kit-suites.sh)' \
+    'Bash(bash .claude/hooks/test-fullset.sh)' 'Bash(bash .claude/hooks/test-fullset.sh *)'; do
+    jq -e --arg a "$ts_form" '.permissions.allow | index($a)' "$SETTINGS" >/dev/null \
+        || { echo "TS7: settings.json does not allow $ts_form" >&2; exit 1; }
+    jq -en --argjson r "$ts_retired" --arg a "$ts_form" '$r | index($a)' >/dev/null \
+        || { echo "TS7: install.sh RETIRED_ALLOWS lacks $ts_form" >&2; exit 1; }
+    if jq -en --argjson kit "$HP_KIT" --arg a "$ts_form" '$kit | index($a)' >/dev/null; then
+        echo "TS7: target prompt allows hold $ts_form" >&2; exit 1
+    fi
+done
+if jq -e '.permissions.allow | map(select(startswith("Bash(python3 .claude/hooks/kit-fullset.py") and endswith("*)"))) | length > 0' "$SETTINGS" >/dev/null; then
+    echo 'TS7: settings.json holds a kit-fullset.py wildcard allow' >&2; exit 1
+fi
+if jq -en --argjson r "$ts_retired" '$r | map(select(startswith("Bash(python3 .claude/hooks/kit-fullset.py") and endswith("*)"))) | length > 0' >/dev/null; then
+    echo 'TS7: install.sh RETIRED_ALLOWS holds a kit-fullset.py wildcard allow' >&2; exit 1
+fi
+for ts_ign in .claude/.fullset-record.json .claude/.fullset-record.lock; do
+    grep -Fxq "$ts_ign" "$ROOT/.gitignore" || { echo "TS7: .gitignore does not ignore $ts_ign" >&2; exit 1; }
+done
 
 echo 'workflow contract fixtures: green.'
