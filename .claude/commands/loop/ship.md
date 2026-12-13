@@ -39,9 +39,15 @@ pnpm lint               # --max-warnings=0 — rules only ESLint sees (hook rule
                         # a test with no assertion, an `it.only`, an `it.skip`.
                         # The eslint hook is non-blocking; this is where lint
                         # actually gates.
-pnpm test:run           # run-once — NEVER watch mode, it hangs
-pnpm test:coverage      # thresholds on the logic layers (05-testing.md) — skip
-                        # in one line if the repo has no coverage config yet
+# Vitest runs ONCE. A run-once coverage script runs every test AND checks the floor;
+# without one, test:run alone (the floor skipped in one line). The jq probe only reads
+# package.json; it is not on the allow list, so it may ask once where nobody allowed it.
+if jq -e '(.scripts["test:coverage"] // "") | test("vitest run") and test("--coverage")' package.json >/dev/null 2>&1
+then
+  pnpm test:coverage    # run-once with coverage (05-testing.md thresholds) — NEVER watch mode
+else
+  pnpm test:run         # run-once — NEVER watch mode, it hangs
+fi
 pnpm build              # production build
 pnpm audit --prod --audit-level=high   # known CVEs in what ships — the one
                         # security surface a machine reads better than a reviewer
@@ -356,7 +362,7 @@ then `/loop:small --status` to run in the main session, then `close this termina
 
 ```
 ## Ship: <feature>
-- Gates: typecheck ✓ | lint ✓ | test:run ✓ (<n> tests) | coverage ✓ (<n>%, or "no config") | build ✓
+- Gates: typecheck ✓ | lint ✓ | <test:coverage or test:run, the one that ran> ✓ (<n> tests; <n>% or "no run-once coverage script") | build ✓
 - Security: audit ✓ (<n> advisories, or "<pkg> — no fix published, your call") | bundle secrets ✓ (or "SCAN NOT RUN: <the missing path>")
 - Audit: <surfaces> — <n> Critical / <n> Major / <n> Minor → <k> in docs/work/<slug>/follow-ups.md   (or "not armed — profile <economy|standard>", or "not armed — diff touches no audit surface (<reason>); review security ran")
 - Criteria: <n>/<n> met — <the unmet ones, if any>

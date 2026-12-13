@@ -1,0 +1,123 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/scripts/kit-suites.sh",
+      "line": 85,
+      "problem": "only an EXIT trap: a runner stopped by SIGTERM/SIGINT/SIGHUP leaves every running job alive (each timeout has its own process group)",
+      "scenario": "kill -TERM <runner> or Ctrl-C 60 s into a ship run: runner exits 143/130, $LOGS deleted, up to nproc suites keep running in the real tree for up to 1800 s (verified in a scratch tree)",
+      "regression": false,
+      "status": "new",
+      "closure": "a new test-kit-suites.sh case sends SIGTERM (and a second sends SIGINT to the runner's group) while a stub sleeps; within 15 s the stub pid is gone and no stub process remains; the runner traps INT/TERM/HUP, signals each job's timeout process group, reaps, exits non-zero"
+    },
+    {
+      "id": "M1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/scripts/kit-suites.sh",
+      "line": 124,
+      "problem": "exit 124 labelled TIMEOUT without the secs >= limit check the 137 branch has",
+      "scenario": "a suite whose own inner timeout returns 124 after 12 s is reported TIMEOUT (12s) instead of FAIL (exit 124); still red",
+      "regression": false,
+      "status": "new",
+      "closure": "a case with a stub exiting 124 at once expects FAIL (exit 124)"
+    },
+    {
+      "id": "M2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/scripts/kit-suites.sh",
+      "line": 142,
+      "problem": "a run_job that dies before its mv never writes .done, so the loop spins (wait -n returns 127 at once)",
+      "scenario": "disk full while writing the .tmp: the runner busy-loops forever instead of reporting the job red",
+      "regression": false,
+      "status": "new",
+      "closure": "the loop counts a job whose pid is gone without .done as red"
+    },
+    {
+      "id": "M3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/commands/loop/ship.md",
+      "line": 82,
+      "problem": "attempt key rule (coverage when test:coverage ran, else test) not written in ship.md; line still says `pnpm test:run` green is not enough; overlay's foreground-timeout option cannot exceed the 600 s tool cap",
+      "scenario": "a red test:coverage recorded under test then coverage splits the 3-failure ceiling",
+      "regression": false,
+      "status": "new",
+      "closure": "ship.md names the attempt key per branch and the vitest gate that ran; overlay says run_in_background only"
+    },
+    {
+      "id": "M4",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "correctness",
+      "path": ".claude/commands/loop/ship.md",
+      "line": 45,
+      "problem": "vitest decision by script shape (contract-approved, TS3): `vitest run --coverage --project unit` drops other projects' tests; `turbo run test:coverage` / `pnpm -r` / `vitest --run --coverage` skip the floor; `--coverage.enabled=false` passes",
+      "scenario": "a target whose test:coverage covers only unit tests never runs its integration tests at ship",
+      "regression": false,
+      "status": "new",
+      "closure": "follow-up decision: tighten the probe or run test:run as well when the scripts differ beyond --coverage"
+    },
+    {
+      "id": "M5",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-kit-suites.sh",
+      "line": 462,
+      "problem": "test gaps: no case for the env unset (Q8) nor a 0-case shard guard; KS11 pgrep/pkill machine-wide pattern; KS17 value C.UTF-8 not distinctive and LC_ALL-unset not covered; 137-after-limit TIMEOUT branch uncovered; KS1 sees only ^run_x() definitions",
+      "scenario": "two concurrent ships: one KS11 pkills the other's stub and both go red",
+      "regression": false,
+      "status": "new",
+      "closure": "added cases / $TREE-only pattern as listed"
+    },
+    {
+      "id": "M6",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2306,
+      "problem": "TS4 greps `= success` without the conjunction; TS1 negative wording narrow; K2c presence not per job",
+      "scenario": "an aggregate written with || turns kit green on one green leg and TS4 still passes",
+      "regression": false,
+      "status": "new",
+      "closure": "TS4 checks the && chain; TS1 adds every/all wording"
+    },
+    {
+      "id": "M7",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/test-hooks.sh",
+      "line": 9318,
+      "problem": "CWK_UNIT_TRACE appends to any path from inside the script (no redirect for the shell guard to see); kit-suites.sh allow covers every future executable test-*.sh",
+      "scenario": "an env-prefixed call (prompts) appends unit names to a guarded file",
+      "regression": false,
+      "status": "new",
+      "closure": "trace path restricted to a mktemp/TMPDIR location, or accepted as a seam like CWK_CASE_PREFIX"
+    },
+    {
+      "id": "M8",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/Claude_Workflows.md",
+      "line": 534,
+      "problem": "docs out of date: Claude_Workflows.md kit suites one per call, 10-worktrees.md:241 gate list test:run, templates/lefthook.yml:1 header",
+      "scenario": "a reviewer checks a track's ship against the guide and expects test:run",
+      "regression": false,
+      "status": "new",
+      "closure": "the three docs name kit-suites.sh and the vitest decision"
+    }
+  ]
+}

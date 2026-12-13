@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  kit:
+  lint:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -55,8 +55,17 @@ jobs:
           d="$(mktemp -d)"
           ./install.sh "$d" --nextjs </dev/null >/dev/null
           actionlint "$d"/.github/workflows/*.yml
-      - name: Replay hook fixtures
-        run: .claude/hooks/test-hooks.sh
+
+  suites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install hook prerequisites
+        run: sudo apt-get update && sudo apt-get install -y jq
       - name: Exercise installer fixtures
         run: .claude/hooks/test-install.sh
       - name: Test version reporting
@@ -73,6 +82,8 @@ jobs:
         run: .claude/hooks/test-gate-route.sh
       - name: Test kit lint gate
         run: .claude/hooks/test-kit-lint.sh
+      - name: Test parallel kit suites runner
+        run: .claude/hooks/test-kit-suites.sh
       - name: Test PR screenshot assets
         run: .claude/hooks/test-pr-assets.sh
       - name: Test PR body tree and database table
@@ -85,3 +96,35 @@ jobs:
         run: .claude/hooks/test-measure.sh
       - name: Detect kit divergence
         run: python3 .claude/hooks/kit-doctor.py
+
+  hooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install hook prerequisites
+        run: sudo apt-get update && sudo apt-get install -y jq
+      - name: Replay hook fixtures (one shard)
+        run: .claude/hooks/test-hooks.sh --shard "${{ matrix.shard }}/12"
+
+  kit:
+    if: always()
+    needs: [lint, suites, hooks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Every leg is green
+        env:
+          LINT: ${{ needs.lint.result }}
+          SUITES: ${{ needs.suites.result }}
+          HOOKS: ${{ needs.hooks.result }}
+        run: |
+          echo "lint=$LINT suites=$SUITES hooks=$HOOKS"
+          [ "$LINT" = success ] && [ "$SUITES" = success ] && [ "$HOOKS" = success ]

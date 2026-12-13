@@ -387,7 +387,8 @@ lots:
               └─ then  : hooks → store → components → forms
 4. Wiring   → router + guards
 5. Tests    → hooks.ts + the rest of the test plan (gateway, UI) — MANDATORY,
-              one `test-writer` launched in its mode "after the code" per file
+              one `test-writer` launched in its mode "after the code" per file;
+              run only the suites the diff touches — the full set runs once, at ship
 6. REFACTOR → clean the logic with the suite green. No new behaviour, no test
               edited. This is the third leg of the cycle, not an optional tidy-up.
 ```

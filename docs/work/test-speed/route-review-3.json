@@ -1,0 +1,32 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "M11",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-kit-suites.sh",
+      "line": 622,
+      "problem": "KS18 asserts the runner exit status is non-zero, not 143 (TERM) / 130 (INT) as the contract comment says",
+      "scenario": "a runner whose handler stops the jobs then exits 1 passes KS18",
+      "regression": false,
+      "status": "new",
+      "closure": "KS18 pins 143 for TERM pid and 130 for INT group"
+    },
+    {
+      "id": "M12",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "maintainability",
+      "path": ".claude/hooks/test-kit-suites.sh",
+      "line": 614,
+      "problem": "on KS18's failure path the runner is SIGKILLed: its LOGS mktemp dir and run_job subshells are left behind",
+      "scenario": "a broken runner leaves a /tmp dir and orphan subshells after the red KS18",
+      "regression": false,
+      "status": "new",
+      "closure": "the failure path KILLs the runner's process group"
+    }
+  ]
+}
