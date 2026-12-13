@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Critical",
+      "claim": "IN98's grep -rlF over the whole target always matches the shipped test-install.sh, which carries the literal marker, so IN98 can never go green",
+      "p1_class": "c",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "IN98's leak check cannot match a file the kit ships: the marker is built at runtime and the check covers only the planted RUNTIME_PATHS destinations; IN98 observed red on today's install.sh naming settings.local.json and .kit-health.jsonl, green after step 2",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-install.sh"
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "installer-written entries are not named once; dropping INSTALL_PROFILE from the filter would stay green",
+      "p1_class": null,
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

@@ -1354,4 +1354,40 @@ for in97_named in $(grep -oE '`docs/[^`]+`' <<<"$in97_sentence" | tr -d '`'); do
     grep -Fxq "$in97_named" <<<"$in97_copied" || fail_in "IN97: /kit:doctor names $in97_named, which install.sh does not copy"
 done
 
+# IN98 an install from a kit copy holding every RUNTIME_PATHS entry carries none of them into the target.
+IN98_KIT="$SCRATCH/in98-kit"
+IN98="$SCRATCH/in98"
+mkdir -p "$IN98_KIT" "$IN98"
+tar -C "$ROOT" --exclude=./.git --exclude=./.claude/worktrees -cf - . | tar -C "$IN98_KIT" -xf -
+in98_entries="$(awk '/^RUNTIME_PATHS = \{/,/^\}/' "$ROOT/.claude/hooks/kit-doctor.py" | grep -oE '"\.claude/[^"]+"' | tr -d '"' || true)"
+[[ "$(grep -c . <<<"$in98_entries" || true)" -ge 15 ]] || fail_in "IN98: fewer than 15 RUNTIME_PATHS entries read from kit-doctor.py"
+in98_marker="IN98-$$-$(date +%s%N)"
+in98_is_dir() { [[ -d "$ROOT/$1" || "$1" == .claude/.tdd-red || "$1" == .claude/worktrees || "$1" == .claude/kit-backup ]]; }
+while IFS= read -r in98_e; do
+    rm -rf "${IN98_KIT:?}/$in98_e"
+    if in98_is_dir "$in98_e"; then
+        mkdir -p "$IN98_KIT/$in98_e"
+        printf '%s\n' "$in98_marker" >"$IN98_KIT/$in98_e/in98-marker"
+    else
+        mkdir -p "$(dirname "$IN98_KIT/$in98_e")"
+        printf '%s\n' "$in98_marker" >"$IN98_KIT/$in98_e"
+    fi
+done <<<"$in98_entries"
+"$IN98_KIT/install.sh" "$IN98" --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN98: install from the kit copy failed'
+in98_leaks=""
+while IFS= read -r in98_e; do
+    [[ -e "$IN98/$in98_e" ]] || continue
+    if [[ -n "$(grep -rlF "$in98_marker" "$IN98/$in98_e" 2>/dev/null || true)" ]]; then
+        in98_leaks="$in98_leaks $in98_e"
+    fi
+done <<<"$in98_entries"
+[[ -z "$in98_leaks" ]] || fail_in "IN98: kit runtime files reached the target:$in98_leaks"
+in98_filter="$(awk '/^copy_tree\(\) \{/,/^\}/' "$ROOT/install.sh" | grep -v '^[[:space:]]*#' || true)"
+for in98_w in INSTALL_PROFILE kit-backup; do
+    grep -Eq -- "-path \"\\\$src/$in98_w\"|-name '$in98_w'" <<<"$in98_filter" \
+        || fail_in "IN98: copy_tree's filter does not exclude $in98_w (installer-written, never copied from the kit)"
+done
+[[ -f "$IN98/.claude/hooks/kit-doctor.py" && -f "$IN98/.claude/INSTALL_PROFILE" ]] \
+    || fail_in 'IN98: the install from the kit copy did not ship the kit'
+
 echo 'install fixtures: green.'

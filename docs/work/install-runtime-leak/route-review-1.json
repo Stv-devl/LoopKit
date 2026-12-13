@@ -1,0 +1,19 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "install.sh",
+      "line": 357,
+      "problem": "anchored find -path patterns are built from \"$src/…\": a kit cloned under a path holding [, * or ? makes every anchored exclusion miss (pre-existing for project.json and overlays)",
+      "scenario": "kit at /home/u/[perso]/LoopKit → the 14 new runtime entries plus project.json and overlays are copied again; IN98 runs from a plain mktemp path and never sees it",
+      "regression": false,
+      "status": "new",
+      "closure": "copy_tree matches anchored exclusions on the path relative to $src, or IN98 also runs from a kit path holding a glob character"
+    }
+  ]
+}
