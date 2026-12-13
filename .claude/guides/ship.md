@@ -15,6 +15,12 @@ impossible to ship silently, and says nothing about whether the assertions bite 
 that is `/loop:review`'s `tests` dimension. Passing it is not an argument against
 a review finding.
 
+Vitest runs once: `test:coverage` when a run-once coverage script exists (it runs
+every test and checks the floor), else `test:run` — a second run would only
+repeat the same tests. The background full set is reused at ship only when it was
+green on the same tree fingerprint, so a reused result proves the tree being
+shipped, never an earlier one.
+
 ## The security lines
 
 Both are the deterministic half of `/audit:security`'s `supply-chain` and
@@ -31,7 +37,7 @@ measured on an empty tree, the piped form exits 1 — "clean" — where the bare
 first grep exits 2. `install.sh` scaffolds no `.env.example`, so grep #1 exited 2
 on essentially every run and the check reported clean without having run. The
 `$( [ -f .env.example ] && … )` keeps an absent template from being an error; a
-missing `src/` still is one, and is named. The pattern is a **name** heuristic,
+missing `src/` prints `SCAN NOT RUN: no src` and is named. The pattern is a **name** heuristic,
 not a value scanner: it catches `VITE_STRIPE_SECRET` or `NEXT_PUBLIC_STRIPE_SECRET`, not a real key behind a
 bland name. It is a floor.
 

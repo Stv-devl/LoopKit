@@ -7,7 +7,7 @@ allowed-tools: Read, Grep, Glob, Edit, Write, Bash
 # /kit:init — adapt LoopKit to this project
 
 Turn the installed template into this project's constitution. The ordered source
-of truth is `docs/ADAPTATION.md`, sections 1–13. Read a section only when reaching
+of truth is `docs/ADAPTATION.md`, sections 1–14 (§15 is upgrade-only). Read a section only when reaching
 it; do not load the whole guide up front.
 
 This command edits kit configuration and prose, never application behaviour. It

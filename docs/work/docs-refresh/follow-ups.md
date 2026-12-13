@@ -1,0 +1,8 @@
+- [security] install.sh:352 — PRIORITY, next pass (user's choice 2026-12-13, out of this pass's contract): copy_tree's find filter skips .hook-timings.log and .loop-record.* but not the kit's other runtime files (.kit-health.jsonl, .fullset-record.json/.lock, .token-delegate/.token-*, .restart-ready, .quota-warning); a target installed from a dev checkout gets the kit's 1.5 MB findings log and a .token-delegate. Closure: the filter drops every RUNTIME_PATHS file + a test-install case planting them in a scratch kit copy (Major, pre-existing)
+- [correctness] .claude/rules/05-testing.md:62 — 'The freeze matches wider' does not say wider than what; addons/nextjs tooling-config.md:194-195 still says the floor is the same surface the freeze covers (minor)
+- [correctness] docs/Claude_Workflows.md:20 — 'BOUCLE (identique pour les deux)' next to 'quatre entrées' (minor)
+- [correctness] .claude/skills/templates/tooling-config.md:289 — new quote no longer names shared/, the following clause 'the prescribed destination' points at nothing; guides/05-testing.md:43-44 same gap (minor)
+- [correctness] docs/ADAPTATION.md:253 — the 'six' gates/roles are counted three ways (ADAPTATION, ci.md, guides/00-project.md) (minor)
+- [correctness] docs/RATIONALE.md:145 — lists three context thresholds (90/95/97), the 70% .token-delegate is missing (minor)
+- [tests] .claude/hooks/test-install.sh:1326 — IN96 checks install.sh source text, not a run with jq missing; grep 'jq absent' would also catch a comment line (minor)
+- [tests] .claude/hooks/test-install.sh:1339 — IN97 does not check the count word in doctor.md, and part (b) only sees the copy_file docs/ form (minor)

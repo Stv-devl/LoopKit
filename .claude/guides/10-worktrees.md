@@ -239,18 +239,18 @@ interface and plan gates.
 ## Merge protocol (gated)
 
 1. The track runs its whole loop **inside its worktree**: EXECUTE, REVIEW, and
-   `/loop:ship`'s gates (`typecheck`, `lint`, `test:run`, `build`, `audit`) — all
-   green **there**.
+   the gates of `/loop:ship` step 1 — all green **there**.
    Gates run in the main tree prove nothing about a worktree's code.
 2. `/loop:ship` commits **in the worktree**, via the `github` agent.
-3. **Barrier** — integration is one at a time, never two merges in flight.
-   Rebase the track on the current base branch, re-run the gates if the rebase
-   moved anything, then merge.
-4. The merge back is a **user-gated action**, like a push: present the branch,
-   the diff summary and the exact command, then wait.
-5. After the merge: remove the worktree — `ExitWorktree` (`remove`) if the session
-   is standing in it, `git worktree remove` otherwise — delete the branch, and
-   only then let the next track integrate.
+3. **Barrier** — integration is one at a time, never two merges in flight, and
+   it follows `/loop:ship` step 4bis: `4bis-PR` with a remote, `4bis-local`
+   otherwise. With no remote (`4bis-local`), rebase the track on the current base
+   branch and re-run the gates if the rebase moved anything.
+4. With no remote (`4bis-local`) the merge back is a **user-gated action**, like a
+   push: present the branch, the diff summary and the exact command, then wait.
+   With a remote, `4bis-PR` pushes and opens the PR; the server merges.
+5. After the merge: the clean-up is `4bis-local` item 3 of `/loop:ship`
+   (worktree, branch), and only then let the next track integrate.
 
 A track whose review fails does **not** merge. It loops on the fix in its own
 worktree.

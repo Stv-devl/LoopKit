@@ -55,7 +55,8 @@ guarded like the root's, and the code generators allowed to redirect into a sour
 run names the backup folder, or says `kit code: up to date`), other changed kit
 files land as `.new` beside your adapted copy, and `settings.json` merges (retired
 allows removed, deny list unioned in order). The narrow permissions (P1:
-`acceptEdits` plus exact git and gate allows) are always applied, since the guard
+`acceptEdits` plus exact git and gate allows) are applied (a `defaultMode` you
+already set wins), since the guard
 hooks that police them are current. `.claude/project.json` is migrated from your
 old hooks before they are replaced.
 
@@ -68,7 +69,8 @@ repo, then re-run `install.sh`. A kit prompt is kit code too (the list is
 `bash .claude/scripts/kit-apply.sh`. In this repo nothing changes: those paths ask.
 
 **CI/CD.** Unless `--no-ci`, the project gets `ci.yml` (the same gates as
-`/loop:ship`), a push-only `deploy.yml` assembled for the chosen target,
+`/loop:ship`), a `deploy.yml` assembled for the chosen target (it runs on a green CI from a push, or
+on demand; `--nextjs` gets no `deploy.yml` and refuses `--deploy`),
 `dependabot.yml` and `CODEOWNERS` — actions pinned by SHA, CLIs by version, the
 SSH host key pinned. `--lefthook` adds a pre-push running typecheck, lint and
 tests. Projects without a remote use `--no-ci`: the gates stay in `/loop:ship`.
@@ -163,7 +165,7 @@ twice per feature at most.
 ```
 .claude/rules/      10 rules, loaded every session (and by every subagent)
 .claude/hooks/      16 wired hooks + the status line + fixture suites
-.claude/scripts/    the /loop:small helpers, PR state, case hash, kit-apply
+.claude/scripts/    the /loop:small helpers, PR state, case hash, kit-apply, kit-track, kit-lint, kit-suites
 .claude/agents/     14 subagents
 .claude/commands/   31 slash commands — loop/, bmad/, audit/, refactor/, kit/…
 .claude/skills/     patterns, templates, the e2e-playwright skill
@@ -172,7 +174,7 @@ templates/          github/ (ci, deploy + publish targets, dependabot, CODEOWNER
 addons/             supabase/ · fastapi/ · nextjs/  (opt-in, see below)
 ```
 
-Session floor: **517 lines / ~5,600 tokens**, loaded once per session and per
+Session floor: **518 lines / ~5,600 tokens**, loaded once per session and per
 subagent — down 58% from 1,245 lines. `test-rules-floor.sh` holds the core at
 520; an addon rule declares its extra (`addon +N` in its budget header, checked
 against the core rule it replaces), so FastAPI may add 375 lines and Supabase
@@ -188,8 +190,8 @@ fixture suite, lints the hooks and the assembled targets with pinned tools.
 TDD cycle, its `/backend:*` commands and its own dependency audit.
 **`addons/nextjs/`** — Next.js App Router (`--nextjs`, a fresh install; refused with
 `--supabase` or `--fastapi`): server-first stack, architecture and state rules, Server
-Component, Server Action, Route Handler and Query hydration patterns. Hooks and CI gates
-for Next come in later passes.
+Component, Server Action, Route Handler and Query hydration patterns, the client-boundary
+and authz hooks, and the Next CI and ship gates (shipped; no `deploy.yml`).
 
 ## Install profiles
 
@@ -199,8 +201,9 @@ for Next come in later passes.
 | `--react-ts` | architecture, no-`any`, icons, formatter/lint and the TypeScript TDD trio |
 | `--supabase` | React/TS plus the Supabase rules, migration command, patterns and edge-function layer |
 | `--fastapi` | FastAPI rules, commands, patterns and the six Python hooks; usable directly on core |
+| `--nextjs` | Next.js App Router rules, patterns, hooks and CI; a fresh install, not combined with `--supabase` or `--fastapi` |
 
-Profiles are cumulative. Reinstallation merges selected hook blocks into the
+`--react-ts`, `--supabase` and `--fastapi` are cumulative; `--nextjs` implies `--react-ts` and refuses `--supabase`/`--fastapi`. Reinstallation merges selected hook blocks into the
 active `.claude/settings.json`, preserves user keys and never duplicates a hook.
 
 ## Requirements

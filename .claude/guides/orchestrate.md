@@ -67,7 +67,7 @@ subagent cannot hold them. Several tracks in flight means several sessions.
 INTERFACE fixes **what the screen is**; PLAN fixes **what "correct" means for the
 logic**. Skipping the first and letting `/loop:review` enforce `design.md` anyway
 means enforcing a choice nobody made. The plan gate is the most load-bearing one:
-`typecheck`, `lint`, `test:run` and `build` are automatable because they verify a
+`typecheck`, `lint`, the test run and `build` are automatable because they verify a
 property; "does this case describe the business rule" only verifies against the
 user's intent. Every other gate judges code that exists; this one judges the
 target, and the go freezes those test files.
@@ -102,10 +102,10 @@ is skipped, never the sandbox. It is the default, not re-asked per feature:
 `eval-bourrage-contexte`, 2026-09-17). `-o` writes Codex's final message to
 `docs/work/<slug>/codex-last-message.txt`.
 
-The hand-off point is right after `repository` goes green: the RED→GREEN
+The hand-off point is right after `repository` (or `services`) goes green: the RED→GREEN
 alternation cannot be batched, so that is the earliest point where handing off
 doesn't fight it, and it keeps one handoff per feature instead of one per layer.
-RED legs have no Codex equivalent (tested, failed — `docs/RATIONALE.md`).
+RED legs have no Codex equivalent.
 
 Codex stopping itself on a protected boundary is not a failure to route around:
 `-a never` removes the approval block on ordinary writes, it does not make Codex

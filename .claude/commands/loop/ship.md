@@ -110,7 +110,7 @@ commit:
    the working tree against `<base>`, untracked files included, and returns the
    surfaces the diff touches with one reason each — `authz` for a path under a
    declared server root or, in a Next.js install, a Next server surface
-   (`addons/nextjs/README.md`), `session` and `input-output` for added trigger lines.
+   (`.claude/skills/patterns/NEXTJS-ADDON.md`), `session` and `input-output` for added trigger lines.
    The ship stops like a red gate on any non-zero exit of the script.
 2. The profile reason is kept as the record of why the work is `critical`; its
    surface counts only when the diff touches it, so the selection is the script's:

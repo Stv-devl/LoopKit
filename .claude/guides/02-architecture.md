@@ -5,7 +5,7 @@ whether a given import is legitimate. Not loaded at session start.
 
 ## Who checks the duplication rule: the reviewer, and nothing else
 
-"If two features share code, move it into `shared/`" has no hook behind it.
+"If two features share logic, move it down once." has no hook behind it.
 Duplication is not decidable from an Edit delta, and `/refactor:clean` is the
 wrong tool — `knip` finds code that is **dead**, which is the opposite problem:
 a rule written twice is used twice.

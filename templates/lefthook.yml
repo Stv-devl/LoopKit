@@ -1,4 +1,4 @@
-# Optional local pre-push: the same gates /loop:ship runs, before a push leaves.
+# Optional local pre-push: a subset of the /loop:ship gates (typecheck, lint, test:run), before a push leaves.
 # Install: pnpm add -D lefthook && pnpm exec lefthook install
 pre-push:
   parallel: false

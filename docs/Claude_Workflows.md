@@ -1,6 +1,6 @@
 # Workflows — créer une feature
 
-**Une seule boucle**, trois entrées. Prends l'entrée la plus légère qui suffit.
+**Une seule boucle**, quatre entrées. Prends l'entrée la plus légère qui suffit.
 
 ```
                                    /loop:product        (une fois par produit)
@@ -272,15 +272,17 @@ Le chemin recommandé lance Claude sous supervision :
 ./workflow.sh
 ```
 
-La status line crée trois seuils : checkpoint à 90 %, aucun nouveau sous-agent
-à 95 %, puis reprise à 97 %. Le superviseur interrompt Claude à la frontière
+La status line pose quatre seuils : délégation de la couche GREEN à
+`implementer` à 70 % (`.token-delegate`), checkpoint à 90 %, aucun nouveau
+sous-agent à 95 %, puis reprise à 97 %. Le superviseur interrompt Claude à la frontière
 atomique suivante et relance une session Claude neuve sur
 `/loop:orchestrate docs/work/<slug>/handoff.md`, deux fois au plus par feature.
-Codex ne reçoit le relais que sur une limite d'usage annoncée, et seulement pour
-une étape dont le handoff porte `codex_safe: yes`.
+Codex ne reçoit le relais que sur une limite d'usage annoncée (ou des tentatives
+épuisées), et seulement pour une étape dont le handoff porte `codex_safe: yes`.
 
-Pour le quota d'abonnement affiché par le CLI : 90–94 % arme le checkpoint sans
-couper Claude ; 95 % déclenche le relais. Le motif est configurable avec
+Pour le quota d'abonnement affiché par le CLI : un pourcentage d'au moins 90 %
+arme le checkpoint sans couper Claude ; seuls un message de limite explicite ou
+des tentatives épuisées déclenchent le relais. Le motif est configurable avec
 `CLAUDE_WORKFLOW_QUOTA_WARNING_REGEX` si le libellé local diffère.
 
 Relais manuel avant une limite :
@@ -298,8 +300,8 @@ Après une coupure brutale, le checkpoint est optionnel :
 ```
 
 Le script ouvre Codex dans le projet avec un sandbox `workspace-write` et les
-approbations `on-request`. Il ne fixe aucun modèle : la configuration Codex de
-l'utilisateur reste l'autorité. `AGENTS.md` lui demande de lire le dernier
+approbations `on-request`. Il ne fixe aucun modèle, sauf un `codex_model` porté par un rôle routé : sinon la
+configuration Codex de l'utilisateur reste l'autorité. `AGENTS.md` lui demande de lire le dernier
 artefact, de ne pas refaire les phases terminées et de respecter les règles TDD.
 
 **Bascule délibérée, distincte du relais de saturation.** Le relais ci-dessus se
@@ -315,11 +317,11 @@ qui reste vert même quand le binaire natif n'a jamais fini de s'installer,
 observé le 2026-09-17), ou si `--inline-execute` est passé. Sinon, **la
 session lance elle-même** `./codex-handoff.sh <handoff> <rôle> --auto`
 (`Bash`, `run_in_background: true`, sans sondage) plutôt que d'imprimer la
-commande pour l'utilisateur — `--auto` bascule le script sur `codex exec
--a never` dans le même sandbox `workspace-write`, non-interactif par
+commande pour l'utilisateur — `--auto` bascule le script sur `codex -a never
+exec` dans le même sandbox `workspace-write`, non-interactif par
 construction. C'est le comportement par défaut, décidé une fois avec
 l'utilisateur, jamais redemandé feature par feature. Le choix de ces deux
-frontières est justifié dans `docs/RATIONALE.md`.
+frontières est justifié dans `docs/RATIONALE.md` (dépôt LoopKit uniquement).
 
 ## Les étapes de la boucle
 
@@ -329,7 +331,7 @@ frontières est justifié dans `docs/RATIONALE.md`.
 | `/loop:interface` | Propositions UI concurrentes (nombre = profil de tokens), rendues sur un **canvas éditable**, puis **tu choisis** : gate humain. SKIP si pas d'UI | `docs/work/<slug>/design.md`   |
 | `/loop:plan`     | Chaîne d'écriture + lots + contrats + plan de test, puis `plan-critic` (complétude et qualité séparées) | `docs/work/<slug>/plan.md` |
 | EXECUTE     | Inline, séquentiel, dans l'ordre du plan (les écritures sont couplées)        | le code                        |
-| `/loop:review`   | Étage 0 : passe visuelle (UI) · Étage 1 : 5 dimensions · Étage 2 : réfutation | verdict PASS/CONCERNS/FAIL     |
+| `/loop:review`   | Étage 0 : passe visuelle (UI) · Étage 0bis : jeu complet en arrière-plan · Étage 1 : 5 dimensions · Étage 2 : réfutation | verdict PASS/CONCERNS/FAIL     |
 | `/loop:ship`     | Gates parallèles, commit via l'agent `github`, board à jour, feature suivante | le commit                      |
 
 **Impeccable, sur une feature UI seulement.** `designer` le charge avec
@@ -486,7 +488,7 @@ celle qu'un agent contourne le plus volontiers.
 | Moment | Ce qui tient la règle |
 | --- | --- |
 | Liste des cas | Le **gate humain de `/loop:plan`** : le `Test plan` est imprimé et attend ton feu vert. C'est le dernier endroit où la définition de « correct » est gratuite à changer. |
-| Écriture du test | L'agent **`test-writer`**, un par couche. Il reçoit les `Contracts` et son bloc du plan, et il lui est **interdit d'ouvrir le module** qu'il teste. |
+| Écriture du test | L'agent **`test-writer`**, un par feature (relancé par `SendMessage` pour chaque couche suivante). Il reçoit les `Contracts` et son bloc du plan, et il lui est **interdit d'ouvrir le module** qu'il teste. |
 | Le rouge | `tdd-prove-red.sh` (PostToolUse) lance le fichier et compare les **symboles** testés à ce que le module exporte réellement. Un test qui passe alors que le comportement nommé n'existe pas est signalé comme n'assertant rien. |
 | Le passage au code | `tdd-require-red.sh` (PreToolUse) **refuse de créer** le module tant que ce rouge n'a pas été constaté. C'est le seul endroit où « implémentation avant test » devient impossible. |
 | Après le vert | `tdd-freeze-tests.sh` gèle le fichier. **Ajouter** un cas passe (insertion pure). **Corriger** un cas est refusé → `.claude/.tdd-unfrozen`, avec une raison, visiblement. |
@@ -530,29 +532,34 @@ boucle, jamais en gate.
 | `/refactor:clean`     | Code mort : exports, dépendances et variables inutilisés          |
 | `/refactor:types`     | Resserrer des types, éliminer un `any` résiduel                   |
 | `/kit:doctor`         | Les valeurs écrites deux fois (règle + copie appliquée) sont-elles encore d'accord ? Plus les chemins, hooks et commandes morts |
+| `/kit:init`           | Remplir un projet fraîchement installé : les valeurs du `CLAUDE.md` et de `.claude/project.json` (sections 1–14 de `ADAPTATION.md`) ; dans un projet installé, la proposition va dans `.claude/project.proposed.json`, que l'utilisateur applique |
 
-**Les suites du kit** se lancent une par appel, sous la forme
-`bash .claude/hooks/test-hooks.sh`, `bash .claude/hooks/test-install.sh`… (un
-`2>&1` final est accepté) : pas de boucle
-`for`, pas de `bash -x` (le debug se fait à la main), et jamais une suite capturée
-par `$(…)`, où ses pièges de contrôle de job fuient. C'est la forme que l'allowlist
-laisse passer sans demande ; dans un projet cible, `test-install.sh` et
-`test-workflow-contracts.sh` sont des suites de développement du kit (elles
-exécutent des fichiers racine) et ne sont pas autorisées.
+**Les suites du kit** : EXECUTE ne lance que les suites touchées, une par appel,
+sous la forme `bash .claude/hooks/test-hooks.sh`, `bash .claude/hooks/test-install.sh`…
+(un `2>&1` final est accepté) : pas de boucle `for`, pas de `bash -x` (le debug se
+fait à la main), et jamais une suite capturée par `$(…)`, où ses pièges de
+contrôle de job fuient. C'est la forme que l'allowlist laisse passer sans
+demande. Le jeu complet est `.claude/scripts/kit-suites.sh` : il démarre en
+arrière-plan au review via `python3 .claude/hooks/kit-fullset.py run`, et le ship
+le réutilise via `kit-fullset.py gate` quand il est vert et que l'arbre n'a pas
+bougé. Dans un projet cible, les allows de développement du kit (ceux que
+`RETIRED_ALLOWS` d'`install.sh` retire : `test-install.sh`,
+`test-workflow-contracts.sh`, `kit-lint`, `kit-suites`, `kit-fullset`,
+`test-fullset`…) ne sont pas installés.
 
 <!-- FILL : ajoute ici les commandes propres à ce projet (une skill qui pilote
      ton API, un script de déploiement…). -->
 
 ## Addons
 
-Le kit est front-end par défaut. Deux overlays couvrent un backend réel — même
+Le kit est front-end par défaut. Trois addons couvrent un backend réel ou un autre framework — même
 boucle, mêmes agents, des règles et des commandes en plus :
 
 | Addon | Ce qu'il apporte |
 | ----- | ---------------- |
 | `addons/supabase/` | Règles stack + DB (RLS incluse), `/database:migration` version Supabase, patterns front (client, types générés, realtime, storage) et edge functions, plus le layer `_shared/` livré en code testé |
-| `addons/fastapi/` | Règles backend + DB (SQLAlchemy/Alembic), 13 commandes `/backend:*`, `/database:migration` version Alembic, patterns FastAPI (archi, auth, config, upload, pytest, RAG ingestion + retrieval + SSE), 3 hooks Python |
-| `addons/nextjs/` | Règles stack, architecture et state pour Next.js App Router (`--nextjs`, install neuve, refusé avec `--supabase` ou `--fastapi`), patterns Server Components, Server Actions, Route Handlers, hydratation Query ; hooks et CI de Next pas encore couverts |
+| `addons/fastapi/` | Règles backend + DB (SQLAlchemy/Alembic), 13 commandes `/backend:*`, `/database:migration` version Alembic, patterns FastAPI (archi, auth, config, upload, pytest, RAG ingestion + retrieval + SSE), 6 hooks Python |
+| `addons/nextjs/` | Règles stack, architecture et state pour Next.js App Router (`--nextjs`, install neuve, refusé avec `--supabase` ou `--fastapi`), patterns Server Components, Server Actions, Route Handlers, hydratation Query, hooks (frontière client, surface authz) et CI de Next (sans `deploy.yml`) |
 
 ```bash
 ./install.sh /chemin/vers/projet --fastapi     # ou --supabase, ou les deux
@@ -574,8 +581,10 @@ C'est `/kit:doctor` qui vérifie qu'elles n'ont pas divergé depuis.
 (recopié en `.claude/skills/patterns/<NOM>-ADDON.md`) : `fastapi.external_clients` dans
 `.claude/project.json`, la table du client dans `01-stack.md`, les scripts
 de `00-project.md`, et les deux que personne ne pense à faire — **les gates
-backend dans `commands/ship.md`** (le bloc est en `pnpm`, il ne teste rien sur un
-repo Python) et **`07-backend.md` dans la checklist `guides/review/tests-python.md`**.
+backend dans `## extra-gates` de `.claude/overlays/commands/loop/ship.md`** (le bloc
+est en `pnpm`, il ne teste rien sur un repo Python) et **`07-backend.md` dans
+`## extra-checks` de `.claude/overlays/guides/review/correctness.md` et de
+`security.md`** (`tests-python.md` y renvoie déjà).
 Non câblé = installé mais muet.
 
 Côté boucle, rien ne change : `/loop:interface` se saute quand il n'y a pas d'UI, les
@@ -612,8 +621,10 @@ qu'un finding de `/loop:review` devient quand une dimension doit creuser.
 - **`/loop:review`** : 5 dimensions **+ 1 `e2e-tester` par flux** dans le même message,
   puis 1 réfuteur par finding Critical/Major.
 - **`/loop:ship`** : `typecheck` + `lint` (`--max-warnings=0`) + tests (run-once) +
-  `coverage` + `build` + `pnpm audit` + le grep des `VITE_*` secrets, lancés
-  ensemble. Le `lint` n'est pas décoratif : c'est le seul qui voie un test sans
+  `coverage` + `build` + `pnpm audit` + le grep des `VITE_*` / `NEXT_PUBLIC_*`
+  secrets, lancés ensemble (vitest ne tourne qu'une fois ; la commande du slot
+  `background-full-set` — absent par défaut, `kit-suites.sh` dans le dépôt du kit — est
+  réutilisée quand elle est verte sur le même arbre). Le `lint` n'est pas décoratif : c'est le seul qui voie un test sans
   assertion, un `it.only` et un composant que le compilateur React a sauté. Les
   deux dernières lignes non plus : une CVE publiée cette semaine ne change rien
   au diff, donc aucune relecture ne peut la voir (`.claude/rules/00-project.md`).
@@ -744,7 +755,7 @@ Règle complète : `.claude/guides/10-worktrees.md`.
 | `reviewer`     | Review adversariale sur 1 dimension                                             | non       |
 | `e2e-tester`   | Écrit et lance UN spec Playwright — prouve un flux en vrai navigateur           | 1 spec    |
 | `verifier`     | Tente de **réfuter** un finding — ce qui survit est réel                        | non       |
-| `security-auditor` | Audit sécurité d'UNE surface, sur le dépôt entier — hors boucle            | non       |
+| `security-auditor` | Audit sécurité d'UNE surface, sur le dépôt entier — hors boucle, sauf sur profil `critical` où `/loop:ship` en arme un | non       |
 | `github`       | Commits locaux ; tout ce qui touche GitHub demande ton accord                   | oui       |
 | `doc-researcher` | Recherche UNE surface tierce au RESEARCH, budget réseau borné, réécrit son cache | son fichier de cache |
 | `plan-critic`  | Critique adversariale du plan contre son contrat, deux scores séparés          | non       |

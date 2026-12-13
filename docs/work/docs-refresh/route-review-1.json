@@ -1,0 +1,110 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": "install.sh",
+      "line": 352,
+      "problem": "copy_tree's find filter skips .hook-timings.log and .loop-record.* but not the kit's other runtime files (.kit-health.jsonl, .fullset-record.json/.lock, .token-delegate/.token-*, .restart-ready, .quota-warning): copy_file seeds them into every target installed from a dev checkout",
+      "scenario": "./install.sh /tmp/x --no-ci from this checkout → /tmp/x/.claude/.kit-health.jsonl holds the kit's 1.5 MB of findings and /tmp/x/.claude/.token-delegate exists, so a fresh target behaves as if past 70% context",
+      "regression": false,
+      "status": "new",
+      "closure": "copy_tree's find drops every RUNTIME_PATHS file, and a test-install case plants them in a scratch kit copy and asserts none reaches the target"
+    },
+    {
+      "id": "R2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/rules/05-testing.md",
+      "line": 62,
+      "problem": "'The freeze matches wider' does not say wider than what; addons/nextjs tooling-config.md:194-195 still says the floor is the same surface the freeze covers",
+      "scenario": "a reader of the Next tooling-config takes the floor and freeze as identical while the rule says they differ",
+      "regression": false,
+      "status": "new",
+      "closure": "the rule names both scopes and the Next tooling-config line agrees with it"
+    },
+    {
+      "id": "R3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/Claude_Workflows.md",
+      "line": 20,
+      "problem": "'BOUCLE (identique pour les deux)' next to 'quatre entrées'",
+      "scenario": "a reader counts two entries from the diagram label",
+      "regression": false,
+      "status": "new",
+      "closure": "the label says the loop is shared by every entry"
+    },
+    {
+      "id": "R4",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/skills/templates/tooling-config.md",
+      "line": 289,
+      "problem": "new quote no longer names shared/, the following clause 'the prescribed destination' points at nothing; guides/05-testing.md:43-44 same gap",
+      "scenario": "a reader cannot tell which destination the comment means",
+      "regression": false,
+      "status": "new",
+      "closure": "the comment names shared/ as the destination the rule's 'move it down' leads to"
+    },
+    {
+      "id": "R5",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/ADAPTATION.md",
+      "line": 253,
+      "problem": "the 'six' gates/roles are counted three ways (ADAPTATION, ci.md, guides/00-project.md)",
+      "scenario": "a reader reconciling CI and ship finds three different sixes",
+      "regression": false,
+      "status": "new",
+      "closure": "the three files name one set or say explicitly which view each counts"
+    },
+    {
+      "id": "R6",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/RATIONALE.md",
+      "line": 145,
+      "problem": "lists three context thresholds (90/95/97), the 70% .token-delegate is missing",
+      "scenario": "a reader of RATIONALE never learns GREEN leaves the main thread at 70%",
+      "regression": false,
+      "status": "new",
+      "closure": "RATIONALE lists the four thresholds"
+    },
+    {
+      "id": "R7",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-install.sh",
+      "line": 1326,
+      "problem": "IN96 checks install.sh source text, not a run with jq missing; grep 'jq absent' would also catch a comment line",
+      "scenario": "a comment carrying the right path keeps IN96 green while the echo regresses",
+      "regression": false,
+      "status": "new",
+      "closure": "IN96 matches the echo lines only (e.g. anchored on 'echo')"
+    },
+    {
+      "id": "R8",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-install.sh",
+      "line": 1339,
+      "problem": "IN97 does not check the count word in doctor.md, and part (b) only sees the copy_file docs/ form",
+      "scenario": "a fourth doc added to both lists with 'three' left in doctor.md passes",
+      "regression": false,
+      "status": "new",
+      "closure": "IN97 checks the count word against the number of docs/ KIT_DOCS entries"
+    }
+  ]
+}

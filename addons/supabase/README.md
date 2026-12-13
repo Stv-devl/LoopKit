@@ -125,7 +125,7 @@ version would be wrong: `checkRateLimit`, `acquireConcurrentLock`,
 `withProviderGuard`, `WebhookValidator`, `verifyProviderSignature`. Implement the
 ones you need and **delete the pattern sections you did not implement** — a
 pattern describing a helper that does not exist is how an agent writes an import
-to nothing. Details in `functions/README.md`.
+to nothing. Details in `supabase/functions/README.md`.
 
 ## What this addon does NOT own
 

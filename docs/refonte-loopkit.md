@@ -1,3 +1,5 @@
+> Historique — plan exécuté (PR #15), ne décrit pas l'état actuel du kit.
+
 # Plan de refonte LoopKit
 
 Version du 25/10/2026, révisée le même jour après un audit du plan :

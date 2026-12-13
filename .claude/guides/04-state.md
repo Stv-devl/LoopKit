@@ -16,7 +16,7 @@ whether the sidebar is folded. Putting a persisted preference in a Context means
 rewriting serialisation, boot-time read and versioning by hand — which is what
 `persist` already does (`patterns/zustand.md`).
 
-The corollary is the fourth anti-pattern: a Context has no selector, so anything
+The corollary: a Context has no selector, so anything
 that changes often and is read widely re-renders the whole tree. If you find
 yourself wanting selectors on a Context, you wanted a store.
 
@@ -32,10 +32,11 @@ whole point: raw I/O to the gateway (one of the two filenames
 `enforce-architecture.py` allows the data client in), the repository maps the
 payload to a domain entity, the hook only wires it to the cache.
 
-## Why "the carrier does not change the verdict" leads the section
+## Why one sentence covers Zustand, Context and `useState`
 
-Server data mirrored out of React Query is the single most common defect of the
-four, and it is usually argued about as three separate questions — "is a store
-allowed to hold API data", "can I put the user list in a Context", "is this
-`useState` fine". They are one question. Naming it once, before the table,
+The rule says "Never mirror server data into Zustand, Context or `useState`".
+Server data mirrored out of React Query is the single most common defect, and it
+is usually argued about as three separate questions — "is a store allowed to hold
+API data", "can I put the user list in a Context", "is this `useState` fine".
+They are one question. Naming it once, right after the table,
 stops the discussion from being had three times with three different answers.

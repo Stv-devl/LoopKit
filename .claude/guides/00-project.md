@@ -1,14 +1,17 @@
-# Guide — the six gate roles
+# Guide — the gate roles
 
 Read when someone asks why a gate is a gate, or proposes removing one. Nothing
 loads this file; `.claude/rules/00-project.md` names it.
 
-## Why five of the six run twice
+## Why the gates run twice
 
-`/loop:ship` runs them before the commit, on the machine that launched it;
+The six gates the rule names (tests, coverage, typecheck, lint, build, dependency
+audit; the dev server is not one) are run by `/loop:ship` before the commit, on the machine that launched it;
 `.github/workflows/ci.yml` runs them after the push, where nobody can skip them —
 a disabled hook, a `--no-verify`, another machine, an agent that short-circuited
-the step. The sixth, the dev server, is a local role with nothing to serve in CI.
+the step. The dev server is a local command, not a gate, with nothing to serve in CI;
+`ci.md` counts six CI *roles* instead (dev server in, coverage folded into tests),
+the same set seen from the pipeline, not another list of gates.
 Which role lands where, why no agent runs in CI, and what the deploy workflow
 guarantees: `.claude/skills/templates/ci.md`; the enforced copy is the YAML
 itself. The script **names** in the rule are a twin of its `run:` lines —
@@ -42,4 +45,4 @@ defect nothing else sees: conditional hooks and exhaustive-deps; a component
 the React Compiler **silently skipped** (a green build says nothing about
 whether the code is actually memoized); and a test that asserts nothing, is
 `.only`'d or `.skip`'d — `test:run` stays green on all three. Rules:
-`01-stack.md`, "The lint on the tests"; config: `templates/tooling-config.md`.
+`05-testing.md` (test lint, "Suite integrity and coverage"), `01-stack.md` (Compiler bail-outs), the why in `.claude/guides/05-testing.md`; config: `templates/tooling-config.md`.
