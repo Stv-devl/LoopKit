@@ -84,6 +84,8 @@ jobs:
         run: .claude/hooks/test-kit-lint.sh
       - name: Test parallel kit suites runner
         run: .claude/hooks/test-kit-suites.sh
+      - name: Test background full set reuse
+        run: .claude/hooks/test-fullset.sh
       - name: Test PR screenshot assets
         run: .claude/hooks/test-pr-assets.sh
       - name: Test PR body tree and database table

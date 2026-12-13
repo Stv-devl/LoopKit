@@ -34,7 +34,8 @@ ROOT_FILES = ("CLAUDE.md", "AGENTS.md", "PRODUCT.md", "DESIGN.md", "workflow.py"
 DOC_DIRS = ("docs/stories", "docs/prd", "docs/architecture", "docs/product", "docs/work", "docs/specs",
             "docs/research-cache")
 SKIP_DIRS = {"worktrees", "kit-backup", ".tdd-red", "__pycache__", ".ruff_cache"}
-SKIP_NAMES = {".tdd-unfrozen", ".loop-record.json", ".loop-record.lock", ".restart-ready", ".codex-ready",
+SKIP_NAMES = {".tdd-unfrozen", ".loop-record.json", ".loop-record.lock", ".fullset-record.json",
+              ".fullset-record.lock",".restart-ready", ".codex-ready",
               ".quota-warning", ".kit-health.jsonl", ".hook-timings.log", "settings.local.json", ".kit-snapshot",
               "project.proposed.json", "project.snapshot.json"}
 SKIP_PREFIXES = (".token-", ".eslint-queue", ".loop-record.")

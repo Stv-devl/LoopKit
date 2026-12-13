@@ -9,6 +9,11 @@ project's value for the slot of the same name in the prompt; a section still hol
 <!-- FILL: a second unit runner (backend), added to the same gate batch when the diff touches
      its surface, e.g. `uv run pytest -q`. Never e2e: it runs after this batch is green. -->
 
+## background-full-set
+
+<!-- Optional: exactly one command, also listed in extra-gates, started in the background at
+     review start and reused at ship when it was green on the same tree. Absent or empty: none. -->
+
 ## deploy
 
 <!-- FILL: the real deploy commands, and their traps (a bulk deploy that resets per-unit

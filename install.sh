@@ -395,7 +395,12 @@ RETIRED_ALLOWS='["Bash(pnpm build *)", "Bash(pnpm test:run *)", "Bash(pnpm test:
                  "Bash(.claude/scripts/kit-lint.sh)", "Bash(.claude/scripts/kit-lint.sh *)",
                  "Bash(bash .claude/hooks/test-kit-lint.sh)", "Bash(bash .claude/hooks/test-kit-lint.sh *)",
                  "Bash(.claude/scripts/kit-suites.sh)", "Bash(.claude/scripts/kit-suites.sh *)",
-                 "Bash(bash .claude/hooks/test-kit-suites.sh)", "Bash(bash .claude/hooks/test-kit-suites.sh *)"]'
+                 "Bash(bash .claude/hooks/test-kit-suites.sh)", "Bash(bash .claude/hooks/test-kit-suites.sh *)",
+                 "Bash(python3 .claude/hooks/kit-fullset.py fingerprint)",
+                 "Bash(python3 .claude/hooks/kit-fullset.py run -- .claude/scripts/kit-suites.sh)",
+                 "Bash(python3 .claude/hooks/kit-fullset.py gate -- .claude/scripts/kit-suites.sh)",
+                 "Bash(bash .claude/hooks/test-fullset.sh)",
+                 "Bash(bash .claude/hooks/test-fullset.sh *)"]'
 # shellcheck disable=SC2034  # read by the suites, not by install.sh
 PROMPT_ALLOWS='["Bash(pnpm exec tsc --noEmit)",
   "Bash(python3 .claude/hooks/kit-attempts.py *)", "Bash(python3 .claude/hooks/kit-health.py *)",

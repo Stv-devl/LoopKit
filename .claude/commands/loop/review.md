@@ -79,6 +79,14 @@ from code. Impeccable findings bypass stage 2 for the same reason.
 > about the setup (`docs/ADAPTATION.md`, §13), and the acceptance criteria that
 > depended on seeing the screen come back as **not observed**, never as met.
 
+### Stage 0bis — the full set in the background
+
+When ship's overlay holds a `background-full-set` command (`/loop:ship`, slot `background-full-set`),
+start it now, before the stage 1 launch: `python3 .claude/hooks/kit-fullset.py run -- <command>` with
+`run_in_background`, alone in its own Bash call. Never wait on it, never poll it, ignore its
+notification: ship reads its record and reuses a green result on the same tree. No such section →
+nothing to start.
+
 ### Stage 1 — FIND (parallel fan-out)
 
 Every agent below is launched with `Agent` and an explicit

@@ -77,6 +77,13 @@ surface. E2E is NOT added here: it runs in its own command AFTER this batch is g
 alongside vitest and coverage — sharing the machine with them is what makes a browser suite
 flaky (`e2e-playwright` skill, "When it runs").
 
+**Project slot `background-full-set`** — `## background-full-set` in `.claude/overlays/commands/loop/ship.md`; absent → none.
+The section holds exactly one command: one record per tree, and a new run stops the live one. That command, also listed in
+`extra-gates`, ran in the background since review start (`/loop:review`); here it runs as
+`python3 .claude/hooks/kit-fullset.py gate -- <command>`, alone in its own Bash call, and its exit is the gate's.
+It reuses the background result only when it was green on this exact tree (`kit-fullset: reused (<fingerprint>)`), else
+it runs the command (`kit-fullset: ran (<reason>) — exit <n>`). A reused green records `pass` on that gate's attempts key, as a green run does.
+
 All green is the condition to continue. **Red = stop and fix** — never ship
 "green except one", and never skip this batch because CI repeats it.
 `pnpm test:run` green is not enough: the diff must **add** the tests for its new
@@ -362,7 +369,7 @@ then `/loop:small --status` to run in the main session, then `close this termina
 
 ```
 ## Ship: <feature>
-- Gates: typecheck ✓ | lint ✓ | <test:coverage or test:run, the one that ran> ✓ (<n> tests; <n>% or "no run-once coverage script") | build ✓
+- Gates: typecheck ✓ | lint ✓ | <test:coverage or test:run, the one that ran> ✓ (<n> tests; <n>% or "no run-once coverage script") | build ✓ | <background-full-set command>: reused (<fingerprint>) | ran (<reason>)   (only with the slot)
 - Security: audit ✓ (<n> advisories, or "<pkg> — no fix published, your call") | bundle secrets ✓ (or "SCAN NOT RUN: <the missing path>")
 - Audit: <surfaces> — <n> Critical / <n> Major / <n> Minor → <k> in docs/work/<slug>/follow-ups.md   (or "not armed — profile <economy|standard>", or "not armed — diff touches no audit surface (<reason>); review security ran")
 - Criteria: <n>/<n> met — <the unmet ones, if any>

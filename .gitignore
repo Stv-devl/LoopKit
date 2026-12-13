@@ -68,6 +68,10 @@ credentials.*
 .claude/.loop-record.json
 .claude/.loop-record.lock
 
+# Written by kit-fullset.py: the background full set's result and fingerprints, local to one tree.
+.claude/.fullset-record.json
+.claude/.fullset-record.lock
+
 # .claude/.tdd-unfrozen is deliberately NOT ignored: the whole point of the
 # exception list is that it is visible in review (.claude/rules/05-testing.md).
 
