@@ -1456,4 +1456,21 @@ fi
 [[ -z "$in99_leaks" ]] || fail_in "IN99: kit files reached the target from a metachar path:$in99_leaks"
 [[ -f "$IN99/.claude/hooks/kit-doctor.py" ]] || fail_in 'IN99: the install from the metachar path did not ship the kit'
 
+# IN100 install.sh run from inside a git repo leaves that repo's index untouched and writes both .gitignore comment commands whole.
+IN100_CWD="$SCRATCH/in100-cwd"
+IN100="$SCRATCH/in100"
+mkdir -p "$IN100_CWD" "$IN100"
+git -C "$IN100_CWD" init -q
+git -C "$IN100" init -q
+printf 'notes\n' >"$IN100_CWD/notes.txt"
+printf 'not a key\n' >"$IN100_CWD/id.pem"
+(cd "$IN100_CWD" && "$ROOT/install.sh" "$IN100" --no-ci >/dev/null 2>&1 </dev/null) \
+    || fail_in 'IN100: install run from inside a git repo failed'
+in100_staged="$(git -C "$IN100_CWD" ls-files --stage)"
+[[ -z "$in100_staged" ]] || fail_in "IN100: the install staged files in its cwd's repo: $in100_staged"
+grep -qxF '# Le corps de PR de /loop:ship : écrit une fois, périmé après la PR, et non suivi il bloque `git worktree remove`.' "$IN100/.gitignore" \
+    || fail_in 'IN100: the .gitignore lost `git worktree remove` from its pr-body.md comment'
+grep -qF "qu'un \`git add .\` ne les liste même pas." "$IN100/.gitignore" \
+    || fail_in 'IN100: the .gitignore lost `git add .` from its key-files comment'
+
 echo 'install fixtures: green.'

@@ -1,0 +1,13 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {"id": "F4", "severity": "Major", "claim": "the guard's red line has two incompatible formats (step 4 vs Contracts) and KS19's regex matches only one", "p1_class": "c", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "step 4 and Contracts give one identical line format and KS19's regex matches it", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F1", "severity": "Minor", "claim": "research open question 2 (already-installed projects) not carried to the plan", "p1_class": null, "kind": "interpretation", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F2", "severity": "Minor", "claim": "criterion 1 (culprit named with evidence) not mapped to a step", "p1_class": null, "kind": "interpretation", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F5", "severity": "Minor", "claim": "running test-install.sh on unfixed code stages the real repo's tree; nothing snapshots or restores it", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F6", "severity": "Minor", "claim": "a manual git add during a background kit-suites run trips the guard", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F7", "severity": "Minor", "claim": "test-kit-suites.sh case-count floor (18) not raised for KS19", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F8", "severity": "Minor", "claim": "IN100 must create the target dir before install", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

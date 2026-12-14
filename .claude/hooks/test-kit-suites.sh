@@ -644,6 +644,30 @@ ks18() {
     ks18_one INT group
 }
 
+ks19() {
+    runner_ready || return
+    new_tree
+    put_stub test-a.sh <<'EOF'
+#!/usr/bin/env bash
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+printf 'stray\n' >"$ROOT/stray.txt"
+git -C "$ROOT" add stray.txt
+echo 'A: 1 case(s), all green.'
+EOF
+    seal_tree
+    run_runner --only test-a.sh
+    want_rc 1 || return
+    want_line '^kit-suites: FAIL repo index changed during the run: stray\.txt$' || return
+    want_line '^kit-suites: 1 job\(s\), 1 red, [0-9]+s wall$' || return
+    new_tree
+    seal_tree
+    run_runner --only test-a.sh
+    want_rc 0 || return
+    if grep -q 'repo index changed' <<<"$R_OUT"; then
+        bad "a run that staged nothing reported an index change: $(tail_of "$R_OUT")"
+    fi
+}
+
 begin KS1 'test-hooks.sh --list-units prints exactly the file'"'"'s own run_* units once each, sweep first, addon symbols last'
 ks1
 begin KS2 'for N in 1, 2, 6, 7, 12 and the unit count the shard lists are disjoint, non-empty and union to --list-units'
@@ -680,11 +704,13 @@ begin KS17 'the runner hands its jobs the caller locale unchanged (a UTF-8 case 
 ks17
 begin KS18 'SIGTERM to the runner, and SIGINT to its process group, leave no job process alive'
 ks18
+begin KS19 'a job that stages a file in the runner'"'"'s repo makes the run red and names the path; a run that stages nothing says nothing'
+ks19
 
-if [[ "$CASES" -lt 18 ]]; then
+if [[ "$CASES" -lt 19 ]]; then
     CUR_ID=harness
     CUR_TITLE=floor
-    bad "only $CASES case(s) ran, expected 18"
+    bad "only $CASES case(s) ran, expected 19"
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then
