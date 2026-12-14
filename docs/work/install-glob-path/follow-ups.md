@@ -1,0 +1,1 @@
+- [tests] .claude/hooks/test-install.sh:1422 — the IN99 path holds no backslash, so glob_escape's backslash branch is never exercised; only [ makes the red run fail, the * and ? escapes are not pinned either (minor)

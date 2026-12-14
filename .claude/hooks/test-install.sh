@@ -1418,4 +1418,42 @@ done
 [[ -f "$IN98/.claude/hooks/kit-doctor.py" && -f "$IN98/.claude/INSTALL_PROFILE" ]] \
     || fail_in 'IN98: the install from the kit copy did not ship the kit'
 
+# IN99 an install from a kit copy under a path holding [, * and ? carries no runtime file, project.json or kit overlay into the target.
+IN99_KIT="$SCRATCH/in99-[k]it*?"
+IN99="$SCRATCH/in99"
+mkdir -p "$IN99_KIT" "$IN99"
+tar -C "$ROOT" --exclude=./.git --exclude=./.claude/worktrees -cf - . | tar -C "$IN99_KIT" -xf -
+in99_marker="IN99-$$-$(date +%s%N)"
+while IFS= read -r in99_e; do
+    rm -rf "${IN99_KIT:?}/$in99_e"
+    if in98_is_dir "$in99_e"; then
+        mkdir -p "$IN99_KIT/$in99_e"
+        printf '%s\n' "$in99_marker" >"$IN99_KIT/$in99_e/in99-marker"
+    else
+        mkdir -p "$(dirname "$IN99_KIT/$in99_e")"
+        printf '%s\n' "$in99_marker" >"$IN99_KIT/$in99_e"
+    fi
+done <<<"$in98_entries"
+jq --arg m "$in99_marker" '. + {in99_marker: $m}' "$IN99_KIT/.claude/project.json" >"$SCRATCH/in99-project.json"
+mv "$SCRATCH/in99-project.json" "$IN99_KIT/.claude/project.json"
+printf '%s\n' "$in99_marker" >>"$IN99_KIT/.claude/overlays/commands/loop/ship.md"
+"$IN99_KIT/install.sh" "$IN99" --no-ci >/dev/null 2>&1 </dev/null \
+    || fail_in 'IN99: install from a kit copy under a metachar path failed'
+in99_leaks=""
+while IFS= read -r in99_e; do
+    [[ -e "$IN99/$in99_e" ]] || continue
+    if [[ -n "$(grep -rlF "$in99_marker" "$IN99/$in99_e" 2>/dev/null || true)" ]]; then
+        in99_leaks="$in99_leaks $in99_e"
+    fi
+done <<<"$in98_entries"
+for in99_f in "$IN99/.claude/"project.json*; do
+    [[ -e "$in99_f" ]] || continue
+    if grep -qF "$in99_marker" "$in99_f"; then in99_leaks="$in99_leaks ${in99_f#"$IN99"/}"; fi
+done
+if [[ -d "$IN99/.claude/overlays" ]] && grep -rqF "$in99_marker" "$IN99/.claude/overlays"; then
+    in99_leaks="$in99_leaks .claude/overlays"
+fi
+[[ -z "$in99_leaks" ]] || fail_in "IN99: kit files reached the target from a metachar path:$in99_leaks"
+[[ -f "$IN99/.claude/hooks/kit-doctor.py" ]] || fail_in 'IN99: the install from the metachar path did not ship the kit'
+
 echo 'install fixtures: green.'

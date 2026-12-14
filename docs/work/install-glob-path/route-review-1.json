@@ -1,0 +1,19 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-install.sh",
+      "line": 1422,
+      "problem": "the IN99 path holds no backslash, so glob_escape's backslash branch is never exercised; only [ makes the red run fail, the * and ? escapes are not pinned either",
+      "scenario": "deleting the backslash line of glob_escape, or moving it after the others, keeps IN99 green",
+      "regression": false,
+      "status": "new",
+      "closure": "a case installs from a path holding a backslash and is red without the backslash escape"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "IN99 checks only $IN99/.claude/project.json; the migrated file exists before copy_tree, so a leaked kit project.json lands as project.json.new and the project.json exclusion has no case that can fail",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "IN99 asserts no marker in any $IN99/.claude/project.json*, and the red run names project.json.new among the leaks",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-install.sh"
+    }
+  ]
+}
