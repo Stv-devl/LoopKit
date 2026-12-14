@@ -15,16 +15,18 @@
 | Auth          | <bcrypt + JWT / OAuth provider — name it>      |
 | LLM           | <provider + models, or "none">                 |
 | Vector DB     | <Qdrant / pgvector / none>                     |
-| Tests         | pytest + pytest-asyncio                        |
+| Tests         | pytest + pytest-asyncio + pytest-xdist         |
 | Lint / format | Ruff                                           |
 
 ## Commands
 
 ```bash
 uvicorn app.main:app --reload          # Dev server
-python -m pytest                       # Run tests once — USE THIS in any gate
+python -m pytest                       # Run tests once — the gate while addopts has no -n
+scripts/test-all.sh                    # The gate once -n auto is in addopts (two passes, see pattern)
 python -m pytest --cov=app             # With coverage — floor in "Tests" below
 python -m pytest -x                    # Stop on first failure
+python -m pytest -n 0 -m timing        # Wall-clock tests alone (-n auto is the recommended default)
 ruff check .                           # Lint — reads only, safe repo-wide
 ruff format app/                       # Format — see the warning below
 mypy app                               # Typecheck — part of the ship gate <!-- FILL: keep or drop -->
@@ -33,7 +35,8 @@ alembic revision --autogenerate -m ""  # Generate a migration
 ```
 
 > **The six roles a gate needs** — the same six as `00-project.md`: run-once
-> tests (`python -m pytest`), typecheck (`mypy` or `pyright`), **lint**
+> tests (`python -m pytest`; with `-n auto` in addopts, `scripts/test-all.sh`,
+> patterns/pytest-backend.md "Parallel runs"), typecheck (`mypy` or `pyright`), **lint**
 > (`ruff check .`), **dependency audit** (`uv audit --frozen --no-dev`), build,
 > dev server. Never `uvx pip-audit` bare: it audits its own throwaway environment
 > and reports green whatever the project pins. pytest is already run-once — no watch trap here. If a role has no
@@ -224,7 +227,10 @@ testpaths = ["tests"]
 # its first line. Either this, or `pip install -e .`, or always `python -m
 # pytest`. Pick one and write it down — the failure reads as a broken test.
 pythonpath = ["."]
-addopts = "--cov=app --cov-report=term-missing --cov-fail-under=85"
+addopts = "-n auto --cov=app --cov-report=term-missing --cov-fail-under=85"
+# "-n auto" (pytest-xdist) is the recommended default: one database per worker via
+# .claude/hooks/xdist_lib.py, gate = scripts/test-all.sh (patterns/pytest-backend.md).
+# Drop it and the gate is plain `python -m pytest`.
 
 [tool.coverage.run]
 source = ["app"]

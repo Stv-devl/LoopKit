@@ -719,8 +719,9 @@ ensure_gitignore() {
         return
     fi
     [[ -f "$gi" ]] && printf '\n' >> "$gi"
-    cat >> "$gi" <<EOF
-$GITIGNORE_MARK
+    printf '%s\n' "$GITIGNORE_MARK" >> "$gi"
+    # Heredoc protégé : les backticks des commentaires ci-dessous sont du texte, jamais exécutés.
+    cat >> "$gi" <<'EOF'
 # Écrit à l'exécution par les hooks et le status line. Jamais versionné :
 # committer ça, c'est expédier à toute l'équipe les seuils de contexte et les
 # marqueurs TDD d'un seul poste.

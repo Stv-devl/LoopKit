@@ -173,6 +173,9 @@ report() {
     fi
 }
 
+# A suite must never stage into the repo it tests: the index listing is kept before the jobs and compared after.
+git -C "$ROOT" ls-files --stage >"$LOGS/index.before" 2>/dev/null
+
 wall_start="$SECONDS"
 total="${#jobs[@]}"
 next=0
@@ -198,6 +201,15 @@ while ((next < total || running > 0)); do
     done
 done
 wait
+
+git -C "$ROOT" ls-files --stage >"$LOGS/index.after" 2>/dev/null
+if ! cmp -s "$LOGS/index.before" "$LOGS/index.after"; then
+    red=$((red + 1))
+    changed="$(diff "$LOGS/index.before" "$LOGS/index.after" | awk -F '\t' '/^[<>] /{print $2}' | sort -u)"
+    shown="$(printf '%s\n' "$changed" | head -n 10 | paste -sd ' ' -)"
+    (($(printf '%s\n' "$changed" | wc -l) > 10)) && shown="$shown …"
+    printf 'kit-suites: FAIL repo index changed during the run: %s\n' "$shown"
+fi
 
 printf 'kit-suites: %d job(s), %d red, %ds wall\n' "$total" "$red" "$((SECONDS - wall_start))"
 ((red == 0))

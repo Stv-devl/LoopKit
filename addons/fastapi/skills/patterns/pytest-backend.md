@@ -149,6 +149,140 @@ differently or not at all. Test against a real Postgres (docker service or
 `pytest-postgresql`) as soon as a query uses any of them — otherwise the suite
 proves the ORM works, not the query.
 
+## Parallel runs (pytest-xdist)
+
+The suite runs on every core with `pytest-xdist`. Each worker is a separate
+process, so each needs **its own database**: two workers on one database drop
+each other's tables mid-test. The helpers live in a kit file, `.claude/hooks/xdist_lib.py`,
+which every install refreshes. Load it **by path**: putting `.claude/hooks` on
+`sys.path` would let a kit module shadow one of yours.
+
+```python
+# tests/conftest.py — top of the file, before anything imports the app settings
+import importlib.util
+import os
+from pathlib import Path
+
+# parents[2] = the repo root when the backend sits in a subfolder (backend/tests/);
+# parents[1] when the backend IS the repo root (tests/).
+_KIT = Path(__file__).resolve().parents[2] / ".claude" / "hooks" / "xdist_lib.py"
+_spec = importlib.util.spec_from_file_location("xdist_lib", _KIT)
+xdist_lib = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(xdist_lib)
+
+WORKER = os.environ.get("PYTEST_XDIST_WORKER")  # "gw0", "gw1"… ; unset outside xdist
+TEST_DATABASE_URL = xdist_lib.worker_database_url(
+    os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:"), WORKER,
+)
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL  # before the settings object is built
+```
+
+`worker_database_url` adds `_<worker>` to the database name: `…/app_test` →
+`…/app_test_gw0` on Postgres, `./test.db` → `./test_gw0.db` on SQLite. An
+in-memory SQLite database is already one per process and stays as it is.
+
+**Postgres: create the worker's database once per session**, before the
+migrations, on an AUTOCOMMIT connection to the server's `postgres` database.
+`ensure_postgres_database` takes the two calls it needs and never drops anything:
+
+```python
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+
+def _ensure_test_database() -> None:
+    url = make_url(TEST_DATABASE_URL)
+    admin = create_engine(
+        url.set(drivername="postgresql+psycopg", database="postgres"),
+        isolation_level="AUTOCOMMIT",
+    )
+    with admin.connect() as conn:
+        xdist_lib.ensure_postgres_database(
+            lambda sql: conn.execute(text(sql)),
+            lambda name: conn.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": name},
+            ).first() is not None,
+            url.database,
+        )
+    admin.dispose()
+```
+
+The admin engine is **sync** on purpose, so it uses `psycopg` rather than the
+stack's asyncpg: a sync engine on an async driver raises `MissingGreenlet`.
+
+Call it from a session-scoped autouse fixture, then run the migrations on that
+database. The name must be a plain identifier (`[A-Za-z_][A-Za-z0-9_]*`, 63
+characters at most): anything else raises instead of reaching `CREATE DATABASE`.
+
+**Wall-clock tests stay out of the workers.** A test that asserts a duration
+fails when every core is busy. List them in the project (their node ids) and let
+`timing_split` mark them `timing` and deselect them inside a worker; a run with
+`-m` or a named file, directory or node id keeps them:
+
+```python
+import pytest
+
+TIMING_TESTS = frozenset({"tests/services/test_report.py::test_render_under_2s"})
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(config, items):
+    marked, deselected = xdist_lib.timing_split(
+        [item.nodeid for item in items], TIMING_TESTS, WORKER,
+        config.getoption("markexpr"), bool(config.option.file_or_dir),
+    )
+    for item in items:
+        if item.nodeid in marked:
+            item.add_marker(pytest.mark.timing)
+    if deselected:
+        dropped = set(deselected)
+        config.hook.pytest_deselected(items=[i for i in items if i.nodeid in dropped])
+        items[:] = [i for i in items if i.nodeid not in dropped]
+```
+
+```toml
+# pyproject.toml
+[project.optional-dependencies]   # or your tool's dev group
+dev = ["pytest-xdist>=3.9", "psycopg[binary]>=3.2"]   # psycopg: Postgres admin connection only
+
+[tool.pytest.ini_options]
+markers = ["timing: asserts a wall-clock bound; run alone with -m timing -n 0"]
+addopts = "-n auto --cov=app --cov-report=term-missing --cov-fail-under=85"
+```
+
+**The coverage floor is judged on both passes together, and pass 1 alone is
+never the gate.** The parallel pass leaves the timing tests out, so it runs
+without the floor (`--cov-fail-under` in addopts is the floor pass 2 inherits);
+the timing pass runs alone, appends its coverage, and the floor applies to the
+total. The gate is this script, `scripts/test-all.sh`; `pytest-cov` merges the
+workers' data on its own:
+
+```bash
+#!/usr/bin/env bash
+# Pass 1: parallel, timing tests deselected. Pass 2: timing tests alone, coverage appended.
+set -u
+cd "$(dirname "$0")/.." || exit 2
+
+python -m pytest -q --cov-fail-under=0 "$@"
+parallel=$?
+
+python -m pytest -q -n 0 -m timing --cov-append "$@"
+timing=$?
+
+failed=0
+[ "$parallel" -ne 0 ] && { echo "test-all: pass 1 failed with exit $parallel" >&2; failed=1; }
+if [ "$timing" -eq 5 ]; then
+    # exit 5 = no test marked timing: enforce the floor on pass 1's coverage data
+    python -m coverage report --fail-under=85 || failed=1
+elif [ "$timing" -ne 0 ]; then
+    echo "test-all: pass 2 failed with exit $timing" >&2
+    failed=1
+fi
+exit "$failed"
+```
+
+**Anything shared between workers collides**: a fixed file path (use `tmp_path`),
+a fixed port (bind port 0), a global cache directory, a server started once per
+run. Each worker must own its copy, or name it with `WORKER`.
+
 ## Endpoint test
 
 ```python
