@@ -9077,6 +9077,14 @@ run_addon_imported_symbols() {
     fi
 }
 
+run_addon_xdist_lib() {
+    local test_file="$HOOKS_DIR/../../addons/fastapi/hooks/test_xdist_lib.py"
+    if [[ -f "$test_file" ]]; then
+        CASES=$((CASES + 1))
+        python3 "$test_file" || fail xdist_lib cases "xdist_lib cases failed"
+    fi
+}
+
 # The default run, in this order; `--shard i/N` takes every unit whose index k has k mod N == i-1.
 UNITS=(run_fixture_sweep
     run_kit_boundary_step1_cases run_kit_boundary_step2_cases run_kit_boundary_step3_cases
@@ -9109,7 +9117,7 @@ UNITS=(run_fixture_sweep
     run_detect_server_roots_cases run_review1_cases run_review2_cases run_pw_cases
     run_app_roots_cases run_app_roots_cfg_cases run_codegen_cases run_tokenizer_cases
     run_locale_cases run_prove_red_symbols
-    run_addon_imported_symbols)
+    run_addon_xdist_lib run_addon_imported_symbols)
 
 cwk_usage() {
     printf 'usage: %s [--shard i/N] [--list-units] | --<block>-only | --fixtures-only\n' "${0##*/}" >&2

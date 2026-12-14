@@ -975,7 +975,7 @@ PROJECT_HOMES = (".claude/overlays", ".claude/recipes")
 # settings.json. `hook-lib.sh` and `tdd_py_lib.py` are the two shared libraries,
 # one per language.
 NON_HOOKS = {
-    "hook-lib.sh", "hook-guarded.sh", "shell_targets.py", "tdd_py_lib.py", "hook-timings-report.sh", "kit-doctor.py",
+    "hook-lib.sh", "hook-guarded.sh", "shell_targets.py", "tdd_py_lib.py", "xdist_lib.py", "hook-timings-report.sh", "kit-doctor.py",
     "kit-attempts.py", "kit-audit-surface.py", "kit-fullset.py", "kit-gate-route.py", "kit-health.py", "kit-measure.py", "kit-pr-assets.py", "kit-pr-body.py",
     "project_config.py", "test-attempts.sh", "test-audit-surface.sh", "test-fullset.sh", "test-gate-route.sh",
     "test-hooks.sh", "test-install.sh", "test-kit-doctor.sh", "test-kit-lint.sh", "test-kit-suites.sh", "test-kit-track.sh", "test-measure.sh", "test-pr-assets.sh", "test-pr-body.sh",
