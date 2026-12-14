@@ -1,4 +1,4 @@
-# Guide — the gate roles
+# Guide — the gates
 
 Read when someone asks why a gate is a gate, or proposes removing one. Nothing
 loads this file; `.claude/rules/00-project.md` names it.
@@ -10,9 +10,8 @@ audit; the dev server is not one) are run by `/loop:ship` before the commit, on 
 `.github/workflows/ci.yml` runs them after the push, where nobody can skip them —
 a disabled hook, a `--no-verify`, another machine, an agent that short-circuited
 the step. The dev server is a local command, not a gate, with nothing to serve in CI;
-`ci.md` counts six CI *roles* instead (dev server in, coverage folded into tests),
-the same set seen from the pipeline, not another list of gates.
-Which role lands where, why no agent runs in CI, and what the deploy workflow
+`ci.md` lists the same six gates, plus two steps it names as not gates.
+Which gate lands where, why no agent runs in CI, and what the deploy workflow
 guarantees: `.claude/skills/templates/ci.md`; the enforced copy is the YAML
 itself. The script **names** in the rule are a twin of its `run:` lines —
 `/kit:doctor`'s `ci-scripts` compares them, and it is the only thing that does.

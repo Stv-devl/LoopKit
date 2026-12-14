@@ -1,0 +1,58 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "R7",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "addons/fastapi/rules/07-backend.md",
+      "line": 35,
+      "problem": "the fastapi rule (and addons/fastapi/README.md:65-68) lists 'the six roles a gate needs, the same six as 00-project.md' with dev server in and coverage out",
+      "scenario": "a FastAPI-addon project loads 07-backend.md as a hot rule; an agent filling the backend gates wires a dev command as a gate and no backend coverage command",
+      "regression": false,
+      "status": "new",
+      "closure": "grep 'six roles a gate needs\\|six\\*\\* gate roles' on 07-backend.md and the fastapi README is empty, both name the six gates of 00-project.md"
+    },
+    {
+      "id": "R8",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/guides/00-project.md",
+      "line": 13,
+      "problem": "the guide says ci.md names two steps as not gates; the core ci.md now counts three extras (security-auditor)",
+      "scenario": "guide and core ci.md disagree on the count of extras",
+      "regression": true,
+      "status": "new",
+      "closure": "the guide's sentence agrees with the core ci.md count"
+    },
+    {
+      "id": "R9",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/hooks/kit-doctor.py",
+      "line": 622,
+      "problem": "comment still says four false positives including test:run, and 'gate role' / 'names the roles'",
+      "scenario": "comment contradicts ci.md",
+      "regression": false,
+      "status": "new",
+      "closure": "the comment says three false positives without test:run, and gates"
+    },
+    {
+      "id": "R10",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/commands/audit/part.md",
+      "line": 38,
+      "problem": "'the six gate roles' (and addons/supabase/README.md:116 'the gate roles'): role wording drift",
+      "scenario": "two names for the six gates",
+      "regression": false,
+      "status": "new",
+      "closure": "both say gates"
+    }
+  ]
+}

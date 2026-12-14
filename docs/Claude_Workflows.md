@@ -17,7 +17,7 @@ ENTRÉE BUG (symptôme → reproduction)    │
                                         ▼
                               FEATURE READY   (ligne READY du board)
                                         │
-BOUCLE (identique pour les deux)        ▼
+BOUCLE (identique pour les quatre)      ▼
   /loop:research ─▶ /loop:interface ─▶ /loop:plan ─▶ EXECUTE ─▶ /loop:review ─▶ /loop:ship ─▶ suivante
        └────────────────── /loop:orchestrate enchaîne tout ──────────────────┘
 ```

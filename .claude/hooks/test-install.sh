@@ -1325,11 +1325,26 @@ grep -Fq 'local note' "$IN95/docs/measuring-the-loop.md" || fail_in 'IN95: the r
 cmp -s "$IN95/docs/measuring-the-loop.md.new" "$ROOT/docs/measuring-the-loop.md" \
     || fail_in 'IN95: the re-install did not write docs/measuring-the-loop.md.new'
 
-# IN96 both jq fallback messages name the installed addon README and its § 8, which holds the hook list.
-in96_jq_absent="$(grep -F 'jq absent' "$ROOT/install.sh" || true)"
-in96_jq_failed="$(grep -F 'échec du câblage jq' "$ROOT/install.sh" || true)"
+# IN96 the wire_fastapi body run without jq, then with add_py_hooks failing, prints both fallbacks naming FASTAPI-ADDON.md and § 8.
+in96_body="$(awk '/^wire_fastapi\(\) \{/,/^\}/' "$ROOT/install.sh")"
+[[ -n "$in96_body" ]] || fail_in 'IN96: wire_fastapi not found in install.sh'
+IN96_BIN="$SCRATCH/in96-bin"
+IN96_T="$SCRATCH/in96-target"
+mkdir -p "$IN96_BIN"
+for tool in env bash dirname basename date grep sed cat tr head tail cut sort uniq mktemp rm mkdir wc \
+            readlink realpath awk ls touch cp mv ln tee chmod find perl id uname git cmp diff expr python3; do
+    [[ -x "$(command -v "$tool" 2>/dev/null)" ]] && ln -sf "$(command -v "$tool")" "$IN96_BIN/$tool"
+done
+cp -R "$PY_TARGET" "$IN96_T"
+in96_run() {
+    PATH="$1" KIT_DIR="$ROOT" IN96_BODY="$in96_body" IN96_PRE="$2" \
+        bash -c 'INSTALLED=(); eval "$IN96_BODY"; eval "$IN96_PRE"; wire_fastapi "$1"' in96 "$IN96_T" 2>&1 || true
+}
+in96_jq_absent="$(in96_run "$IN96_BIN" ':' | grep -F 'jq absent' || true)"
+in96_jq_failed="$(in96_run "$PATH" 'add_py_hooks() { return 1; }' | grep -F 'échec du câblage jq' || true)"
+[[ -n "$in96_jq_absent" ]] || fail_in 'IN96: wire_fastapi without jq printed no "jq absent" fallback'
+[[ -n "$in96_jq_failed" ]] || fail_in 'IN96: wire_fastapi with a failing add_py_hooks printed no "échec du câblage jq" fallback'
 for in96_line in "$in96_jq_absent" "$in96_jq_failed"; do
-    [[ -n "$in96_line" ]] || fail_in 'IN96: a jq fallback message is gone from install.sh'
     grep -Fq '.claude/skills/patterns/FASTAPI-ADDON.md' <<<"$in96_line" \
         || fail_in "IN96: message does not name FASTAPI-ADDON.md: $in96_line"
     grep -Fq '§ 8' <<<"$in96_line" || fail_in "IN96: message does not name § 8: $in96_line"
@@ -1338,9 +1353,9 @@ done
 grep -q '^### 8\. The hooks' "$PY_TARGET/.claude/skills/patterns/FASTAPI-ADDON.md" \
     || fail_in 'IN96: the installed FASTAPI-ADDON.md has no "### 8. The hooks" heading'
 
-# IN97 the shipped docs are one list: install.sh copies, kit-doctor.py KIT_DOCS, the /kit:doctor sentence.
+# IN97 the shipped docs are one list: install.sh docs destinations, kit-doctor.py KIT_DOCS, the /kit:doctor sentence and its count word.
 in97_kit_docs="$(awk '/^KIT_DOCS = \(/,/\)/' "$ROOT/.claude/hooks/kit-doctor.py" | grep -oE '"[^"]+"' | tr -d '"' || true)"
-in97_copied="$(grep -oE 'copy_file "\$KIT_DIR/[^"]+"' "$ROOT/install.sh" | sed 's|copy_file "\$KIT_DIR/||; s|"$||' || true)"
+in97_copied="$(grep -oE 'copy_file "[^"]+" "\$TARGET/[^"]+"' "$ROOT/install.sh" | sed 's|^.*"\$TARGET/||; s|"$||' || true)"
 in97_sentence="$(awk '/^\*\*Only kit-owned docs are scanned\*\*/,/^$/' "$ROOT/.claude/commands/kit/doctor.md" || true)"
 [[ -n "$in97_kit_docs" ]] || fail_in 'IN97: KIT_DOCS not found in kit-doctor.py'
 [[ -n "$in97_sentence" ]] || fail_in 'IN97: the "Only kit-owned docs are scanned" sentence not found in doctor.md'
@@ -1351,9 +1366,18 @@ while IFS= read -r in97_doc; do
     fi
 done <<<"$in97_kit_docs"
 while IFS= read -r in97_doc; do
-    [[ "$in97_doc" == docs/* && "$in97_doc" != docs/research-cache/* ]] || continue
+    [[ "$in97_doc" == *.md && "$in97_doc" != .claude/* && "$in97_doc" != docs/research-cache/* ]] || continue
     grep -Fxq "$in97_doc" <<<"$in97_kit_docs" || fail_in "IN97: install.sh ships $in97_doc, which KIT_DOCS does not scan"
 done <<<"$in97_copied"
+in97_word="$(tr '\n' ' ' <<<"$in97_sentence" | grep -oE '[a-z]+ scanned `docs/` files' | cut -d' ' -f1 || true)"
+case "$in97_word" in
+    one) in97_said=1 ;; two) in97_said=2 ;; three) in97_said=3 ;; four) in97_said=4 ;; five) in97_said=5 ;;
+    six) in97_said=6 ;; seven) in97_said=7 ;; eight) in97_said=8 ;; nine) in97_said=9 ;;
+    *) fail_in "IN97: no count word before \"scanned \`docs/\` files\" in doctor.md: '$in97_word'" ;;
+esac
+in97_count="$(grep -c '^docs/' <<<"$in97_kit_docs" || true)"
+[[ "$in97_said" == "$in97_count" ]] \
+    || fail_in "IN97: /kit:doctor says $in97_word scanned docs/ files, KIT_DOCS holds $in97_count"
 for in97_named in $(grep -oE '`docs/[^`]+`' <<<"$in97_sentence" | tr -d '`'); do
     grep -Fxq "$in97_named" <<<"$in97_copied" || fail_in "IN97: /kit:doctor names $in97_named, which install.sh does not copy"
 done
