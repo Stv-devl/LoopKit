@@ -63,7 +63,8 @@ route paths and you are done.
 ### 2. `.claude/rules/00-project.md` → the commands
 
 Add the backend half of the **six** gate roles: `python -m pytest` (run-once, no
-watch trap — and `-m`, never the bare script: see `07-backend.md`),
+watch trap — and `-m`, never the bare script: see `07-backend.md`; with `-n auto`
+in addopts, the two-pass `scripts/test-all.sh` of `patterns/pytest-backend.md`),
 `mypy app` or `pyright` (typecheck), `ruff check .` (lint), **`uv audit --frozen
 --no-dev` (dependency audit)**, `docker build` (build), `uvicorn --reload` (dev). A gate
 cannot invent a script that does not exist. If a format command is added
@@ -88,6 +89,7 @@ backend commands in the `extra-gates` section of `.claude/overlays/commands/loop
 
 ```bash
 python -m pytest        # run-once, no watch mode. `-m` puts the root on sys.path
+                        # with -n auto in addopts: scripts/test-all.sh instead (two passes)
 mypy app                # typecheck
 ruff check .            # lint — the hook does not block; this does
 uv audit --frozen --no-dev            # known CVEs in what ships (reads uv.lock)

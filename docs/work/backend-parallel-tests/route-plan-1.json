@@ -1,0 +1,17 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {"id": "F1", "severity": "Major", "claim": "the contract says an empty SQLite database is returned unchanged but no case tests it", "p1_class": "b", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "a case asserts `sqlite://` with gw0 -> `sqlite://` (and `sqlite+aiosqlite://` unchanged)", "hook": null, "leg": "claude", "test_path": "addons/fastapi/hooks/test_xdist_lib.py"},
+    {"id": "F2", "severity": "Minor", "claim": "AC2 distinct-pair and outside-xdist cases cover Postgres only", "p1_class": "a", "kind": "interpretation", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F3", "severity": "Minor", "claim": "temp files/ports caveat, two-pass coverage floor and the timing marker registration not named in step 6", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q1", "severity": "Minor", "claim": "IN101 doctor assertion never observed red (NON_HOOKS written first)", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q2", "severity": "Minor", "claim": "X6 does not catch a naive rsplit over the whole path or a query string", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q3", "severity": "Minor", "claim": "kit-doctor exit status unknown on a fastapi target; capture under set -e may abort", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q4", "severity": "Minor", "claim": "-n auto default reaches tdd-prove-red-py runs", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q5", "severity": "Minor", "claim": "stacked PR can merge into feat/whole-tree-staging instead of main", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q6", "severity": "Minor", "claim": "byte-kept URL differs from sqlalchemy render; raw / or @ in a password breaks the split", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q7", "severity": "Minor", "claim": "sys.path.insert(0, .claude/hooks) shadows project modules", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "Q8", "severity": "Minor", "claim": "ensure_postgres_database execute params argument unused and unspecified", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

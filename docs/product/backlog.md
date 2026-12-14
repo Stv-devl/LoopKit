@@ -6,7 +6,7 @@
 | docs-refresh-minors — the 7 Minor follow-ups of the docs audit (docs/work/docs-refresh/follow-ups.md) | docs/specs/docs-refresh-minors.md | light | SHIPPED | 2026-12-14 |
 | install-glob-path — copy_tree anchored `-path` exclusions miss when the kit path holds `[`, `*` or `?` (docs/work/install-runtime-leak/follow-ups.md line 2) | docs/specs/install-glob-path.md | light | SHIPPED | 2026-12-14 |
 | whole-tree-staging — find what stages the whole tree before each ship commit (untracked files like docs/work/nextjs-ci/pr-body-main.md get staged) | docs/specs/whole-tree-staging.md | light | IN LOOP | — |
-| backend-parallel-tests — the FastAPI addon's backend suite runs on one pytest process (EcoCrew: ~24 min 30 at ship); ship a pytest-xdist-ready setup (`-n auto`, one test DB per worker via `worker_id`, coverage floor checked after the merge, shared temp files/ports audited). Owned by the kit: no EcoCrew ticket (user, 2026-12-14); EcoCrew gets it by reinstall | — | — | DRAFT | — |
+| backend-parallel-tests — the FastAPI addon's backend suite runs on one pytest process (EcoCrew: ~24 min 30 at ship); ship a pytest-xdist-ready setup (`-n auto`, one test DB per worker via `worker_id`, coverage floor checked after the merge, shared temp files/ports audited). Owned by the kit: no EcoCrew ticket (user, 2026-12-14); EcoCrew gets it by reinstall | docs/specs/backend-parallel-tests.md | light | IN LOOP | — |
 
 States: DRAFT → READY → IN LOOP → SHIPPED, plus BLOCKED and DROPPED.
 The state machine in `.claude/commands/loop/product.md` is the only description of them.

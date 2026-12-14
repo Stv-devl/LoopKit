@@ -1473,4 +1473,38 @@ grep -qxF '# Le corps de PR de /loop:ship : écrit une fois, périmé après la 
 grep -qF "qu'un \`git add .\` ne les liste même pas." "$IN100/.gitignore" \
     || fail_in 'IN100: the .gitignore lost `git add .` from its key-files comment'
 
+# IN101 the FastAPI addon ships .claude/hooks/xdist_lib.py identical to the kit's, refreshes an edited copy with a backup, and a non-FastAPI install has none.
+IN101="$SCRATCH/in101"
+mkdir -p "$IN101"
+"$ROOT/install.sh" "$IN101" --fastapi --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN101: the --fastapi install failed'
+cmp -s "$IN101/.claude/hooks/xdist_lib.py" "$ROOT/addons/fastapi/hooks/xdist_lib.py" \
+    || fail_in 'IN101: .claude/hooks/xdist_lib.py missing or not the kit copy'
+in101_doctor="$(python3 "$IN101/.claude/hooks/kit-doctor.py" 2>&1 || true)"
+[[ -n "$in101_doctor" ]] || fail_in 'IN101: kit-doctor printed nothing on the --fastapi target'
+in101_named="$(grep -F 'xdist_lib.py' <<<"$in101_doctor" || true)"
+[[ -z "$in101_named" ]] || fail_in "IN101: kit-doctor reports the module: $in101_named"
+printf '# local\n' >>"$IN101/.claude/hooks/xdist_lib.py"
+cp "$IN101/.claude/hooks/xdist_lib.py" "$SCRATCH/in101-old.py"
+"$ROOT/install.sh" "$IN101" --fastapi --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN101: the --fastapi reinstall failed'
+cmp -s "$IN101/.claude/hooks/xdist_lib.py" "$ROOT/addons/fastapi/hooks/xdist_lib.py" \
+    || fail_in 'IN101: the reinstall did not refresh the edited module'
+IN101_BK=("$IN101"/.claude/kit-backup/*/.claude/hooks/xdist_lib.py)
+[[ -e "${IN101_BK[0]}" && "${#IN101_BK[@]}" -eq 1 ]] || fail_in "IN101: expected one backup of the module, got ${#IN101_BK[@]}"
+cmp -s "${IN101_BK[0]}" "$SCRATCH/in101-old.py" || fail_in 'IN101: the backup is not the edited copy'
+IN101_PLAIN="$SCRATCH/in101-plain"
+mkdir -p "$IN101_PLAIN"
+"$ROOT/install.sh" "$IN101_PLAIN" --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN101: the plain install failed'
+[[ ! -e "$IN101_PLAIN/.claude/hooks/xdist_lib.py" ]] || fail_in 'IN101: a non-FastAPI install shipped xdist_lib.py'
+
+# IN102 an install over an EcoCrew-shaped backend leaves every file under backend/ byte-identical.
+IN102="$SCRATCH/in102"
+mkdir -p "$IN102/backend/tests"
+printf '[tool.pytest.ini_options]\naddopts = "-n auto"\n' >"$IN102/backend/pyproject.toml"
+printf 'from tests.xdist_support import timing_split, worker_database_url\n' >"$IN102/backend/tests/conftest.py"
+printf 'def worker_database_url(base_url, worker):\n    return base_url\n' >"$IN102/backend/tests/xdist_support.py"
+in102_before="$(cd "$IN102/backend" && find . -type f -exec cksum {} + | sort)"
+"$ROOT/install.sh" "$IN102" --fastapi --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN102: the --fastapi install failed'
+in102_after="$(cd "$IN102/backend" && find . -type f -exec cksum {} + | sort)"
+[[ "$in102_before" == "$in102_after" ]] || fail_in "IN102: the install changed backend/: $(diff <(printf '%s\n' "$in102_before") <(printf '%s\n' "$in102_after") | tr '\n' ' ')"
+
 echo 'install fixtures: green.'
