@@ -1,0 +1,19 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "the mutation check on small-dispatch-check.sh:170 assumes a test-small-lane case reaches that line",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

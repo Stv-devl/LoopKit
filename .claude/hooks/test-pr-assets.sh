@@ -262,7 +262,8 @@ K19="K19 drop leaves HEAD, other refs, the index and the status identical"
 if [[ "$RC" -ne 0 ]]; then
     fail "$K19" "exit $RC (stderr: $ERR)"
 else
-    tree_of "$CWD" | grep -q '^feat/x/abc1234/' && fail "$K19" "the published folder is still there"
+    k19_tree="$(tree_of "$CWD")" || fail "$K19" "the pr-assets branch is gone (other folders must stay)"
+    if grep -q '^feat/x/abc1234/' <<<"$k19_tree"; then fail "$K19" "the published folder is still there"; fi
     [[ "$BEFORE" == "$AFTER" ]] || fail "$K19" "HEAD, another ref, the index or the status changed"
 fi
 

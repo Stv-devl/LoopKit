@@ -167,7 +167,7 @@ done
 
 for path in "${files[@]}"; do
     if small_needs_test "$(small_layer "$path")"; then
-        printf '%s\n' "${files[@]}" | grep -Fxqf <(small_test_of "$path") || refuse "no test file: $path"
+        grep -Fxqf <(small_test_of "$path") <<<"$(printf '%s\n' "${files[@]}")" || refuse "no test file: $path"
     fi
 done
 

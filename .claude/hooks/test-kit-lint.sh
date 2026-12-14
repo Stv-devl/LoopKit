@@ -62,7 +62,7 @@ run_gate() {
     local path="$1"
     set +e
     OUT="$(cd "$TREE" && env PATH="$path" STUB_CFG="$CFG" TMPDIR="$SCRATCH/tmp" \
-        KIT_LINT_ROOT="$TREE" bash "$GATE" 2>&1)"
+        KIT_LINT_ROOT="$TREE" bash "$GATE" "${@:2}" 2>&1)"
     CODE=$?
     set -e
 }
@@ -115,14 +115,17 @@ grep -Fq -- 'ruff@0.17.4 check --select E4,E7,E9,F .claude/hooks .claude/scripts
 grep -Fq -- '--from actionlint-py==1.7.12.24 actionlint .github/workflows/w.yml' "$CFG/log" \
     || fail 'KL5: actionlint argv'
 
-# KL6 no uvx on PATH: exit 1, each tool MISSING, no ok line.
+# KL6 no uvx on PATH: exit 1, each tool MISSING, no ok line but pipe-grep's (it needs no runner).
 reset_cfg
 run_gate "$SYS_PATH"
 [[ "$CODE" -eq 1 ]] || fail "KL6: exit $CODE, expected 1"
 for kl6 in shellcheck ruff actionlint; do
     has "kit-lint: $kl6 MISSING: uvx not found" || fail "KL6: no MISSING line for $kl6"
 done
-if grep -Eq 'kit-lint: [^ ]+ ok' <<<"$OUT"; then fail 'KL6: an ok line without uvx'; fi
+kl6_ok="$(grep -E 'kit-lint: [^ ]+ ok' <<<"$OUT" || true)"
+if [[ -n "$kl6_ok" ]] && grep -qvFx 'kit-lint: pipe-grep ok' <<<"$kl6_ok"; then
+    fail "KL6: an ok line without uvx: $kl6_ok"
+fi
 
 # KL7 the ruff runner cannot be fetched: MISSING with the reason, no lint run, others still run.
 reset_cfg
@@ -172,4 +175,63 @@ echo 2 >"$CFG/actionlint.probe.code"
 run_gate "$BIN:$SYS_PATH"
 has 'kit-lint: actionlint-targets:nextjs MISSING' || fail "KL11: no nextjs target MISSING line: $OUT"
 
-echo 'kit-lint fixtures: green (11 cases).'
+# Planted shell lines hold their pipe in $P: this suite is itself a scanned pipefail script, and a
+# literal pipe into grep here would be a pipe-grep hit in the real kit.
+P='|'
+plant() { printf '%s\n' "$@" >"$TREE/.claude/hooks/p.sh"; }
+unplant() { rm -f "$TREE/.claude/hooks/p.sh"; }
+
+# KL12 a pipefail script piping a producer into grep -q: exit 1, pipe-grep FAIL, file:line named.
+reset_cfg
+plant '#!/usr/bin/env bash' 'set -euo pipefail' 'echo start' "printf x $P grep -q x"
+run_gate "$BIN:$SYS_PATH"
+unplant
+[[ "$CODE" -eq 1 ]] || fail "KL12: exit $CODE, expected 1: $OUT"
+has 'kit-lint: pipe-grep FAIL' || fail "KL12: no pipe-grep FAIL line: $OUT"
+has '.claude/hooks/p.sh:4:' || fail "KL12: file:line not named: $OUT"
+
+# KL13 the same line in a script without pipefail: pipe-grep ok, exit 0.
+reset_cfg
+plant '#!/usr/bin/env bash' 'set -eu' "printf x $P grep -q x"
+run_gate "$BIN:$SYS_PATH"
+unplant
+[[ "$CODE" -eq 0 ]] || fail "KL13: exit $CODE, expected 0: $OUT"
+has 'kit-lint: pipe-grep ok' || fail "KL13: no pipe-grep ok line: $OUT"
+
+# KL14 no false hit: grep on a file or a here-string, `||`, -eq, grep -c into wc, a comment.
+reset_cfg
+plant '#!/usr/bin/env bash' 'set -euo pipefail' 'grep -q x f' 'grep -q x <<<"$v"' \
+    "a $P$P grep -q x f" '[ "$n" -eq 1 ]' "grep -c x f $P wc -l" "# printf x $P grep -q x"
+run_gate "$BIN:$SYS_PATH"
+unplant
+[[ "$CODE" -eq 0 ]] || fail "KL14: exit $CODE, expected 0: $OUT"
+has 'kit-lint: pipe-grep ok' || fail "KL14: no pipe-grep ok line: $OUT"
+
+# KL15 every variant is caught at its line, a continued pipe at its first line.
+reset_cfg
+plant '#!/usr/bin/env bash' 'set -uo pipefail' "printf x ${P}grep -Fq x" "printf x $P grep -qE x" \
+    "printf x $P grep --quiet x" "printf x $P grep -v a $P grep -q b" "printf x $P \\" '    grep -q x' \
+    "printf x $P grep --silent x"
+run_gate "$BIN:$SYS_PATH"
+unplant
+[[ "$CODE" -eq 1 ]] || fail "KL15: exit $CODE, expected 1: $OUT"
+for kl15 in 3 4 5 6 7 9; do
+    has ".claude/hooks/p.sh:$kl15:" || fail "KL15: line $kl15 not caught: $OUT"
+done
+if has '.claude/hooks/p.sh:8:'; then fail "KL15: the continuation line reported on its own: $OUT"; fi
+
+# KL16 --only pipe-grep runs that step alone, without uvx; an unknown step exits 2 and names it.
+reset_cfg
+run_gate "$SYS_PATH" --only pipe-grep
+[[ "$CODE" -eq 0 ]] || fail "KL16: exit $CODE, expected 0: $OUT"
+[[ "$OUT" == 'kit-lint: pipe-grep ok' ]] || fail "KL16: not the pipe-grep line alone: $OUT"
+plant '#!/usr/bin/env bash' 'set -euo pipefail' "printf x $P grep -q x"
+run_gate "$SYS_PATH" --only pipe-grep
+unplant
+[[ "$CODE" -eq 1 ]] || fail "KL16: exit $CODE on a planted hit, expected 1: $OUT"
+has 'kit-lint: pipe-grep FAIL' || fail "KL16: no FAIL line on a planted hit: $OUT"
+run_gate "$SYS_PATH" --only bogus
+[[ "$CODE" -eq 2 ]] || fail "KL16: exit $CODE for an unknown step, expected 2"
+has "unknown step for --only: 'bogus'" || fail "KL16: the unknown step is not named: $OUT"
+
+echo 'kit-lint fixtures: green (16 cases).'

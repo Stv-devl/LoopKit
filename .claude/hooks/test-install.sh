@@ -23,7 +23,8 @@ jq -e '[.hooks[][]?.hooks[]?.command] | all(
     contains("eslint-") or
     contains("format-on-save.sh") | not
 )' "$TARGET/.claude/settings.json" >/dev/null
-python3 "$TARGET/.claude/hooks/kit-doctor.py" | grep -Fq 'No divergence.'
+in_doc="$(python3 "$TARGET/.claude/hooks/kit-doctor.py")"
+grep -Fq 'No divergence.' <<<"$in_doc"
 jq -e '[.hooks.SessionStart[]? | select(.matcher == "clear") | .hooks[].command] | any(endswith("next-feature-on-clear.py"))' "$TARGET/.claude/settings.json" >/dev/null
 for script in "$TARGET"/.claude/scripts/*.sh; do
     [[ -x "$script" ]]
@@ -529,8 +530,10 @@ jq -e '([.protected_dirs[] | select(. == "supabase")] | length) == 1
 for f in "$ROOT"/.claude/hooks/*.sh "$ROOT"/.claude/hooks/*.py; do
     cmp -s "$f" "$IN13/.claude/hooks/$(basename "$f")" || { echo "IN13: $(basename "$f") differs" >&2; exit 1; }
 done
-if python3 -I -B "$IN13/.claude/hooks/kit-doctor.py" "$IN13" 2>&1 | grep -q 'DIVERGENCE  client-copies'; then
-    echo 'IN13: client-copies divergence' >&2; exit 1
+in13_rc=0
+in13_doc="$(python3 -I -B "$IN13/.claude/hooks/kit-doctor.py" "$IN13" 2>&1)" || in13_rc=$?
+if grep -q 'DIVERGENCE  client-copies' <<<"$in13_doc"; then
+    echo "IN13: client-copies divergence (kit-doctor exit $in13_rc)" >&2; exit 1
 fi
 
 # IN14 (review 1): an ERE branch is mapped to a glob that matches as much, or the default stays.
@@ -975,7 +978,7 @@ IN58_BEFORE="$(in_backups_with "$IN58" "$MIG")"
 IN58_OUT="$("$ROOT/install.sh" "$IN58" --no-ci 2>&1)"
 cmp -s "$IN58/$MIG" "$SCRATCH/in58-mig.md" || fail_in 'IN58: the merge was replaced'
 [[ "$(in_backups_with "$IN58" "$MIG")" -eq "$IN58_BEFORE" ]] || fail_in 'IN58: migration.md backed up'
-grep -Fq 'prompts adaptés' <<<"$IN58_OUT" && grep -A20 'prompts adaptés' <<<"$IN58_OUT" | grep -Fq "$MIG" \
+grep -Fq 'prompts adaptés' <<<"$IN58_OUT" && in58_blk="$(grep -A20 'prompts adaptés' <<<"$IN58_OUT")" && grep -Fq "$MIG" <<<"$in58_blk" \
     && fail_in 'IN58: migration.md listed as adapted'
 grep -Fq "$MIG" <<<"$IN58_OUT" || fail_in 'IN58: migration.md not named in the summary'
 grep -Fxq "$MIG" "$IN58/.claude/kit-manifest" || fail_in 'IN58: migration.md left the manifest'
@@ -1147,18 +1150,18 @@ for k in protected_dirs server_roots; do
         || fail_in "IN76: $k differs from a plain --react-ts install"
 done
 # IN77 kit-doctor finds no divergence on the --nextjs project.
-python3 "$IN75/.claude/hooks/kit-doctor.py" "$IN75" | grep -Fq 'No divergence.' \
+in77_doc="$(python3 "$IN75/.claude/hooks/kit-doctor.py" "$IN75")" && grep -Fq 'No divergence.' <<<"$in77_doc" \
     || fail_in 'IN77: kit-doctor reports a divergence on a --nextjs project'
 # IN78 the installed rules state the server-first doctrine.
 NX_STATE="$IN75/.claude/rules/04-state.md"
 NX_ARCH="$IN75/.claude/rules/02-architecture.md"
 grep -Fq 'Server Action' "$NX_STATE" || fail_in 'IN78: 04-state does not name Server Action'
 grep -Fq 'Result<T>' "$NX_STATE" || fail_in 'IN78: 04-state does not name Result<T>'
-grep -F 'Server Component' "$NX_STATE" | grep -Fq 'repository' \
+in78_l="$(grep -F 'Server Component' "$NX_STATE")" && grep -Fq 'repository' <<<"$in78_l" \
     || fail_in 'IN78: 04-state has no line with Server Component and repository'
-grep -F 'TanStack Query' "$NX_STATE" | grep -Fq 'interactive client state' \
+in78_l="$(grep -F 'TanStack Query' "$NX_STATE")" && grep -Fq 'interactive client state' <<<"$in78_l" \
     || fail_in 'IN78: 04-state has no line with TanStack Query and interactive client state'
-grep -F '"use client"' "$NX_ARCH" | grep -Fq 'data client' \
+in78_l="$(grep -F '"use client"' "$NX_ARCH")" && grep -Fq 'data client' <<<"$in78_l" \
     || fail_in 'IN78: 02-architecture has no line with "use client" and data client'
 grep -Fq 'composition root: `src/app/layout.tsx`' "$NX_ARCH" || fail_in 'IN78: 02 composition root line missing'
 grep -Fq 'server-only' "$IN75/.claude/rules/01-stack.md" || fail_in 'IN78: 01-stack does not name server-only'
@@ -1203,7 +1206,8 @@ NX_TPL="$IN75/.claude/skills/templates/nextjs-page.md"
 if grep -Fq 'result.ok' "$NX_PAT"/nextjs-*.md "$NX_TPL"; then
     fail_in 'IN83: an installed nextjs file branches on result.ok (the shared Result has success)'
 fi
-sed -n '/^## Backend/,/^## Router/p' "$NX_ARCH" | grep -Fq 'front-end only' \
+in83_be="$(sed -n '/^## Backend/,/^## Router/p' "$NX_ARCH")" || fail_in 'IN83: 02-architecture is unreadable'
+grep -Fq 'front-end only' <<<"$in83_be" \
     && fail_in 'IN83: the 02 Backend section still says front-end only'
 grep -Fq 'export function getQueryClient' "$NX_PAT/nextjs-query-hydration.md" \
     || fail_in 'IN83: the hydration pattern does not export getQueryClient'
@@ -1214,7 +1218,7 @@ for s in htmlFor aria-invalid; do
 done
 grep -Fq '{state.message}' "$NX_PAT/nextjs-server-actions.md" \
     && fail_in 'IN83: the server-actions form renders state.message raw'
-grep -F 'listProjects(' "$NX_PAT/nextjs-route-handlers.md" | grep -Fq 'user.id' \
+in83_l="$(grep -F 'listProjects(' "$NX_PAT/nextjs-route-handlers.md")" && grep -Fq 'user.id' <<<"$in83_l" \
     || fail_in 'IN83: the route handler listProjects call is not scoped to user.id'
 
 # IN84 (review round 2): the hydration client carries lib-core's defaults, no undefined identifier.
@@ -1238,7 +1242,7 @@ mkdir -p "$IN86"
 "$ROOT/install.sh" "$IN86" --nextjs --no-ci </dev/null >/dev/null 2>&1 || fail_in 'IN86: --nextjs --no-ci install failed'
 [[ ! -e "$IN86/.github/workflows/ci.yml" ]] || fail_in 'IN86: --nextjs --no-ci wrote a ci.yml'
 # IN90 kit-doctor finds no divergence on the --nextjs project with its CI installed.
-python3 "$IN85/.claude/hooks/kit-doctor.py" "$IN85" | grep -Fq 'No divergence.' \
+in90_doc="$(python3 "$IN85/.claude/hooks/kit-doctor.py" "$IN85")" && grep -Fq 'No divergence.' <<<"$in90_doc" \
     || fail_in 'IN90: kit-doctor reports a divergence on a --nextjs project with CI'
 # IN87 a re-install without the flag never drops the core Vite ci.yml beside the Next one.
 "$ROOT/install.sh" "$IN85" </dev/null >/dev/null 2>&1 || fail_in 'IN87: re-install without --nextjs failed'

@@ -179,7 +179,8 @@ reset_ws
 printf '# plan\n' > "$WS/docs/work/feat/plan.md"
 sup
 [[ "$(wc -l < "$WS/claude-calls")" -eq 2 ]]
-sed -n 2p "$WS/claude-calls" | grep -q -- '--model opus --effort medium /loop:orchestrate docs/work/feat/handoff.md'
+wf_call2="$(sed -n 2p "$WS/claude-calls")"
+grep -q -- '--model opus --effort medium /loop:orchestrate docs/work/feat/handoff.md' <<<"$wf_call2"
 grep -q '^phase: plan$' "$H"
 grep -q '^restarts: 1$' "$H"
 [[ ! -e "$WS/codex-calls" ]]
@@ -197,14 +198,16 @@ mkdir -p "$WS/docs/work/old"
 printf -- '---\nphase: ship\nrestarts: 0\n---\n# Old\n' > "$WS/docs/work/old/handoff.md"; touch -d '1 day ago' "$WS/docs/work/old/handoff.md"
 printf '# research\n' > "$WS/docs/work/feat/research.md"
 sup
-sed -n 2p "$WS/claude-calls" | grep -q 'docs/work/feat/handoff.md'
+wf_call2="$(sed -n 2p "$WS/claude-calls")"
+grep -q 'docs/work/feat/handoff.md' <<<"$wf_call2"
 grep -q '^restarts: 0$' "$WS/docs/work/old/handoff.md"
 
 # The old name is still resumed for one version.
 reset_ws
 printf -- '---\nphase: review\n---\n# Old name\n' > "$WS/docs/work/feat/handoff-codex.md"
 sup
-sed -n 2p "$WS/claude-calls" | grep -q 'docs/work/feat/handoff-codex.md'
+wf_call2="$(sed -n 2p "$WS/claude-calls")"
+grep -q 'docs/work/feat/handoff-codex.md' <<<"$wf_call2"
 
 # A usage limit never restarts Claude, and a checkpoint refresh keeps the
 # handoff's age, so a stale `codex_safe: yes` is still refused (E17 on relay).
@@ -312,32 +315,43 @@ cat > "$NX/docs/product/backlog.md" <<'BOARD'
 | billing | docs/specs/billing.md | light | READY | — |
 | checkout 1.2 — payment | docs/stories/checkout/1.2.md | full | READY | — |
 BOARD
-next_ctx clear | grep -q '/loop:orchestrate docs/specs/billing.md'
-if next_ctx clear | grep -q 'checkout/1.2'; then exit 1; fi
+nx_out="$(next_ctx clear)"
+grep -q '/loop:orchestrate docs/specs/billing.md' <<<"$nx_out"
+nx_out="$(next_ctx clear)"
+if grep -q 'checkout/1.2' <<<"$nx_out"; then exit 1; fi
 next_ctx clear | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["hookSpecificOutput"]["hookEventName"]=="SessionStart"'
 [[ -z "$(next_ctx startup)" ]]
 [[ -z "$(next_ctx resume)" ]]
 printf '| checkout 1.1 — cart | docs/stories/checkout/1.1.md | full | IN LOOP | — |\n' >> "$NX/docs/product/backlog.md"
 printf -- '---\nphase: review\n---\n' > "$NX/docs/work/checkout-1.1/handoff.md"
-next_ctx clear | grep -q '/loop:orchestrate docs/work/checkout-1.1/handoff.md'
+nx_out="$(next_ctx clear)"
+grep -q '/loop:orchestrate docs/work/checkout-1.1/handoff.md' <<<"$nx_out"
 sed -i 's/| READY |/| SHIPPED |/; s/| IN LOOP |/| SHIPPED |/' "$NX/docs/product/backlog.md"
 sed -i 's/| READY |/| SHIPPED |/' "$NX/docs/product/backlog.md"
-next_ctx clear | grep -q 'No READY line'
+nx_out="$(next_ctx clear)"
+grep -q 'No READY line' <<<"$nx_out"
 rm "$NX/docs/product/backlog.md"
-next_ctx clear | grep -q 'No board'
+nx_out="$(next_ctx clear)"
+grep -q 'No board' <<<"$nx_out"
 # Escaped pipes, an indented board, backticked paths, a stuck IN LOOP line,
 # bytes that are not UTF-8 and a non-object payload never derail the hook.
 printf '  | Feature / story | Entry artifact | Pipeline | State | Shipped |\n  | --- | --- | --- | --- | --- |\n  | a \\| b | `docs/specs/ab.md` | light | READY | — |\n  | c | docs/specs/c.md | light | READY | — |\n' > "$NX/docs/product/backlog.md"
-next_ctx clear | grep -q '/loop:orchestrate docs/specs/ab.md'
+nx_out="$(next_ctx clear)"
+grep -q '/loop:orchestrate docs/specs/ab.md' <<<"$nx_out"
 printf '| Feature / story | Entry artifact | Pipeline | State | Shipped |\n| --- | --- | --- | --- | --- |\n| cart | docs/stories/shop/1.1.md | full | IN LOOP | — |\n| c | docs/specs/c.md | light | READY | — |\n' > "$NX/docs/product/backlog.md"
-next_ctx clear | grep -q 'cart'
-next_ctx clear | grep -q '/loop:orchestrate docs/specs/c.md'
+nx_out="$(next_ctx clear)"
+grep -q 'cart' <<<"$nx_out"
+nx_out="$(next_ctx clear)"
+grep -q '/loop:orchestrate docs/specs/c.md' <<<"$nx_out"
 mkdir -p "$NX/.claude/worktrees/shop-1.1"
-if next_ctx clear | grep -q 'cart'; then exit 1; fi
-next_ctx clear | grep -q '/loop:orchestrate docs/specs/c.md'
+nx_out="$(next_ctx clear)"
+if grep -q 'cart' <<<"$nx_out"; then exit 1; fi
+nx_out="$(next_ctx clear)"
+grep -q '/loop:orchestrate docs/specs/c.md' <<<"$nx_out"
 rm -r "$NX/.claude/worktrees"
 printf '| Feature / story | Entry artifact | Pipeline | State | Shipped |\n| --- | --- | --- | --- | --- |\n| caf\xe9 | docs/specs/cafe.md | light | READY | — |\n' > "$NX/docs/product/backlog.md"
-next_ctx clear | grep -q 'docs/specs/cafe.md'
+nx_out="$(next_ctx clear)"
+grep -q 'docs/specs/cafe.md' <<<"$nx_out"
 [[ -z "$(printf '[]' | CLAUDE_PROJECT_DIR="$NX" python3 "$ROOT/.claude/hooks/next-feature-on-clear.py")" ]]
 
 # Work that had no attributed agent (1.8): implementer, test-writer after the
@@ -518,7 +532,8 @@ grep -Fq '## 14. Chemins gardés' "$ADAPTATION"
 for needle in 'hook-guarded.sh' '.claude/.tdd-red/' 'vite.config.*' 'package.json' \
               "dans le dépôt du kit, chaque écriture d'un hook, d'un script ou des settings demande ton accord" \
               '**Le code du kit, refusé dans un projet installé.**'; do
-    section "$ADAPTATION" '## 14. Chemins gardés' '## Vérifier que le câblage tient' | grep -Fq -- "$needle"
+    ad_sec="$(section "$ADAPTATION" '## 14. Chemins gardés' '## Vérifier que le câblage tient')"
+    grep -Fq -- "$needle" <<<"$ad_sec"
 done
 
 # W12 the .tdd-unfrozen write is a user prompt now: orchestrate Phase 4 and the
@@ -710,7 +725,8 @@ grep -Fxq -- '          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}' "
 grep -Eq '^ *# +secret +DEPLOY_KNOWN_HOSTS ' "$CD_SSH"
 grep -Eq '^ *# +secret +DEPLOY_HOST .*statique' "$CD_SSH"
 # nothing outside the comments may scan a host key: the env block and the steps before `run:` included.
-if grep -vE '^[[:space:]]*#' "$CD_SSH" | grep -Fq 'ssh-keyscan'; then exit 1; fi
+cd_active="$(grep -vE '^[[:space:]]*#' "$CD_SSH")"
+if grep -Fq 'ssh-keyscan' <<<"$cd_active"; then exit 1; fi
 # HC2a-b every active `uses:` is pinned to a full SHA with its exact tag, and none went missing.
 cd_uses="$(grep -rhE '^[^#]*\buses["'"'"']?[[:space:]]*:' "$CD_DIR")"
 [ -n "$cd_uses" ]
@@ -926,7 +942,8 @@ grep -Fq 'src: .claude/hooks .claude/scripts' "$K2_CI"
 grep -Fq 'check --select E4,E7,E9,F .claude/hooks .claude/scripts' "$K4_GATE"
 # K4c the kit repo's ship overlay puts the gate in its extra-gates section.
 K4_OVERLAY="$ROOT/.claude/overlays/commands/loop/ship.md"
-sed -n '/^## extra-gates$/,/^## /p' "$K4_OVERLAY" | grep -Fq '.claude/scripts/kit-lint.sh'
+k4_extra="$(sed -n '/^## extra-gates$/,/^## /p' "$K4_OVERLAY")"
+grep -Fq '.claude/scripts/kit-lint.sh' <<<"$k4_extra"
 # K4d the kit allows the gate without a prompt.
 jq -e '.permissions.allow | index("Bash(.claude/scripts/kit-lint.sh)")' "$SETTINGS" >/dev/null
 # K4e install.sh never copies the kit's own overlays; CI runs the gate's fixtures.
@@ -994,8 +1011,10 @@ RULES_CEILING="$(sed -n 's/^CORE_CEILING=\([0-9][0-9]*\)$/\1/p' "$ROOT/.claude/h
 }
 for f in "$ROOT"/.claude/hooks/*.sh "$ROOT/install.sh"; do
     [[ "$(basename "$f")" == test-* ]] && continue
-    if grep -n 'project_config\.py' "$f" | grep -v '^[0-9]*:[[:space:]]*#' \
-        | grep 'roots\|check' | grep -qv 'python3 -I'; then
+    if pc_lines="$(grep -n 'project_config\.py' "$f")" \
+        && pc_lines="$(grep -v '^[0-9]*:[[:space:]]*#' <<<"$pc_lines")" \
+        && pc_lines="$(grep 'roots\|check' <<<"$pc_lines")" \
+        && grep -qv 'python3 -I' <<<"$pc_lines"; then
         exit 1
     fi
 done
@@ -1312,7 +1331,7 @@ done < <(find "$ROOT/templates/overlays" -type f -name '*.md' -print0)
 kp_gh="$ROOT/.claude/agents/github.md"
 grep -Fq 'protected_branches' "$kp_gh" && grep -Fq '.claude/project.json' "$kp_gh" \
     || { echo 'PK17: github.md does not read protected_branches' >&2; exit 1; }
-if grep -F 'a commit on' "$kp_gh" | grep -Eq '`(main|master)`'; then echo 'PK17: github.md names a protected branch' >&2; exit 1; fi
+if kp_l="$(grep -F 'a commit on' "$kp_gh")" && grep -Eq '`(main|master)`' <<<"$kp_l"; then echo 'PK17: github.md names a protected branch' >&2; exit 1; fi
 kp_cr="$ROOT/.claude/guides/review/correctness.md"
 grep -Fq 'data_client.shared_dirs' "$kp_cr" || { echo 'PK17: correctness.md does not read shared_dirs' >&2; exit 1; }
 if grep -Eq 'project\.json`,[[:space:]]+[a-z]+[[:space:]]+entries' "$kp_cr"; then echo 'PK17: correctness.md states a count' >&2; exit 1; fi
@@ -1342,7 +1361,8 @@ kp_port="$(awk '/^## Phase [0-9]+ — Port/ { on = 1; print; next } on && /^## /
 # PK19 recipes, the CLAUDE.md kit-code line, the manifest in README and ADAPTATION.
 grep -Fq '.claude/recipes/' "$ROOT/.claude/commands/kit/recipe.md" && grep -Fq '## Recipes' "$ROOT/.claude/commands/kit/recipe.md" \
     || { echo 'PK19: recipe.md does not route an installed project to .claude/recipes/' >&2; exit 1; }
-grep -F 'Kit code' "$ROOT/CLAUDE.md" | grep -F 'prompts' | grep -Fq '.claude/overlays/' \
+pk19_l="$(grep -F 'Kit code' "$ROOT/CLAUDE.md")" && pk19_l="$(grep -F 'prompts' <<<"$pk19_l")" \
+    && grep -Fq '.claude/overlays/' <<<"$pk19_l" \
     || { echo 'PK19: CLAUDE.md kit-code line does not name prompts and overlays' >&2; exit 1; }
 grep -Fq '.claude/kit-manifest' "$ROOT/README.md" || { echo 'PK19: README lacks .claude/kit-manifest' >&2; exit 1; }
 grep -Fq '.claude/kit-manifest' "$kp_adapt" || { echo 'PK19: ADAPTATION lacks .claude/kit-manifest' >&2; exit 1; }
@@ -1499,7 +1519,7 @@ pk PK35.3 has_in "$(section "$SHIP" '### 5. Advance' '### 6.' || true)" '`closab
 pk PK36 has "$GITHUB_AGENT" "$pk_push"; pk PK36.2 has "$GITHUB_AGENT" "$pk_create"
 pk PK36.3 has_in "$pk_pr" "$pk_push"
 pk PK36.4 has_in "$pk_pr" "$pk_create"
-pk PK36.5 bash -c '! grep "gh pr create" "$1" | grep -vq -- "--repo"' _ "$GITHUB_AGENT"
+pk PK36.5 bash -c 'l="$(grep "gh pr create" "$1")"; ! { [[ -n "$l" ]] && grep -vq -- "--repo" <<<"$l"; }' _ "$GITHUB_AGENT"
 pk_small="$(section "$SHIP" '## Small-ticket integration' '## Output' || true)"
 pk_gsmall="$(section "$GITHUB_AGENT" 'Asked to integrate' '###' || true)"
 for t in "$pk_small" "$pk_gsmall"; do
@@ -1898,7 +1918,7 @@ for pk55_line in "echo x > docs/work/a/plan.md" "printf x >> docs/notes.md" "cmd
 done
 for pk55_line in "cmd > /dev/null 2>&1" "cmd > /tmp/x/out.txt" "sed -i" "perl -i" "cat >> x <<EOF" "Result<T> | null" "a => b.c" \
     "gh pr view 1 > <scratchpad>/body.md"; do
-    pk "PK55 self-test clean [$pk55_line]" bash -c '! grep -E -- "$1" <<<"$2" | grep -v -- "<scratchpad>" | grep -q .' _ "$pk55_re" "$pk55_line"
+    pk "PK55 self-test clean [$pk55_line]" bash -c 'l="$(grep -E -- "$1" <<<"$2" | grep -v -- "<scratchpad>")"; ! grep -q . <<<"$l"' _ "$pk55_re" "$pk55_line"
 done
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK54-PK55: failing, see above' >&2; exit 1; }
 
@@ -2121,9 +2141,10 @@ pk RFC1 rfc1_same
 # PK73-PK74 (kit-paths-from-root): `loop-record.py --mode` is said to run alone on every line that
 # names it, and the closing checks show the multi-branch loop-pr-state.sh call.
 pk73_alone() {
-    local f="$ROOT/.claude/commands/loop/$1" lines
+    local f="$ROOT/.claude/commands/loop/$1" lines rest
     lines="$(grep -F -- 'python3 .claude/hooks/loop-record.py --mode' "$f")" || return 1
-    ! grep -vF -- 'alone' <<<"$lines" | grep -q .
+    rest="$(grep -vF -- 'alone' <<<"$lines")"
+    ! grep -q . <<<"$rest"
 }
 for f in plan.md review.md interface.md orchestrate.md; do pk "PK73 $f" pk73_alone "$f"; done
 for f in orchestrate.md tracks.md; do
@@ -2132,7 +2153,7 @@ done
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK73-PK74: failing, see above' >&2; exit 1; }
 
 # PK75 (kit-attempts-board-unit): the board's key cell names the one kit-attempts.py exception.
-pk75_key_cell() { grep -F -- '| `Feature / story` |' "$PRODUCT" | grep -qF -- 'kit-attempts.py'; }
+pk75_key_cell() { local l; l="$(grep -F -- '| `Feature / story` |' "$PRODUCT")" && grep -qF -- 'kit-attempts.py' <<<"$l"; }
 pk "PK75" pk75_key_cell
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK75: failing, see above' >&2; exit 1; }
 
@@ -2215,7 +2236,7 @@ grep -Eq '^name: CI$' "$nc_next" && grep -Eq '^    name: Gates$' "$nc_next" \
     || { echo 'NC5: addon ci.yml lacks name: CI or job name: Gates' >&2; exit 1; }
 for nc_run in 'pnpm typecheck' 'pnpm lint' 'pnpm test:run' 'pnpm test:coverage' \
     'pnpm audit --prod --audit-level=high' 'pnpm build'; do
-    sed 's/^[[:space:]]*//' "$nc_next" | grep -Fxq "run: $nc_run" || { echo "NC5: addon ci.yml lacks run: $nc_run" >&2; exit 1; }
+    nc_flat="$(sed 's/^[[:space:]]*//' "$nc_next")" && grep -Fxq "run: $nc_run" <<<"$nc_flat" || { echo "NC5: addon ci.yml lacks run: $nc_run" >&2; exit 1; }
 done
 if grep -Eq '^[[:space:]]*run:.*next lint' "$nc_next"; then echo 'NC5: addon ci.yml runs next lint' >&2; exit 1; fi
 if grep -Fq 'upload-artifact' "$nc_next"; then echo 'NC5: addon ci.yml uploads a build artifact' >&2; exit 1; fi
@@ -2238,9 +2259,9 @@ done
 # TS1 test-speed: EXECUTE runs the suites the diff touches; the full set runs once, at ship.
 ts_rule='run only the suites the diff touches — the full set runs once, at ship'
 for ts_f in "$PLAN" "$ORCHESTRATE"; do
-    sed -n '/^5\. Tests/,/^6\. /p' "$ts_f" | tr -s ' \n' ' ' | grep -Fq "$ts_rule" \
+    ts_sec="$(sed -n '/^5\. Tests/,/^6\. /p' "$ts_f" | tr -s ' \n' ' ')" && grep -Fq "$ts_rule" <<<"$ts_sec" \
         || { echo "TS1: $ts_f line 5. Tests lacks: $ts_rule" >&2; exit 1; }
-    if sed -n '/^5\. Tests/,/^6\. /p' "$ts_f" | grep -Eiq 'run (the )?(whole|full|entire) (set|suite)'; then
+    if ts_sec="$(sed -n '/^5\. Tests/,/^6\. /p' "$ts_f")" && grep -Eiq 'run (the )?(whole|full|entire) (set|suite)' <<<"$ts_sec"; then
         echo "TS1: $ts_f tells EXECUTE to run the full set" >&2; exit 1
     fi
 done
@@ -2322,9 +2343,9 @@ grep -Fq "$ts_slot" "$SHIP" || { echo 'TS6: ship.md has no background-full-set s
 for ts_need in 'holds exactly one command' 'python3 .claude/hooks/kit-fullset.py gate -- <command>' \
     'kit-fullset: reused (<fingerprint>)' 'kit-fullset: ran (<reason>)' \
     "A reused green records \`pass\` on that gate's attempts key"; do
-    ts_flat "$SHIP" | grep -Fq "$ts_need" || { echo "TS6: ship.md lacks: $ts_need" >&2; exit 1; }
+    ts_out="$(ts_flat "$SHIP")" && grep -Fq "$ts_need" <<<"$ts_out" || { echo "TS6: ship.md lacks: $ts_need" >&2; exit 1; }
 done
-grep -E '^- Gates:' "$SHIP" | grep -Fq 'reused (<fingerprint>) | ran (<reason>)' \
+ts_gates="$(grep -E '^- Gates:' "$SHIP")" && grep -Fq 'reused (<fingerprint>) | ran (<reason>)' <<<"$ts_gates" \
     || { echo 'TS6: ship.md Gates: line does not say reused or ran' >&2; exit 1; }
 ts_review="$ROOT/.claude/commands/loop/review.md"
 ts_pre="$(sed -n '1,/^### Stage 1 /p' "$ts_review" | tr -s ' \n' ' ')"
@@ -2337,8 +2358,8 @@ for ts_need in 'background-full-set' 'python3 .claude/hooks/kit-fullset.py run -
 done
 ts_bg="$(sed -n '/^## background-full-set$/,/^## [a-z]/p' "$ROOT/.claude/overlays/commands/loop/ship.md")"
 grep -Fxq '.claude/scripts/kit-suites.sh' <<<"$ts_bg" || { echo 'TS6: kit overlay background-full-set lacks kit-suites.sh' >&2; exit 1; }
-sed -n '/^## background-full-set$/,/^## [a-z]/p' "$ROOT/templates/overlays/commands/loop/ship.md" \
-    | tr -s ' \n' ' ' | grep -Fq 'exactly one command' \
+ts_tpl="$(sed -n '/^## background-full-set$/,/^## [a-z]/p' "$ROOT/templates/overlays/commands/loop/ship.md" \
+    | tr -s ' \n' ' ')" && grep -Fq 'exactly one command' <<<"$ts_tpl" \
     || { echo 'TS6: template overlay background-full-set lacks the exactly one command note' >&2; exit 1; }
 # TS7 the background full set's allows are kit-only, and its record is never versioned.
 for ts_form in 'Bash(python3 .claude/hooks/kit-fullset.py fingerprint)' \

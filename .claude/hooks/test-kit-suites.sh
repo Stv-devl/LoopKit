@@ -163,7 +163,7 @@ ks3() {
     units="$(count_lines "$ALL_LIST")"
     for n in 1 2 6 7 12 "$units"; do
         get_shard "$n" 1 || return
-        printf '%s\n' "$SH_OUT" | grep -qxF run_fixture_sweep \
+        grep -qxF run_fixture_sweep <<<"$SH_OUT" \
             || { bad "run_fixture_sweep is not in shard 1/$n"; return; }
     done
     TH_ENV=()
@@ -390,7 +390,8 @@ EOF
     run_runner --shards 2
     want_rc 1 || return
     want_line '^kit-suites: test-b\.sh FAIL \(exit 1\)$' || return
-    grep -A3 -E '^kit-suites: test-b\.sh FAIL \(exit 1\)$' <<<"$R_OUT" | grep -qF 'FAIL b / case-1: broken' \
+    local blk
+    blk="$(grep -A3 -E '^kit-suites: test-b\.sh FAIL \(exit 1\)$' <<<"$R_OUT")" && grep -qF 'FAIL b / case-1: broken' <<<"$blk" \
         || { bad "the FAIL line is not printed under the red line: $(tail_of "$R_OUT")"; return; }
     want_line "$(ok_re 'test-a\.sh' 'A: 3 case\(s\), all green\.')" || return
     want_line "$(ok_re 'test-hooks\.sh \[1/2\]' 'Hook fixtures: 3 case\(s\), all green\.')" || return
@@ -407,7 +408,8 @@ ks8() {
     run_runner --shards 2
     want_rc 1 || return
     want_line '^kit-suites: test-hooks\.sh \[2/2\] FAIL \(exit 1\)$' || return
-    grep -A3 -E '^kit-suites: test-hooks\.sh \[2/2\] FAIL' <<<"$R_OUT" | grep -qF 'FAIL stub / u4: broken' \
+    local blk
+    blk="$(grep -A3 -E '^kit-suites: test-hooks\.sh \[2/2\] FAIL' <<<"$R_OUT")" && grep -qF 'FAIL stub / u4: broken' <<<"$blk" \
         || { bad "the failing unit's FAIL line is not printed under the red line: $(tail_of "$R_OUT")"; return; }
     want_line "$(ok_re 'test-hooks\.sh \[1/2\]' 'Hook fixtures: 3 case\(s\), all green\.')" || return
     want_line "$(ok_re 'test-a\.sh' 'A: 3 case\(s\), all green\.')" || return
@@ -441,7 +443,8 @@ EOF
     run_runner --shards 2
     want_rc 1 || return
     want_line '^kit-suites: test-b\.sh FAIL \(exit 137\)$' || return
-    grep -A25 -E '^kit-suites: test-b\.sh FAIL \(exit 137\)$' <<<"$R_OUT" | grep -qF 'last words before the kill' \
+    local blk
+    blk="$(grep -A25 -E '^kit-suites: test-b\.sh FAIL \(exit 137\)$' <<<"$R_OUT")" && grep -qF 'last words before the kill' <<<"$blk" \
         || { bad "the killed job's last lines are not printed: $(tail_of "$R_OUT")"; return; }
 }
 
