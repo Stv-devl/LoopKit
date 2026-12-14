@@ -204,8 +204,10 @@ group_plan() {
     check small-plan "Q1 sections" "a template section is missing" test "$ok" -eq 1
 
     ok=1
-    sed -n '/^## Skips/,/^## /p' "$plan" 2>/dev/null | grep -qi 'interface' || ok=0
-    sed -n '/^## Skips/,/^## /p' "$plan" 2>/dev/null | grep -qi 'plan-critic' || ok=0
+    local skips
+    skips="$(sed -n '/^## Skips/,/^## /p' "$plan" 2>/dev/null)" || ok=0
+    grep -qi 'interface' <<<"$skips" || ok=0
+    grep -qi 'plan-critic' <<<"$skips" || ok=0
     check small-plan "Q1 skips" "Skips does not name interface and plan-critic" test "$ok" -eq 1
 
     ok=1
@@ -244,8 +246,11 @@ group_plan() {
     has_line 'Plan critic: skipped (small lane)' "$plan" 2>/dev/null || ok=0
     has_line '- surviving blockers: none' "$plan" 2>/dev/null || ok=0
     has_line '- Contract: as written' "$plan" 2>/dev/null || ok=0
-    sed -n '/^## Acceptance criteria/,/^## /p' "$plan" 2>/dev/null | grep -Fxq -- '- [ ] the card shows the total' || ok=0
-    sed -n '/^## Vigilance/,/^## /p' "$plan" 2>/dev/null | grep -Fxq -- '- the total ignores negative items' || ok=0
+    local criteria vigilance
+    criteria="$(sed -n '/^## Acceptance criteria/,/^## /p' "$plan" 2>/dev/null)" || ok=0
+    vigilance="$(sed -n '/^## Vigilance/,/^## /p' "$plan" 2>/dev/null)" || ok=0
+    grep -Fxq -- '- [ ] the card shows the total' <<<"$criteria" || ok=0
+    grep -Fxq -- '- the total ignores negative items' <<<"$vigilance" || ok=0
     check small-plan "Q1 tail" "critic, gate, criteria or vigilance lines wrong" test "$ok" -eq 1
 
     if [[ -f "$plan" ]]; then

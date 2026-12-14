@@ -1,0 +1,58 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "the entry's red-path behaviour (a rewritten assertion still fails when its pattern is absent) has no verification case; green runs cannot show a rewrite stayed non-vacuous",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the test plan holds a named red-path check per rewritten file (a positive and a negative rewritten assertion seen to fail against an absent/present pattern), plus a mechanical form check of every rewritten line, recorded before the next file",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "test-kit-lint.sh is a scanned pipefail script; its KL12/KL15/KL16 fixture lines would be detector hits in the real kit, so step 4 (pipe-grep ok on the kit) cannot pass",
+      "p1_class": "c",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the plan says how KL fixtures avoid matching in the real kit (fixture text assembled with the pipe held in a variable), and step 4 runs pipe-grep ok with KL12-KL16 present",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "claim": "the detector regex must be POSIX awk ([[:space:]], no \\s): local awk is mawk",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "--only <bogus> exits 2 like the outside-kit refusal; the usage line must name which happened",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

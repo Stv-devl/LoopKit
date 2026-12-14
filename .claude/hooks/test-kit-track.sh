@@ -136,7 +136,8 @@ case_start  # KT1
 if [[ "$CODE" -ne 0 ]]; then
     fail KT1 "fork exited $CODE: $ERR"
 else
-    git -C "$R" worktree list --porcelain | grep -Fqx "worktree $WT" || fail KT1 "worktree not registered"
+    kt1_wl="$(git -C "$R" worktree list --porcelain)" || fail KT1 "git worktree list failed"
+    grep -Fqx "worktree $WT" <<<"$kt1_wl" || fail KT1 "worktree not registered"
     [[ "$(git -C "$WT" rev-parse --abbrev-ref HEAD)" == feat/demo-1.1 ]] || fail KT1 "worktree not on feat/demo-1.1"
     [[ "$(git -C "$R" rev-parse feat/demo-1.1)" == "$(git -C "$R" rev-parse main)" ]] || fail KT1 "start point is not main"
 fi
@@ -274,7 +275,9 @@ close_fixture() {
 }
 
 registered() {
-    git -C "$1" worktree list --porcelain | grep -Fqx "worktree $1/.claude/worktrees/demo-1.1"
+    local wl
+    wl="$(git -C "$1" worktree list --porcelain)" || return 1
+    grep -Fqx "worktree $1/.claude/worktrees/demo-1.1" <<<"$wl"
 }
 
 RA="$SCRATCH/close-a"

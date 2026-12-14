@@ -46,11 +46,11 @@ grep -q 'ok          ignored-loop-paths' <<<"$IGNORED_OUTPUT"
 for spelling in '.claude/' '.claude' '/.claude' '/.claude/'; do
     printf '%s\n' "$spelling" > "$SCRATCH/.gitignore"
     WT_OUTPUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
-    grep -A3 'DIVERGENCE  worktree-kit' <<<"$WT_OUTPUT" | grep -q 'no kit' \
+    kd_blk="$(grep -A3 'DIVERGENCE  worktree-kit' <<<"$WT_OUTPUT")" && grep -q 'no kit' <<<"$kd_blk" \
         || { echo "DW1/DW3: '$spelling' in .gitignore not reported as worktree-kit" >&2; exit 1; }
 done
 # DW6 (local-kit-tracks): the worktree-kit divergence names the supported kit-local fork.
-grep -A3 'DIVERGENCE  worktree-kit' <<<"$WT_OUTPUT" | grep -Fq 'kit-track.py fork' \
+kd_blk="$(grep -A3 'DIVERGENCE  worktree-kit' <<<"$WT_OUTPUT")" && grep -Fq 'kit-track.py fork' <<<"$kd_blk" \
     || { echo 'DW6: worktree-kit divergence does not name kit-track.py fork' >&2; exit 1; }
 # DW7-DW8 (kit-drift-fixes D13) one remedy per ignore line: a whole-.claude line, with no tracked kit,
 # is worktree-kit's alone; a narrower line stays ignored-loop-paths'.
@@ -110,7 +110,7 @@ printf '*\n!*/\n!src/**\n' > "$SCRATCH/.gitignore"
 WT_OUTPUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
 grep -q 'DIVERGENCE  worktree-kit' <<<"$WT_OUTPUT" \
     || { echo 'DW13: worktree-kit does not report the `*` line' >&2; exit 1; }
-grep -A8 'DIVERGENCE  ignored-loop-paths' <<<"$WT_OUTPUT" | grep -Fq 'docs/work/' \
+kd_blk="$(grep -A8 'DIVERGENCE  ignored-loop-paths' <<<"$WT_OUTPUT")" && grep -Fq 'docs/work/' <<<"$kd_blk" \
     || { echo 'DW13: docs/work/ under a `*` line is reported nowhere' >&2; exit 1; }
 # DW14 (N2): a `!` line that re-includes the kit probe leaves worktree-kit ok.
 printf '*\n!*/\n!.claude/**\n' > "$SCRATCH/.gitignore"
@@ -363,7 +363,8 @@ if grep -q 'DIVERGENCE  stamp' <<<"$KD_OUT"; then echo 'KD11: a stamped project 
 rm "$SCRATCH/.claude/INSTALL_PROFILE"
 KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
 grep -q 'DIVERGENCE  stamp' <<<"$KD_OUT"
-grep -A1 'DIVERGENCE  stamp' <<<"$KD_OUT" | grep -q 'install.sh'
+kd_blk="$(grep -A1 'DIVERGENCE  stamp' <<<"$KD_OUT")"
+grep -q 'install.sh' <<<"$kd_blk"
 # KD13 The kit repo with no stamp: mode "kit source", and no `stamp` row.
 grep -q 'mode: kit source' <<<"$SOURCE_OUTPUT"
 if grep -qE '^  [A-Za-z]+ +stamp ' <<<"$SOURCE_OUTPUT"; then echo 'KD13: the kit repo has a stamp row' >&2; exit 1; fi
@@ -445,7 +446,8 @@ KD_OUT="$(kd_roots '[]')"
 KC_N="$(kc_count "$KD_OUT")"
 grep -Eq 'MISSING +server-roots' <<<"$KD_OUT" \
     && [[ "$(grep -cF "services/api/app: $KC_LINE" <<<"$KD_OUT" || true)" -eq 1 ]] \
-    && grep -F "services/api/app: $KC_LINE" <<<"$KD_OUT" | grep -Fq 'add it to server_roots in .claude/project.json' \
+    && kd_blk="$(grep -F "services/api/app: $KC_LINE" <<<"$KD_OUT")" \
+    && grep -Fq 'add it to server_roots in .claude/project.json' <<<"$kd_blk" \
     && [[ "${KC_N:-0}" -eq $((KC_BASE + 1)) ]] \
     || KD_FAIL+=(KD31)
 kc_clean services
@@ -648,14 +650,14 @@ python3 -I -B "$HOOKS_DIR/project_config.py" defaults > "$KP/.claude/project.jso
 mkdir -p "$KP/.claude/overlays/commands/loop"
 printf '## deploy\n\n<!-- FILL: the deploy commands -->\n' > "$KP/.claude/overlays/commands/loop/ship.md"
 KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$KP" || true)"
-grep -A30 'FILL        fill-markers' <<<"$KD_OUT" | grep -Fq '.claude/overlays/commands/loop/ship.md' \
+kd_blk="$(grep -A30 'FILL        fill-markers' <<<"$KD_OUT")" && grep -Fq '.claude/overlays/commands/loop/ship.md' <<<"$kd_blk" \
     || { echo 'KD16: the unfilled overlay is not listed' >&2; exit 1; }
 printf '## deploy\n\npnpm deploy\n' > "$KP/.claude/overlays/commands/loop/ship.md"
 KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$KP" || true)"
 grep -Fq '.claude/overlays/commands/loop/ship.md' <<<"$KD_OUT" && { echo 'KD16: a filled overlay is listed' >&2; exit 1; }
 # KD18 installed: no manifest → MISSING naming install.sh; every entry present → ok; a gone entry → MISSING naming it.
 KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$KP" || true)"
-grep -A1 'MISSING     kit-manifest' <<<"$KD_OUT" | grep -q 'install.sh' || { echo 'KD18: absent manifest not reported' >&2; exit 1; }
+kd_blk="$(grep -A1 'MISSING     kit-manifest' <<<"$KD_OUT")" && grep -q 'install.sh' <<<"$kd_blk" || { echo 'KD18: absent manifest not reported' >&2; exit 1; }
 printf '%s\n' .claude/agents/github.md .claude/commands/audit/mutation.md > "$KP/.claude/kit-manifest"
 KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$KP" || true)"
 grep -q 'ok          kit-manifest' <<<"$KD_OUT" || { echo 'KD18: full manifest not ok' >&2; exit 1; }
@@ -681,18 +683,18 @@ KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$KP" || true)"
 grep -q 'shared-dirs (count)' <<<"$KD_OUT" && { echo 'KD22: a shared-dirs count row' >&2; exit 1; }
 grep -Eq '(DIVERGENCE|MISSING) +shared-dirs' <<<"$KD_OUT" && { echo 'KD22: a shared-dirs divergence' >&2; exit 1; }
 # KD23 the kit source names overlays, recipes and the manifest with no MISSING; a fresh install is clean.
-if grep -A40 'MISSING     shipped-paths' <<<"$SOURCE_OUTPUT" | grep -Eq '\.claude/(overlays|recipes|kit-manifest)'; then
+if kd_blk="$(grep -A40 'MISSING     shipped-paths' <<<"$SOURCE_OUTPUT")" && grep -Eq '\.claude/(overlays|recipes|kit-manifest)' <<<"$kd_blk"; then
     echo 'KD23: kit source reports an overlay, recipe or manifest path missing' >&2; exit 1
 fi
 KP="$SCRATCH/kp23"
 mkdir -p "$KP"
 "$KIT/install.sh" "$KP" --no-ci >/dev/null 2>&1
 [[ ! -e "$KP/.claude/recipes" ]] || { echo 'KD23: the install created .claude/recipes' >&2; exit 1; }
-python3 "$KP/.claude/hooks/kit-doctor.py" | grep -Fq 'No divergence.' || { echo 'KD23: a fresh install diverges' >&2; exit 1; }
+kd_doc="$(python3 "$KP/.claude/hooks/kit-doctor.py")" && grep -Fq 'No divergence.' <<<"$kd_doc" || { echo 'KD23: a fresh install diverges' >&2; exit 1; }
 # KD27 (auto-mode) arbiter.md, `model: inherit`, no `effort:`, named in the inherit row: no agent finding
 # on the kit source; the same agent with `effort: high` → an agent-efforts finding naming it.
 for k in agent-models agent-efforts agent-refs; do
-    if grep -A6 "DIVERGENCE  $k\|MISSING     $k" <<<"$SOURCE_OUTPUT" | grep -q arbiter; then
+    if kd_blk="$(grep -A6 "DIVERGENCE  $k\|MISSING     $k" <<<"$SOURCE_OUTPUT")" && grep -q arbiter <<<"$kd_blk"; then
         echo "KD27: $k reports arbiter on the kit source" >&2; exit 1
     fi
 done
@@ -702,7 +704,7 @@ printf '| Tier | For | Effort | Agents |\n| --- | --- | --- | --- |\n| `inherit`
 printf -- '---\nname: reviewer\nmodel: inherit\n---\n' > "$SCRATCH/.claude/agents/reviewer.md"
 printf -- '---\nname: arbiter\nmodel: inherit\neffort: high\n---\n' > "$SCRATCH/.claude/agents/arbiter.md"
 KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
-grep -A3 'DIVERGENCE  agent-efforts' <<<"$KD_OUT" | grep -q arbiter || { echo 'KD27: effort: high on arbiter not reported' >&2; exit 1; }
+kd_blk="$(grep -A3 'DIVERGENCE  agent-efforts' <<<"$KD_OUT")" && grep -q arbiter <<<"$kd_blk" || { echo 'KD27: effort: high on arbiter not reported' >&2; exit 1; }
 rm -r "$SCRATCH/.claude/agents" "$SCRATCH/.claude/rules/11-token-budget.md"
 
 echo 'kit-doctor version fixtures: green.'

@@ -458,8 +458,9 @@ before="$FP"
 cap run -- ./stub.sh
 want_rc FS21 0
 [[ -f "$RECORD" ]] || fail FS21 "setup: run wrote no record"
-git -C "$REPO" status --porcelain -uall | grep -qF '?? .claude/.fullset-record.json' \
-    || fail FS21 "setup: the record is not untracked and non-ignored: $(git -C "$REPO" status --porcelain -uall)"
+fs21_st="$(git -C "$REPO" status --porcelain -uall)" || fail FS21 "setup: git status failed"
+grep -qF '?? .claude/.fullset-record.json' <<<"$fs21_st" \
+    || fail FS21 "setup: the record is not untracked and non-ignored: $fs21_st"
 getfp FS21
 [[ "$FP" == "$before" ]] || fail FS21 "the record moved the fingerprint: $before -> $FP"
 okcase
