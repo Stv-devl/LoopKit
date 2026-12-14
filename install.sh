@@ -337,22 +337,36 @@ install_deploy() {
     rm -f "$out"
 }
 
+# glob_escape <chaîne>
+# Échappe \ (d'abord), [, * et ? : un chemin de kit qui en contient reste littéral
+# dans un motif `find -path` (IN99).
+glob_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\[/\\[}"
+    s="${s//\*/\\*}"
+    s="${s//\?/\\?}"
+    printf '%s' "$s"
+}
+
 # copy_tree <source dir> <destination dir>
 # Ignore les artefacts de build : un .pyc compilé sur la machine du kit n'a rien
 # à faire dans le projet cible, et .claude/ est présenté comme lisible.
 # Les fichiers runtime du kit (RUNTIME_PATHS de kit-doctor.py) ne partent jamais ;
-# IN98 vérifie que les deux listes concordent.
+# IN98 vérifie que les deux listes concordent. `$src` est le préfixe des motifs
+# -path, échappé ; `$src_dir` le vrai dossier.
 copy_tree() {
-    local src="$1" dst="$2" rel
+    local src_dir="$1" dst="$2" src rel
+    src="$(glob_escape "$src_dir")"
     while IFS= read -r -d '' f; do
-        rel="${f#"$src"/}"
+        rel="${f#"$src_dir"/}"
         case "$dst/$rel" in
             "$TARGET/.claude/hooks/"* | "$TARGET/.claude/scripts/"*) copy_kit "$f" "$dst/$rel" ;;
             "$TARGET/.claude/agents/"* | "$TARGET/.claude/commands/"* | "$TARGET/.claude/skills/"* \
                 | "$TARGET/.claude/guides/"*) prompt_source "$f" "${dst#"$TARGET"/}/$rel" ;;
             *) copy_file "$f" "$dst/$rel" ;;
         esac
-    done < <(find "$src" \
+    done < <(find "$src_dir" \
         \( -name '__pycache__' -o -name '.tdd-red' -o -name 'worktrees' -o -name 'kit-backup' \
            -o -path "$src/overlays" \) -prune -o \
         -type f ! -name '*.pyc' ! -name '.DS_Store' ! -name 'settings.json' \
