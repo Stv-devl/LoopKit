@@ -227,7 +227,7 @@ config Vitest avant, c'est la seule chose qui l'empêche de démarrer.
 
 **Pas de dépôt distant ? Cette section ne te concerne pas** : `--no-ci` (ou
 *non* à la première question de l'installeur) n'installe aucun workflow, et les
-six rôles de gate ne bougent pas d'un pouce — c'est `/loop:ship` qui les tient, avant
+six gates ne bougent pas d'un pouce — c'est `/loop:ship` qui les tient, avant
 chaque commit, comme il l'a toujours fait. Le CI n'a jamais été qu'une seconde
 copie, pour la seule chose que `/loop:ship` ne peut pas couvrir : une machine qui
 n'est pas la tienne. Le jour où tu pousses, relance l'installeur avec
@@ -250,7 +250,7 @@ Sinon, `install.sh` a déposé deux fichiers, et ils dépendent entièrement des
 scripts que tu viens de déclarer en §4 — un nom de script différent chez toi et le CI casse
 au premier push, pas plus tard.
 
-- **`ci.yml`** part opérationnel : les six rôles de gate (`typecheck`,
+- **`ci.yml`** part opérationnel : les six gates (`typecheck`,
   `lint`, `test:run`, `test:coverage`, `audit`, `build`), tous exécutés même si l'un échoue
   pour voir l'ensemble des dégâts en un run. Rien à remplir **si** tes scripts
   portent les noms de `00-project.md`. Sinon, aligne les `run:` — et tu n'as pas

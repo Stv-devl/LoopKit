@@ -42,9 +42,9 @@ The hooks key on a **filename**, anchored on a path boundary and on nothing else
 like `features/x/services/x.utils.ts`, while the coverage floor was scoped to
 `src/**` and measured only the second.
 
-`shared/` is the destination this very repo prescribes for code two features have
-in common (`02-architecture.md`, last line of the import rules) — so the
-*recommended* move was the one that landed outside the floor. Both roots are in
+`shared/` is where this very repo puts code both runtimes share (`02-architecture.md`,
+"Cross-runtime schemas live in `shared/schemas` when present."), so a destination
+the repo prescribes was the one that landed outside the floor. Both roots are in
 `templates/tooling-config.md` now.
 
 The general lesson: **the freeze scope and the floor scope must be kept

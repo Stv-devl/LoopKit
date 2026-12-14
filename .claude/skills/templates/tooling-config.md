@@ -285,9 +285,9 @@ const TEST_FIRST = '{utils,mapper,repository,services}';
       // `cwk_foreign_toolchain` only exempts a Deno sub-tree. So
       // `shared/schemas/order.utils.ts` is test-first and frozen like any other,
       // while a floor scoped to `src/**` would never measure it. That is not a
-      // hypothetical corner: `02-architecture.md` ends its import rules with
-      // "If two features share logic, move it down once.", so the prescribed
-      // destination is the one the floor used to miss. The suite already
+      // hypothetical corner: `02-architecture.md` says "Cross-runtime schemas
+      // live in `shared/schemas` when present.", so `shared/` is a prescribed
+      // destination, and the one the floor used to miss. The suite already
       // collects `shared/**/*.test.ts` in `include` above — this is the same
       // scope, one key down.
       //

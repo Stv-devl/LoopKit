@@ -59,7 +59,7 @@ Lint forbids assertionless/focused/disabled/conditional/duplicate-title tests.
 Coverage thresholds: **lines 90 / functions 90 / branches 85**. Scope is all
 four layer names under `src/` and `shared/`, plus `src/lib/**`, excluding three
 wiring files and only three: `lib/client.ts`, `lib/queryClient.ts`,
-`lib/utils/cn.ts`. The freeze matches wider: keep layers where the floor measures.
+`lib/utils/cn.ts`. The freeze matches wider than this floor: keep layers inside it.
 
 ## Router
 

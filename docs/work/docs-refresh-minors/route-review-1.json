@@ -1,0 +1,84 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "addons/nextjs/skills/templates/ci.md",
+      "line": 26,
+      "problem": "the nextjs ci.md, which replaces the core ci.md on --nextjs installs (install.sh:975-976), still declares six roles with dev server in and coverage 'not a role'; guides/00-project.md now says ci.md lists the same six gates",
+      "scenario": "install.sh <target> --nextjs: guides/00-project.md says ci.md has the six gates plus two non-gates, the installed ci.md lists dev server as a role and coverage as not a role",
+      "regression": true,
+      "status": "new",
+      "closure": "grep 'roles a gate needs\\|not a role' addons/nextjs/skills/templates/ci.md is empty and its table uses the six gates (coverage a gate, dev server '(not a gate)') like the core ci.md"
+    },
+    {
+      "id": "R2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/guides/05-testing.md",
+      "line": 45,
+      "problem": "'move it down once' used as a premise for shared/, and the quote drops 'when present' (also tooling-config.md:288-291)",
+      "scenario": "a reader takes shared/ as the mandated home of any shared logic",
+      "regression": true,
+      "status": "new",
+      "closure": "both files quote 'Cross-runtime schemas live in shared/schemas when present' and no longer derive shared/ from 'move it down once'"
+    },
+    {
+      "id": "R3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/skills/templates/ci.md",
+      "line": 115,
+      "problem": "the naive reverse flags three scripts (dev, test, test:ui), not four: ci.yml runs test:run",
+      "scenario": "reader trusts a wrong count",
+      "regression": true,
+      "status": "new",
+      "closure": "ci.md names dev, test and test:ui, three false positives"
+    },
+    {
+      "id": "R4",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/guides/00-project.md",
+      "line": 1,
+      "problem": "title 'the gate roles' and 'Which role lands where' still say role; ci.md 'eight rows' while the table has nine (security-auditor)",
+      "scenario": "two names for the six again",
+      "regression": false,
+      "status": "new",
+      "closure": "guides/00 says gates throughout; ci.md counts the security-auditor row"
+    },
+    {
+      "id": "R5",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-install.sh",
+      "line": 1360,
+      "problem": "IN97 part (b) reads copy_file destinations only; root docs shipped by copy_kit, copy_override or prompt_source are not checked",
+      "scenario": "a new root .md shipped through prompt_source and absent from KIT_DOCS keeps IN97 green",
+      "regression": false,
+      "status": "new",
+      "closure": "IN97 part (b) also reads the other install.sh ship functions' destinations"
+    },
+    {
+      "id": "R6",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-install.sh",
+      "line": 1343,
+      "problem": "the jq-failed branch never runs the real add_py_hooks; its stub is not load-bearing",
+      "scenario": "a real add_py_hooks failure path is not exercised",
+      "regression": false,
+      "status": "new",
+      "closure": "a case runs the real add_py_hooks against a settings.json that makes it fail"
+    }
+  ]
+}

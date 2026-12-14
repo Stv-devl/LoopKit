@@ -142,7 +142,8 @@ Use the wrapper instead of `claude`:
 ./workflow.sh /bmad:flow "my feature"
 ```
 
-The status line watches the context window: checkpoint at 90%, no new subagent at
+The status line watches the context window: GREEN layers handed to `implementer`
+at 70%, checkpoint at 90%, no new subagent at
 95%, controlled interruption at 97% and a fresh Claude session resumed on the
 handoff (two per feature, then the phase goes back to the plan). Codex takes over
 only on a usage limit detected in Claude's output (or exhausted retries), and only for a step whose

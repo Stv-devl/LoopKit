@@ -23,19 +23,20 @@ machine**, and that is its whole job. A green CI is not a reason to stop running
 
 ## What runs where
 
-`00-project.md` declares **six roles a gate needs**. The workflow calls the same
-script names as a Vite project; on Next.js their content differs:
+`00-project.md` declares **six gates**: tests, coverage, typecheck, lint, build
+and dependency audit. The workflow calls the same script names as a Vite
+project; on Next.js their content differs:
 
-| Role | Script | Next.js content | `/loop:ship` | `ci.yml` |
+| Gate | Script | Next.js content | `/loop:ship` | `ci.yml` |
 | --- | --- | --- | --- | --- |
 | run-once tests | `test:run` | `vitest run` | ✓ | ✓ |
+| coverage floor | `test:coverage` | `vitest run --coverage` | ✓ | ✓ |
 | typecheck | `typecheck` | `tsc --noEmit` | ✓ | ✓ |
 | lint `--max-warnings=0` | `lint` | `eslint . --max-warnings=0` (the ESLint CLI) | ✓ | ✓ |
 | dependency audit | — | `pnpm audit --prod --audit-level=high` | ✓ | ✓ |
 | build | `build` | `next build` | ✓ | ✓ |
-| dev server | `dev` | `next dev` | ✓ | — |
-| *(not a role)* coverage floor | `test:coverage` | `vitest run --coverage` | ✓ | ✓ |
-| *(not a role)* bundle secret scan | — | the shared grep, below | ✓ | ✓ |
+| *(not a gate)* dev server | `dev` | `next dev` | ✓ | — |
+| *(not a gate)* bundle secret scan | — | the shared grep, below | ✓ | ✓ |
 
 - **`next lint` does not exist any more.** Next 16 removed it and `next build`
   no longer lints. `lint` is the ESLint CLI on a flat config built on

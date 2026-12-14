@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F3",
+      "severity": "Critical",
+      "claim": "IN96 runs a full install.sh without jq, which aborts in install_settings (set -euo pipefail, unguarded jq at install.sh:458/473) before wire_fastapi; the case can never go green and install.sh is OUT",
+      "p1_class": "c",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the plan names a way to execute the install.sh:570-575 branches on unmodified install.sh, with a stated green state",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-install.sh"
+    },
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "AC4 part (b) 'non-docs/ copy_file form' can mean a non-$KIT_DIR source or a destination outside docs/; the plan implemented the first only",
+      "p1_class": "a",
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the plan states which reading it implements; under the destination reading part (b) checks shipped .md destinations outside .claude/ against KIT_DOCS with a planted defect shown red",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-install.sh"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+- [tests] .claude/hooks/test-install.sh:1360 — IN97 part (b) reads copy_file destinations only; root docs shipped by copy_kit, copy_override or prompt_source are not checked (minor)
+- [tests] .claude/hooks/test-install.sh:1343 — the jq-failed branch never runs the real add_py_hooks; its stub is not load-bearing (minor)
+- [correctness] addons/fastapi/rules/07-backend.md:35 — the fastapi rule (and addons/fastapi/README.md:65-68) lists 'the six roles a gate needs, the same six as 00-project.md' with dev server in and coverage out (Major, pre-existing, out of scope)
+- [correctness] install.sh:458 — a full install.sh run without jq aborts in install_settings (unguarded jq under set -euo pipefail, install.sh:34/458/473) before wire_fastapi, so the "jq absent" fallback is unreachable on a real install (pre-existing, plan-critic F3)
+- [correctness] .claude/guides/00-project.md:13 — the guide says ci.md names two steps as not gates; the core ci.md now counts three extras (security-auditor) (minor)
+- [correctness] .claude/hooks/kit-doctor.py:622 — comment still says four false positives including test:run, and 'gate role' / 'names the roles' (minor)
+- [correctness] .claude/commands/audit/part.md:38 — 'the six gate roles' (and addons/supabase/README.md:116 'the gate roles'): role wording drift (minor)

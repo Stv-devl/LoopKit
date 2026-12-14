@@ -192,7 +192,8 @@ written down.
     coverage: {
       provider: 'v8',
       // The test-first layers, bare and prefixed, under src/ and shared/,
-      // plus src/lib: the same surface the freeze covers (05-testing.md).
+      // plus src/lib. The freeze matches wider than this floor: keep test-first
+      // layers inside these roots (05-testing.md).
       include: [
         `src/**/*.${TEST_FIRST}.{ts,tsx}`,
         `src/**/${TEST_FIRST}.{ts,tsx}`,

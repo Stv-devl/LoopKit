@@ -25,24 +25,25 @@ reports before the commit, when the fix is still free.
 
 ## What runs where
 
-`00-project.md` declares **six roles a gate needs**. Five of them are machine
-roles and belong in both places; the sixth is not a CI role at all.
+`00-project.md` declares **six gates**: tests, coverage, typecheck, lint, build
+and dependency audit. All six are machine gates and run in both places.
 
-The table below has **eight rows for those six roles**, and the two extras are
-not roles: the coverage floor is a *property of the test run* and the bundle
-secret scan is `/loop:ship`'s second deterministic security line. They are listed
-because they are steps you can delete, not because `00-project.md` counts them.
+The table below has **nine rows for those six gates**, and the three extras are
+not gates: the dev server is a local command with nothing to serve in CI, the
+bundle secret scan is `/loop:ship`'s second deterministic security line, and the
+`security-auditor` row is an agent check on a `critical` profile only. They are
+listed because they are steps you can delete, not because `00-project.md` counts them.
 
-| Role | `/loop:ship` | `ci.yml` | Note |
+| Gate | `/loop:ship` | `ci.yml` | Note |
 | --- | --- | --- | --- |
 | run-once tests | ✓ | ✓ | its **own** step (`test:run`) — see the note below the table |
+| coverage floor | ✓ | ✓ | thresholds live in `vite.config.ts` (`tooling-config.md`), **not** in the YAML |
 | typecheck | ✓ | ✓ | |
 | lint `--max-warnings=0` | ✓ | ✓ | the only thing that sees a React Compiler bail-out |
 | dependency audit | ✓ | ✓ | its red is a **decision** — see below |
 | build | ✓ | ✓ | CI uploads the result as the artefact the CD deploys |
-| dev server | ✓ | — | a local role. There is nothing to serve in CI |
-| *(not a role)* coverage floor | ✓ | ✓ | thresholds live in `vite.config.ts` (`tooling-config.md`), **not** in the YAML |
-| *(not a role)* bundle secret scan | ✓ | ✓ | the other half of `/loop:ship`'s deterministic security pair |
+| *(not a gate)* dev server | ✓ | — | a local command. There is nothing to serve in CI |
+| *(not a gate)* bundle secret scan | ✓ | ✓ | the other half of `/loop:ship`'s deterministic security pair |
 | `security-auditor` (the surfaces the diff touches) | on a `critical` profile only | — | it needs an agent's judgement, not a runner's |
 
 > **Why the tests and the floor are two steps and not one.** `test:coverage`
@@ -50,7 +51,7 @@ because they are steps you can delete, not because `00-project.md` counts them.
 > needs `@vitest/coverage-v8`, a package separate from the Vitest core that
 > nothing in this kit installs. When it was the workflow's only test invocation,
 > a fresh scaffold's CI died before collection and the **mandatory** run-once
-> role went down with an optional provider. Loud, not silent — but the most
+> tests went down with an optional provider. Loud, not silent — but the most
 > important step in the file must not depend on the least important one.
 >
 > Add the dependency when you scaffold: `pnpm add -D @vitest/coverage-v8`.
@@ -102,7 +103,7 @@ twice, and both failures are silent.
 **The script names.** `00-project.md` declares them, `/loop:ship` calls them locally,
 `ci.yml` calls them on the runner — three copies of one list. `/kit:doctor`'s
 `ci-scripts` compares them **in both directions**, so a rename cannot land as a
-red `main` for a script nobody touched, and a gate role *deleted* from the YAML
+red `main` for a script nobody touched, and a gate *deleted* from the YAML
 cannot report `ok`. It reads inside `run: |` blocks too: reading only the `run:`
 line made it report `ok` while checking nothing.
 
@@ -111,9 +112,9 @@ The second direction is the one that was missing, and it is the dangerous one:
 and `00-project.md` does not. Deleting the Typecheck, Lint and Dependency-audit
 steps outright left the check saying `No divergence.` — a green CI with no gate
 in it, reported as healthy. The comparison is against **`/loop:ship`'s gate fence**,
-minus the local-only roles, not against every script in `00-project.md`: the
-naive reverse flags `dev`, `test`, `test:run` and `test:ui`, which are not CI
-roles and never were.
+minus the local-only commands, not against every script in `00-project.md`: the
+naive reverse flags `dev`, `test` and `test:ui` on the pristine kit (`ci.yml` runs
+`test:run`), three false positives.
 
 **The CI workflow's name.** `ci.yml` declares `name: CI`; `deploy.yml` names it
 twice, in its `workflow_run` trigger and in `gh run list --workflow=`. Rename it
