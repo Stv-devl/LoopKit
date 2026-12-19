@@ -1,0 +1,84 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "DG31 expects a deny opening 'auto mode — blocked stop:' but tdd-require-red-py reaches lib.deny, a plain deny ('no RED was recorded for' in dga-auto)",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "DG31 expects a deny holding the require-red text for its tree ('no RED was recorded for' in dga-auto) and no 'blocked stop'; red today ('pass'), green after the fix",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "AC2 names tdd-freeze-tests-py on an approved case edit deny; DG30 tests the degraded blocked stop instead, and in dga-auto a changed write gets the plain frozen deny",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "DG30 runs in dga-auto (test_a.py = $py on disk) under PYTHONIOENCODING=ascii as a Write that changes the approved case and holds 'é', expecting deny holding 'is frozen' and no 'blocked stop'; red today ('pass'), green after the fix",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "claim": "DG40-DG42 must bypass aj_run (its jq step empties 'not json' and rewrites the Latin-1 byte); DG41 needs a raw runner for an addon hook",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "the R25 red under PYTHONIOENCODING=ascii shows only under a non-coercion UTF-8 locale; under C/C.UTF-8 stdin gets surrogateescape and today's hooks already deny",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "DG25's needle 'client-gateway' does not pin the server-only rule; 'Client Component imports the server side' does",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "claim": "no case covers a failure inside the crash envelope printing the raw ask; review must read the three new handlers",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

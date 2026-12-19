@@ -139,10 +139,10 @@ def deny(reason: str) -> None:
 
 
 def main() -> None:
-    try:
-        data = json.loads(sys.stdin.read())
-    except Exception:
+    raw = sys.stdin.buffer.read()
+    if not raw.strip():
         sys.exit(0)
+    data = json.loads(raw.decode("utf-8", "replace"))
 
     tool_input = data.get("tool_input", {}) or {}
     path = (tool_input.get("file_path") or "").replace("\\", "/")

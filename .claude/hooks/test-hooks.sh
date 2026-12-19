@@ -6629,6 +6629,80 @@ degraded_auto_more_cases() {
     d="$tmp/dge"
     pv_expect DG24 deny "$(project_hook_probe enforce-architecture.py "$d" \
         "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$d/src/components/a\\ud800.tsx\",\"content\":\"import { a } from \\\"@/features/foo/hooks\\\";\"}}")"
+    input_robustness_cases "$tmp"
+}
+
+# raw_hook_probe <hook path> <project> <input file>: runs a Python hook on the bytes of <input file>, untouched
+# (no jq step), and prints its verdict then its stdout, as project_hook_probe does.
+raw_hook_probe() {
+    local hook="$1" project="$2" input="$3" out code
+    set +e
+    out="$(CLAUDE_PROJECT_DIR="$project" CWK_HOOK_TIMING=0 CWK_HEALTH_LOG=0 \
+        ${CASE_TIMEOUT[@]+"${CASE_TIMEOUT[@]}"} python3 "$hook" <"$input" 2>/dev/null)"
+    code=$?
+    set -e
+    printf '%s\n%s\n' "$(semantic_verdict "$code" <(printf '%s' "$out"))" "$out"
+}
+
+# DG25-DG42 (python-hook-input-robustness): a Python guard hook ends with a decision on any input — a lone
+# surrogate path, a stdin the locale cannot decode, an unforeseen exception, a payload that is not JSON.
+# Runs after degraded_auto_more_cases, on its trees (dge, dgc-*, dga-*).
+input_robustness_cases() {
+    local tmp="$1" d bad py
+    py=$'from app.services.a import f\n\ndef test_f():\n    assert f() == 1\n'
+    bad='{"tool_name":"Write","tool_input":"x"}'
+
+    # DG25 (R24): an Edit whose path holds a lone surrogate, in a Next project, still denies.
+    d="$tmp/dgn"
+    nx_project "$d"
+    pv_expect DG25 deny "$(project_hook_probe enforce-architecture.py "$d" \
+        "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$d/src/components/a\\ud800.tsx\",\"old_string\":\"x\",\"new_string\":\"\\\"use client\\\"\\nimport \\\"server-only\\\"\"}}")" \
+        "Client Component imports the server side"
+
+    # DG26-DG32 (R25): a strict non-UTF-8 stdio encoding never empties the payload.
+    d="$tmp/dge"
+    pv_expect DG26 deny "$(aj_run "$HOOKS_DIR/enforce-architecture.py" "$d" \
+        "$(aj_write "$d/src/components/x.tsx" 'import { a } from "@/features/foo/hooks"; // é')" PYTHONIOENCODING=ascii:strict)"
+    pv_expect DG27 deny "$(aj_run "$HOOKS_DIR/english-comments.py" "$d" \
+        "$(aj_write "$d/src/a.ts" '// Ceci est le commentaire de la fonction, très utile')" PYTHONIOENCODING=ascii:strict)"
+    pv_expect DG32 deny "$(aj_run "$HOOKS_DIR/enforce-architecture.py" "$d" \
+        "$(aj_write "$d/src/components/x.tsx" 'import { a } from "@/features/foo/hooks"; // é')")"
+    d="$tmp/dga-auto"
+    pv_expect DG28 deny "$(aj_run "$d/.claude/hooks/no-any-type-py.py" "$d" \
+        "$(aj_write "$d/app/services/a.py" 'def f(x: Any) -> None:  # é')" PYTHONIOENCODING=ascii:strict)"
+    pv_expect DG29 deny "$(aj_run "$d/.claude/hooks/enforce-backend-layers.py" "$d" \
+        "$(aj_write "$d/app/api/x.py" 'x = "é"')" PYTHONIOENCODING=ascii:strict)" "auto mode — blocked stop:"
+    pv_expect DG30 deny "$(aj_run "$d/.claude/hooks/tdd-freeze-tests-py.py" "$d" \
+        "$(aj_write "$d/tests/services/test_a.py" "$py"$'# é\n')" PYTHONIOENCODING=ascii:strict)" "is frozen" "blocked stop"
+    pv_expect DG31 deny "$(aj_run "$d/.claude/hooks/tdd-require-red-py.py" "$d" \
+        "$(aj_write "$d/app/services/a.py" 'x = "é"')" PYTHONIOENCODING=ascii:strict)" "no RED was recorded for" "blocked stop"
+
+    # DG33-DG38: an unforeseen exception (a string tool_input) asks, and is a blocked stop in auto.
+    pv_expect DG33 ask "$(aj_run "$HOOKS_DIR/enforce-architecture.py" "$tmp/dgc-none" "$bad")" \
+        "enforce-architecture.py failed (AttributeError" "blocked stop"
+    pv_expect DG34 deny "$(aj_run "$HOOKS_DIR/enforce-architecture.py" "$tmp/dgc-auto" "$bad")" \
+        "auto mode — blocked stop:"
+    [[ "$(aj_run "$HOOKS_DIR/enforce-architecture.py" "$tmp/dgc-auto" "$bad")" == *"enforce-architecture.py failed (AttributeError"* ]] \
+        || fail project-values DG34 "blocked stop lacks 'enforce-architecture.py failed (AttributeError'"
+    pv_expect DG35 ask "$(aj_run "$HOOKS_DIR/english-comments.py" "$tmp/dgc-none" "$bad")" \
+        "english-comments.py failed (AttributeError" "blocked stop"
+    pv_expect DG36 deny "$(aj_run "$HOOKS_DIR/english-comments.py" "$tmp/dgc-auto" "$bad")" \
+        "auto mode — blocked stop:"
+    pv_expect DG37 ask "$(aj_run "$tmp/dga-none/.claude/hooks/no-any-type-py.py" "$tmp/dga-none" "$bad")" \
+        "no-any-type-py.py failed (AttributeError" "blocked stop"
+    pv_expect DG38 deny "$(aj_run "$tmp/dga-auto/.claude/hooks/no-any-type-py.py" "$tmp/dga-auto" "$bad")" \
+        "auto mode — blocked stop:"
+
+    # DG39-DG42: payload shape, sent raw (aj_run's jq step would empty 'not json' and rewrite a Latin-1 byte).
+    pv_expect DG39 pass "$(project_hook_probe enforce-architecture.py "$tmp/dgc-none" "")"
+    pv_expect DG40 ask "$(project_hook_probe enforce-architecture.py "$tmp/dgc-none" 'not json')" "JSONDecodeError"
+    printf 'not json' >"$tmp/notjson.in"
+    pv_expect DG41 ask "$(raw_hook_probe "$tmp/dga-none/.claude/hooks/tdd-require-red-py.py" "$tmp/dga-none" \
+        "$tmp/notjson.in")"
+    printf '{"tool_name":"Write","tool_input":{"file_path":"%s/src/a.ts","content":"// Ceci est le commentaire de la fonction, tr\xe9s utile"}}' \
+        "$tmp/dge" >"$tmp/latin1.in"
+    pv_expect DG42 deny "$(PYTHONIOENCODING=utf-8:strict raw_hook_probe "$HOOKS_DIR/english-comments.py" "$tmp/dge" \
+        "$tmp/latin1.in")"
 }
 
 # dg_blocked <id> <out>: a blocked stop naming the two kit versions. dg_asked: an ask naming them, no stop.

@@ -235,10 +235,12 @@ def project_dir() -> str:
 
 
 def read_payload() -> dict:
-    try:
-        return json.loads(sys.stdin.read()) or {}
-    except Exception:
+    """The hook's JSON payload, decoded as UTF-8 whatever the locale. Empty stdin is `{}`; anything else that is
+    not JSON raises, so the hook's crash handler asks instead of passing."""
+    raw = sys.stdin.buffer.read()
+    if not raw.strip():
         return {}
+    return json.loads(raw.decode("utf-8", "replace")) or {}
 
 
 def abs_path(path: str) -> str:

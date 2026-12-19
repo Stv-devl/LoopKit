@@ -25,6 +25,55 @@ import re
 import sys
 import time
 import tokenize
+import subprocess
+
+RAW_ASK = (b'{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask",'
+           b'"permissionDecisionReason":"a kit hook failed and could not judge this call."}}')
+
+
+def _auto_blocked() -> bool:
+    """True when hook-guarded.sh's cwk_auto_mode proves auto on an absolute CLAUDE_PROJECT_DIR; any failure is False."""
+    try:
+        root = os.environ.get("CLAUDE_PROJECT_DIR", "")
+        if not root.startswith("/"):
+            return False
+        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-guarded.sh")
+        if not os.path.isfile(lib):
+            lib = os.path.join(root, ".claude", "hooks", "hook-guarded.sh")
+        if not os.path.isfile(lib):
+            return False
+        return subprocess.run(["bash", "-c", 'source "$1"; cwk_auto_mode "$2"', "_", lib, root],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=2).returncode == 0
+    except Exception:
+        return False
+
+
+def _ask_on_crash(kind, value, trace) -> None:
+    """Any uncaught error asks (a blocked stop in auto): exit 1 would let the write through."""
+    try:
+        note = (f"{os.path.basename(sys.argv[0])} failed ({kind.__name__}: {value}); this hook could not judge "
+                "the call. If it repeats, rerun install.sh on this project, or /kit:init.")
+        decision = "ask"
+        if _auto_blocked():
+            decision, note = "deny", f"auto mode — blocked stop: {note}"
+        out = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
+                                                 "permissionDecisionReason": note}},
+                         ensure_ascii=False).encode("utf-8", "replace")
+    except BaseException:
+        out = RAW_ASK
+    try:
+        sys.stdout.flush()
+    except BaseException:
+        pass
+    try:
+        os.write(1, out)
+    except BaseException:
+        pass
+    os._exit(0)
+
+
+sys.excepthook = _ask_on_crash
 
 # --- timing ------------------------------------------------------------------
 # Same log and TSV columns as hook-lib.sh and english-comments.py, so
@@ -130,10 +179,10 @@ def code_only(source: str) -> str:
 
 
 def main() -> None:
-    try:
-        data = json.loads(sys.stdin.read())
-    except Exception:
+    raw = sys.stdin.buffer.read()
+    if not raw.strip():
         sys.exit(0)
+    data = json.loads(raw.decode("utf-8", "replace"))
 
     tool_input = data.get("tool_input", {}) or {}
     path = (tool_input.get("file_path") or "").replace("\\", "/")

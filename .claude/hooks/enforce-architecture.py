@@ -30,6 +30,36 @@ import time
 import atexit
 import subprocess
 
+RAW_ASK = (b'{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask",'
+           b'"permissionDecisionReason":"a kit hook failed and could not judge this call."}}')
+
+
+def _ask_on_crash(kind, value, trace) -> None:
+    """Any uncaught error asks (a blocked stop in auto): exit 1 would let the write through."""
+    try:
+        note = (f"{os.path.basename(sys.argv[0])} failed ({kind.__name__}: {value}); this hook could not judge "
+                "the call. If it repeats, rerun install.sh on this project, or /kit:init.")
+        decision = "ask"
+        if _auto_blocked():
+            decision, note = "deny", f"auto mode — blocked stop: {note}"
+        out = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
+                                                 "permissionDecisionReason": note}},
+                         ensure_ascii=False).encode("utf-8", "replace")
+    except BaseException:
+        out = RAW_ASK
+    try:
+        sys.stdout.flush()
+    except BaseException:
+        pass
+    try:
+        os.write(1, out)
+    except BaseException:
+        pass
+    os._exit(0)
+
+
+sys.excepthook = _ask_on_crash
+
 # --- timing ------------------------------------------------------------------
 # Python twin of hook-lib.sh: a hook that is never measured looks free. Same log,
 # same TSV columns, so hook-timings-report.sh reads both without knowing which
@@ -124,7 +154,7 @@ def resulting_text(data, tool_input) -> str:
     try:
         with open(tool_input.get("file_path", ""), encoding="utf-8") as fh:
             disk = fh.read()
-    except (OSError, UnicodeDecodeError):
+    except (OSError, ValueError):
         return new
     if not old or old not in disk:
         return new
@@ -278,10 +308,10 @@ def feature_of(spec, rel):
 
 
 def main() -> None:
-    try:
-        data = json.loads(sys.stdin.read())
-    except Exception:
+    raw = sys.stdin.buffer.read()
+    if not raw.strip():
         sys.exit(0)
+    data = json.loads(raw.decode("utf-8", "replace"))
 
     tool_input = data.get("tool_input", {}) or {}
     path = tool_input.get("file_path", "") or ""
