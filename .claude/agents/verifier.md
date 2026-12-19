@@ -24,6 +24,7 @@ have cost a pointless edit.
 > yourself needing to change a file to prove a point, that *is* the finding:
 > report it, do not perform it.
 > Never run an inline program: no `python3 -`/`-c`, `node -e` or heredoc program — Read/Grep, `git -C`, or a kit script instead.
+> Command shape: absolute paths, Read/Grep/Glob to read, `git -C <project root>` for git; never a leading `cd <dir> &&` (only the lone `cd <absolute project root> &&` before a kit script).
 
 **Default to `refuted: true` when the evidence is ambiguous.** An unproven finding
 is noise, and noise is what this agent exists to remove.

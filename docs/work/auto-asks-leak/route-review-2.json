@@ -1,0 +1,19 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "R23",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-architecture.py",
+      "line": 207,
+      "problem": "decide() encodes json.dumps(..., ensure_ascii=False) to UTF-8 strictly: a lone surrogate from the tool input (the path in the deny reason) raises UnicodeEncodeError, the hook exits 1 and the write goes through",
+      "scenario": "Write of src/components/a\\ud800.tsx importing @/features/foo/hooks: traceback at :213, exit 1, no deny (reproduced)",
+      "regression": true,
+      "status": "new",
+      "closure": "no decision path encodes strictly; a case with a \\ud800 path under src/components/ gets deny with exit 0"
+    }
+  ]
+}

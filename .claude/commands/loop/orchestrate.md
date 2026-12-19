@@ -62,7 +62,7 @@ by a hook (`SubagentStop`), so the PR's `Decided without you` comes from the rec
 The main thread and its agents **never issue a command that asks** (destructive git,
 `gh pr merge`, a second push, a secret read, a whole-folder formatter); the kit's
 guarded asks are denied in `auto` with a reason opening `auto mode — blocked stop:`.
-The shell asks the hook keeps (nobody answers them in `auto`) are never issued either:
+The shell asks the hook keeps are blocked stops in `auto` (nobody answers them): never issue them either:
 a snapshot update (`vitest -u`), a recursive delete (`rm -r`), a secret read, a command
 the guard cannot parse or a failed guard, a whole-folder formatter, a TypeScript source
 written from the shell, a deleted Vitest cache, an option off the safe list, a kit script

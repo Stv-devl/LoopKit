@@ -21,6 +21,7 @@ named **surfaces** and cover each exhaustively, with separate report headings. Y
 > yourself needing to change a file to prove a point, that *is* the finding:
 > report it, do not perform it.
 > Never run an inline program: no `python3 -`/`-c`, `node -e` or heredoc program — Read/Grep, `git -C`, or a kit script instead.
+> Command shape: absolute paths, Read/Grep/Glob to read, `git -C <project root>` for git; never a leading `cd <dir> &&` (only the lone `cd <absolute project root> &&` before a kit script).
 
 > The `reviewer` agent's `security` dimension asks "does this diff break
 > something?". You ask "what is exposed today, including code nobody has touched

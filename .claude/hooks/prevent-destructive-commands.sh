@@ -70,8 +70,15 @@ decide() {
 deny() { decide "deny" "$1"; }
 # `ask` is not a block: it forces the permission prompt back in front of the user
 # even when the command would otherwise be auto-approved. Same idiom as
-# enforce-git-workflow.sh.
-ask()  { decide "ask"  "$1$(guard_ledger_note)"; }
+# enforce-git-workflow.sh. In auto mode nobody answers it (docs/specs/auto-asks-leak.md): under a
+# valid auto record of the command's own (cwd) tree, GUARD_AUTO below, every ask is a deny opening
+# `auto mode — blocked stop:`, and a denied command writes no ledger row, so it carries no ledger note.
+ask() {
+    if [[ "${GUARD_AUTO:-0}" == 1 ]]; then
+        decide "deny" "auto mode — blocked stop: $1"
+    fi
+    decide "ask" "$1$(guard_ledger_note)"
+}
 
 # guard_ledger_note: the paragraph an ask carries when the command also writes ledgered auto targets
 # (GUARD_AUTO_LEDGER, set below); an asking command records none of them (the ledger is written last).
@@ -250,8 +257,8 @@ GUARD_BASE="$(jq -r '.cwd // empty' <<<"$INPUT")"
 # owns it (guard_guarded): a `denied` target is denied, a `ledgered` one is written with no guarded
 # ask and recorded in its own tree's record, `.tdd-unfrozen` is never written from the shell, and
 # any other guarded target in an auto tree is a blocked stop. GUARD_AUTO is the command's own (cwd)
-# tree: it decides the asks that are not about one target (ask_or_block). The ledger is written last,
-# only for a command that goes ahead.
+# tree: under it every remaining ask, a guarded target of a moi tree included, is a blocked stop (ask(),
+# docs/specs/auto-asks-leak.md). The ledger is written last, only for a command that goes ahead.
 GUARD_AUTO=0 GUARD_AUTO_DENY="" GUARD_AUTO_LEDGER=() GUARD_AUTO_LEDGER_ABS=() GUARD_AUTO_LEDGER_SHOW=()
 GUARD_ASK_G_AUTO=0 GUARD_ASK_G_AUTO_SHOW="" GUARD_TREE_MODES=""
 if GUARD_AUTO_TREE="$(git -C "$GUARD_BASE" rev-parse --show-toplevel 2>/dev/null)" \
@@ -745,13 +752,9 @@ guard_guarded() {
     [[ -n "$GUARD_ASK_G" ]] || GUARD_ASK_G="$shown written by $verb"
 }
 
-# ask_or_block <message>: the ask, or in auto mode a deny opening `auto mode — blocked stop:`.
-ask_or_block() {
-    if [[ "$GUARD_AUTO" == 1 ]]; then
-        deny "auto mode — blocked stop: $1"
-    fi
-    ask "$1"
-}
+# ask_or_block <message>: the ask, or in auto mode a deny opening `auto mode — blocked stop:` — now
+# exactly ask() itself, which converts every ask under auto.
+ask_or_block() { ask "$1"; }
 
 # The project root or a folder above it, compared physically: an alias of the
 # project dir, `..`, `../..` or the absolute path all land here.

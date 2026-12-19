@@ -39,14 +39,39 @@ import re
 import sys
 
 
+def _auto_blocked() -> bool:
+    """True when hook-guarded.sh's cwk_auto_mode proves auto on an absolute CLAUDE_PROJECT_DIR; any failure is False."""
+    try:
+        import subprocess
+        root = os.environ.get("CLAUDE_PROJECT_DIR", "")
+        if not root.startswith("/"):
+            return False
+        guarded = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-guarded.sh")
+        if not os.path.isfile(guarded):
+            guarded = os.path.join(root, ".claude", "hooks", "hook-guarded.sh")
+        if not os.path.isfile(guarded):
+            return False
+        return subprocess.run(["bash", "-c", 'source "$1"; cwk_auto_mode "$2"', "_", guarded, root],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=2).returncode == 0
+    except Exception:
+        return False
+
+
 def _ask_on_crash(kind, value, trace):
-    """Any uncaught error, a mismatched tdd_py_lib.py included, asks: exit 1 would let the write through."""
+    """Any uncaught error, a mismatched tdd_py_lib.py included, asks (a blocked stop in auto): exit 1 would let
+    the write through."""
     note = (f"{os.path.basename(sys.argv[0])} failed ({kind.__name__}: {value}); the hooks in .claude/hooks come "
             "from two kit versions. Restore them: rerun install.sh on this project, or /kit:init.")
-    sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                                       "permissionDecision": "ask",
-                                                       "permissionDecisionReason": note}}))
+    decision = "ask"
+    if _auto_blocked():
+        decision, note = "deny", f"auto mode — blocked stop: {note}"
     sys.stdout.flush()
+    sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                                              "permissionDecision": decision,
+                                                              "permissionDecisionReason": note}},
+                                       ensure_ascii=False).encode("utf-8", "replace"))
+    sys.stdout.buffer.flush()
     os._exit(0)
 
 

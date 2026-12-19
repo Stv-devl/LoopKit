@@ -1,0 +1,25 @@
+{
+  "findings": [
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 623,
+      "problem": "grep_read_only sees only the walker's tokens: a quoted '(' / ')' becomes a separator and an unquoted $(...) is split, so git grep '(' -O -e x ')' or git grep $(echo -O) x after a cd passes the allowlist; nil impact today (same_tree_cds holds, git grep -O with no cd already passes at base); fail-closed fix: treat an argument with $, a backtick or a separator-only token as unread"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 667,
+      "problem": "toplevel() is not memoized like common_dir: up to 1 + |cd_dirs| rev-parse calls (1 s timeout each) per git call inside a 20 s hook budget; a timed-out hook ends without a decision; contortion only; fix: a per-directory memo"
+    },
+    {
+      "surface": "input-output",
+      "severity": "Minor",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 428,
+      "problem": "the walker's token model (quotes dropped, quoted parentheses as separators, expansions not evaluated) differs from bash and git for an allowlisted sub's arguments; same root and nil impact as the authz grep Minor"
+    }
+  ]
+}

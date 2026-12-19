@@ -1,0 +1,8 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {"id": "F19", "severity": "Minor", "claim": "the real lib submodule add is silenced; a silent failure makes G15.49t green for the wrong reason", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F20", "severity": "Minor", "claim": "the block already has a linked worktree $proj/.feat; cases name .claude/worktrees/s1 and must sit before rm -r $tmp", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

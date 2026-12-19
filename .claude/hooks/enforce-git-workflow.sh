@@ -27,7 +27,10 @@
 #          discards or resets
 #   foreign (python, every git call but add/stage): ask when a cd earlier in the
 #          call moved it, or when it runs in a repository whose common dir is not
-#          the project's: that repository's config can run programs on status/diff
+#          the project's: that repository's config can run programs on status/diff.
+#          A read-only call after literal cds into the project passes; grep (allowlisted
+#          options) and remote (-v, get-url) pass only when every cd and any absolute
+#          `-C <dir>` share the session tree's own root, with no -c global; no GIT_* prefix
 #   destructive (python, on the parsed call, a non-`!` alias expanded up to 5
 #          hops): ask on git init, on a git config that is not a full-spelling
 #          read (--get*, --list, get, list, one key), on clean without -n/-i, reset --hard, stash clear|drop or push|save with tracked changes,
@@ -599,7 +602,91 @@ def read_only_call(sub, args):
     """True for a git call that only reads: it can run no program of a vetted repo's own."""
     if sub in READ_SUBS:
         return True
+    if sub == "grep":
+        return grep_read_only(args)
+    if sub == "remote":
+        return remote_read_only(args)
     return sub == "branch" and all(a in READ_BRANCH_FLAGS for a in args)
+
+
+CD_FREE_SUBS = READ_SUBS | {"branch"}
+GREP_SHORT = frozenset("niIwvlLchHEFGPoqz")
+GREP_SHORT_VALUE = frozenset("eABCm")
+GREP_LONG = {"--line-number", "--ignore-case", "--word-regexp", "--invert-match", "--files-with-matches",
+             "--files-without-match", "--name-only", "--count", "--extended-regexp", "--fixed-strings",
+             "--basic-regexp", "--perl-regexp", "--only-matching", "--quiet", "--null", "--no-color",
+             "--color=never", "--heading", "--break", "--full-name", "--cached", "--and", "--or", "--not",
+             "--all-match", "--column", "--text"}
+GREP_LONG_VALUE = {"--max-depth", "--max-count", "--context", "--after-context", "--before-context"}
+
+
+def grep_read_only(args):
+    """True when every option of a `git grep` is an exact member of the allowlist: none opens a pager
+    program, reads outside the index and work tree, or recurses into another repository."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg == "--":
+            return True
+        if not arg.startswith("-") or arg == "-":
+            continue
+        if arg.startswith("--"):
+            name, eq, _ = arg.partition("=")
+            if arg in GREP_LONG:
+                continue
+            if name in GREP_LONG_VALUE:
+                i += 0 if eq else 1
+                continue
+            return False
+        for k in range(1, len(arg)):
+            letter = arg[k]
+            if letter in GREP_SHORT:
+                continue
+            if letter not in GREP_SHORT_VALUE:
+                return False
+            rest = arg[k + 1:]
+            if not rest:
+                i += 1
+            elif letter == "e" or not rest.isdigit():
+                return False
+            break
+    return True
+
+
+def remote_read_only(args):
+    """True for `git remote`, `-v`/`--verbose`, or `get-url [--push|--all] <name>`: local reads only."""
+    if args in ([], ["-v"], ["--verbose"]):
+        return True
+    if args[:1] != ["get-url"]:
+        return False
+    rest = args[2:] if args[1:2] in (["--push"], ["--all"]) else args[1:]
+    return len(rest) == 1 and FETCH_NAME_RE.fullmatch(rest[0]) is not None
+
+
+def toplevel(directory):
+    """The physical work-tree root of <directory>, or "" when git cannot name one."""
+    res = quick_git(directory, ["rev-parse", "--show-toplevel"])
+    if res is None or res.returncode != 0:
+        return ""
+    out = res.stdout.decode(errors="replace").strip()
+    return os.path.realpath(out) if out else ""
+
+
+def same_tree_cds(base):
+    """True when every place a cd may land has the session tree's own root: no sibling worktree,
+    no submodule."""
+    root = toplevel(base)
+    return bool(root) and all(toplevel(os.path.realpath(d)) == root for d in state["cd_dirs"])
+
+
+def dash_c_ok(dash_c, directory, base):
+    """True when the call carried -C, every -C value is absolute, and the directory it names has the
+    session tree's own root. A relative -C after a cd, a sibling worktree or a submodule keeps the ask."""
+    if not dash_c or not all(os.path.isabs(v) for v in dash_c) or not os.path.isdir(directory):
+        return False
+    root = toplevel(base)
+    return bool(root) and toplevel(directory) == root
 
 
 FETCH_QUIET_FLAGS = {"-q", "--quiet", "--no-tags"}
@@ -1695,7 +1782,7 @@ def parse_git(seg, start, base, assigns):
     directory, alias_cfg, i = base, 0, start
     git_dir = work_tree = None
     other_globals = dir_unread = False
-    configs = []
+    configs, dash_c = [], []
     git_env = any(a.startswith("GIT_") for a in assigns)
     for assign in assigns:
         name, _, value = assign.partition("=")
@@ -1720,6 +1807,7 @@ def parse_git(seg, start, base, assigns):
         if opt not in ALLOWED_ADD_GLOBALS:
             other_globals = True
         if opt == "-C":
+            dash_c.append(value)
             directory = os.path.join(directory, value)
             if value.startswith("~") or any(ch in value for ch in "$`*?[{}"):
                 dir_unread = True
@@ -1766,8 +1854,11 @@ def parse_git(seg, start, base, assigns):
             "configs": configs, "other_globals": other_globals, "git_env": git_env,
             "dir_unread": dir_unread, "moved": state["cd"] or state["prior"]})
     if sub != HIDDEN and sub not in ADD_SUBS and destr == "-":
-        proven = state["cd"] and directory == base and not (git_dir or work_tree) \
-            and ((read_only_call(sub, args) and cd_proven()) or root_fetch(sub, args, base))
+        proven = state["cd"] and not (git_dir or work_tree) and not git_env \
+            and (directory == base or dash_c_ok(dash_c, directory, base)) \
+            and ((read_only_call(sub, args) and cd_proven()
+                  and (sub in CD_FREE_SUBS or (not configs and same_tree_cds(base))))
+                 or root_fetch(sub, args, base))
         destr = foreign_verdict(sub, directory, state["cd"] and not proven)
     if sub != HIDDEN:
         destr = kit_combine(destr, kit_verdict(sub, args, directory, {

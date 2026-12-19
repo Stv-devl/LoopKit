@@ -23,6 +23,24 @@ import sys
 import time
 
 
+def _auto_blocked() -> bool:
+    """True when hook-guarded.sh's cwk_auto_mode proves auto on an absolute CLAUDE_PROJECT_DIR; any failure is False."""
+    try:
+        root = os.environ.get("CLAUDE_PROJECT_DIR", "")
+        if not root.startswith("/"):
+            return False
+        guarded = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-guarded.sh")
+        if not os.path.isfile(guarded):
+            guarded = os.path.join(root, ".claude", "hooks", "hook-guarded.sh")
+        if not os.path.isfile(guarded):
+            return False
+        return subprocess.run(["bash", "-c", 'source "$1"; cwk_auto_mode "$2"', "_", guarded, root],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=2).returncode == 0
+    except Exception:
+        return False
+
+
 def _crash_envelope(kind, value, trace) -> None:
     """An uncaught error in a hook that imports this library (an older hook beside this
     version raising a KeyError, say) must not end as a bare exit 1, which lets the write
@@ -34,10 +52,14 @@ def _crash_envelope(kind, value, trace) -> None:
     if "prove-red" in name:
         envelope = {"systemMessage": note}
     else:
-        envelope = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+        decision = "ask"
+        if _auto_blocked():
+            decision, note = "deny", f"auto mode — blocked stop: {note}"
+        envelope = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
                                            "permissionDecisionReason": note}}
-    sys.stdout.write(json.dumps(envelope))
     sys.stdout.flush()
+    sys.stdout.buffer.write(json.dumps(envelope, ensure_ascii=False).encode("utf-8", "replace"))
+    sys.stdout.buffer.flush()
     os._exit(0)
 
 
@@ -159,15 +181,25 @@ def log_health(event: str, reason: str) -> None:
         pass
 
 
+def _emit(envelope: dict[str, object]) -> None:
+    """Write a hook envelope as UTF-8 bytes: a stdout that cannot encode the dash never drops it, and a lone
+    surrogate becomes '?' instead of raising, so every JSON parser reads the decision."""
+    sys.stdout.flush()
+    sys.stdout.buffer.write(json.dumps(envelope, ensure_ascii=False).encode("utf-8", "replace"))
+    sys.stdout.buffer.flush()
+
+
 def _ask_if_undecided() -> None:
     if not DECIDED:
-        log_health("ask", CONFIG_STATE[0])
-        print(json.dumps({"hookSpecificOutput": {
+        decision, reason = "ask", CONFIG_STATE[0]
+        if _auto_blocked():
+            decision, reason = "deny", f"auto mode — blocked stop: {reason}"
+        log_health(decision, reason)
+        _emit({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "ask",
-            "permissionDecisionReason": CONFIG_STATE[0],
-        }}))
-        sys.stdout.flush()
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        }})
 
 _T0 = time.time()
 
@@ -1155,18 +1187,21 @@ def emit(message: str) -> None:
 def notice(message: str) -> None:
     """A PreToolUse edit that is allowed and announced. With the config unreadable the allow
     becomes an ask carrying the message and the config note: one JSON object, never a
-    message beside the degraded ask."""
+    message beside the degraded ask. In auto that ask is a blocked stop."""
     DECIDED.append(True)
     reason = CONFIG_STATE[0] if CONFIG_STATE else ""
     if reason:
-        log_health("ask", f"{message}\n\n{reason}")
-        print(json.dumps({"hookSpecificOutput": {
+        decision, text = "ask", f"{message}\n\n{reason}"
+        if _auto_blocked():
+            decision, text = "deny", f"auto mode — blocked stop: {text}"
+        log_health(decision, text)
+        _emit({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "ask",
-            "permissionDecisionReason": f"{message}\n\n{reason}",
-        }}))
+            "permissionDecision": decision,
+            "permissionDecisionReason": text,
+        }})
     else:
-        print(json.dumps({"systemMessage": message}))
+        _emit({"systemMessage": message})
     sys.exit(0)
 
 
