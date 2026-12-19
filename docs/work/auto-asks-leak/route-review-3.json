@@ -1,0 +1,45 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "R24",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-architecture.py",
+      "line": 125,
+      "problem": "resulting_text() opens the tool-input path; a lone surrogate raises UnicodeEncodeError (a ValueError) that except (OSError, UnicodeDecodeError) misses, and the hook has no crash handler: exit 1, the Edit goes through (code unchanged since 72d07ed)",
+      "scenario": "Next project, Edit of src/components/a\\ud800.tsx adding \"use client\" + import \"server-only\": traceback, exit 1, no decision (reproduced); a.tsx gets deny",
+      "regression": false,
+      "status": "new",
+      "closure": "an Edit on a \\ud800 path in a Next project gets deny with exit 0 (resulting_text catches ValueError, or the hook gets a crash handler that asks)"
+    },
+    {
+      "id": "R25",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-architecture.py",
+      "line": 282,
+      "problem": "under a non-UTF-8 stdin encoding sys.stdin.read() raises UnicodeDecodeError on a non-ASCII byte and the bare except exits 0 silently: no decision (same pattern in enforce-backend-layers.py:142, tdd_py_lib read_payload, english-comments.py; code unchanged since 72d07ed)",
+      "scenario": "PYTHONIOENCODING=ascii, Write of src/components/a.tsx importing @/features/foo/hooks with '// Créer' in the content: exit 0, empty stdout, no deny (reproduced)",
+      "regression": false,
+      "status": "new",
+      "closure": "a case under PYTHONIOENCODING=ascii with non-ASCII content gets the enforce-architecture deny with exit 0 (stdin read from sys.stdin.buffer and decoded as UTF-8)"
+    },
+    {
+      "id": "R26",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": "addons/fastapi/hooks/tdd_py_lib.py",
+      "line": 188,
+      "problem": "five of the six errors=replace byte writes have no case; only enforce-architecture is pinned by DG24",
+      "scenario": "a revert of _emit to a strict encode leaves the suite green while tdd-freeze-tests-py notice() carries a tool-input path",
+      "regression": false,
+      "status": "new",
+      "closure": "a surrogate-path case reaches _emit through tdd-freeze-tests-py notice() and gets the decision with exit 0"
+    }
+  ]
+}

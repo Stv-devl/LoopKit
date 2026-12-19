@@ -1,0 +1,31 @@
+# Follow-ups: auto-asks-leak
+Token profile: critical
+
+- Q4 (plan gate 2026-12-19): `git remote add|set-url|remove|rename` pass `enforce-git-workflow.sh` with **no** cd — `remote` is in no table (`READ_SUBS`, `DESTRUCTIVE_RULES`, `NETWORK_SUBS`, `KIT_SUBS`); `remote show|update|prune` reach the network unflagged. Own pass.
+- F12 (plan critic): degraded/crash conversions read auto from `CLAUDE_PROJECT_DIR`, not from the command's own tree (a worktree track in auto with a moi main tree still leaks a degraded ask). Known limit, as `hook-lib.sh:70-80`.
+- Out of spec: resuming in `auto` after a `Release` (`auto-mode.md` F8b) — user's spec question, not started.
+- [correctness] docs/work/auto-asks-leak/plan.md:133 — the proven formula deviation (same-tree rule on grep/remote only) is recorded in handoff.md only, not in plan step 8d or ## Gate (minor)
+- [correctness] .claude/hooks/prevent-destructive-commands.sh:755 — ask_or_block() is now a one-line alias of ask(); its name claims a distinction that no longer exists (minor)
+- [correctness] addons/fastapi/hooks/tdd_py_lib.py:26 — _auto_blocked is copied in five files with no drift check (minor)
+- [correctness] .claude/hooks/enforce-git-workflow.sh:683 — dash_c_ok ignores dir_unread: an absolute -C holding $ or a glob is refused only because isdir of the literal fails (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:2162 — PK76/PK77 pin two substrings, not the byte-identical line T11 asks for (minor)
+- [security] .claude/hooks/enforce-git-workflow.sh:623 — grep_read_only's docstring says nothing allowed recurses into another repository, but submodule.recurse=true config makes git grep recurse (minor)
+- [security] .claude/hooks/enforce-git-workflow.sh:584 — note_cd resolves relative cds against base and ignores CDPATH; grep/remote now share that known limit (minor)
+- [security] .claude/hooks/enforce-architecture.py:220 — each _auto_blocked adds a subprocess with a 2 s timeout inside hooks budgeted 5 s (minor)
+- [tests] .claude/hooks/test-hooks.sh:9132 — trap T2 is unpinned: no case asserts a converted deny carries no 'Also written by this command' ledger note (minor)
+- [tests] .claude/hooks/test-hooks.sh:9224 — TT18/TT21 needle 'could not parse' matches both the parse-failure and the package-runner asks; the prefix and the text are two separate needles (minor)
+- [tests] .claude/hooks/test-hooks.sh:6574 — DG5/DG11 assert only the prefix, not that the flow went through notice() (identical re-save) (minor)
+- [tests] .claude/hooks/test-hooks.sh:9302 — TT41 counts 'decide "ask"' lines anywhere, comments included, and misses other spellings of a second sink (minor)
+- [tests] .claude/hooks/enforce-git-workflow.sh:639 — grep_read_only value-option consumption and digit clusters have no case (minor)
+- [tests] .claude/hooks/test-hooks.sh:6562 — DG5-DG20 do not check the health-log row of a converted ask (deny row, no ask row) (minor)
+- [tests] .claude/hooks/protect-files.sh:104 — protect-files' session-tree fallback (no cwd) and a subdirectory cwd have no case (minor)
+- [tests] docs/work/auto-asks-leak/handoff.md:21 — the handoff still lists the pre-critic case ids (minor)
+- [correctness] .claude/agents/e2e-tester.md:63 — writer agents (e2e-tester, test-writer, implementer) still describe these shapes as asks and never say to relay a deny opening 'auto mode — blocked stop:' (minor)
+- [correctness] addons/supabase/rules/06-database.md:87 — the supabase rule prescribes the gen-types redirect with each migration, which is now a guaranteed blocked stop in auto (minor)
+- [correctness] .claude/hooks/hook-guarded.sh:595 — cwk_auto_mode ignores a blocked record, so in the Release session the user attends every shell-guard and guarded-path ask is now a deny (minor)
+- [tests] addons/fastapi/hooks/tdd_py_lib.py:188 — five of the six errors=replace byte writes have no case; only enforce-architecture is pinned by DG24 (minor)
+- [security] .claude/hooks/enforce-architecture.py:125 — R24 (Major, pre-existing since 72d07ed, out of scope by user decision 2026-12-19): resulting_text() opens a tool-input path holding a lone surrogate, UnicodeEncodeError (ValueError) uncaught, no crash handler → exit 1, the Edit goes through. Board line python-hook-input-robustness.
+- [security] .claude/hooks/enforce-architecture.py:282 — R25 (Major, pre-existing since 72d07ed, out of scope by user decision 2026-12-19): sys.stdin.read() under a non-UTF-8 stdin encoding raises on a non-ASCII byte, bare except exits 0 → no decision; same pattern in enforce-backend-layers.py:142, tdd_py_lib.py read_payload, english-comments.py. Board line python-hook-input-robustness.
+- [audit:authz] .claude/hooks/enforce-git-workflow.sh:623 — grep_read_only sees only the walker's tokens: a quoted '(' / ')' becomes a separator and an unquoted $(...) is split, so git grep '(' -O -e x ')' or git grep $(echo -O) x after a cd passes the allowlist; nil impact today (same_tree_cds holds, git grep -O with no cd already passes at base); fail-closed fix: treat an argument with $, a backtick or a separator-only token as unread (minor)
+- [audit:authz] .claude/hooks/enforce-git-workflow.sh:667 — toplevel() is not memoized like common_dir: up to 1 + |cd_dirs| rev-parse calls (1 s timeout each) per git call inside a 20 s hook budget; a timed-out hook ends without a decision; contortion only; fix: a per-directory memo (minor)
+- [audit:input-output] .claude/hooks/enforce-git-workflow.sh:428 — the walker's token model (quotes dropped, quoted parentheses as separators, expansions not evaluated) differs from bash and git for an allowlisted sub's arguments; same root and nil impact as the authz grep Minor (minor)

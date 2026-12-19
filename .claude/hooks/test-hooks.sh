@@ -1504,7 +1504,70 @@ run_git_foreign_repo_cases() {
     out="$(PROBE_PROJECT="$proj" git_hook_probe "git status" "$proj/lib" "$tmp")"
     g15_expect G15.48 pass "$out"
     [[ ! -e "$marker" ]] || fail enforce-git-workflow.sh G15.48 "the planted core.fsmonitor ran"
+    git_cd_grep_remote_cases "$tmp" "$proj" "$marker"
     rm -r "$tmp"
+}
+
+# G15.49t0, G15.49a-w (auto-asks-leak step 7): grep and remote read-only after cds that stay in the
+# project's own tree pass; a foreign repo, a sibling worktree, the submodule, a relative or foreign -C,
+# a GIT_* prefix, a -c global or a writing option keeps the ask.
+git_cd_grep_remote_cases() {
+    local tmp="$1" proj="$2" marker="$3" out common
+    CASES=$((CASES + 1))
+    common="$(git -C "$proj/lib" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    if [[ ! -e "$proj/lib/.git" || "$common" != "$(cd "$proj/.git" && pwd -P)/modules/"* ]]; then
+        fail enforce-git-workflow.sh G15.49t0 "the submodule fixture is missing: lib/.git or common dir '$common'"
+    fi
+    out="$(git_hook_probe "cd $proj/d && cat x; echo ----; git -C $proj grep -n -E \"foo\" -- . | head" "$proj" "$tmp")"
+    g15_expect G15.49a pass "$out"
+    out="$(git_hook_probe "cd $proj/d && git grep -n -E \"foo\" -- ." "$proj" "$tmp")"
+    g15_expect G15.49b pass "$out"
+    out="$(git_hook_probe "cd $proj && git remote get-url origin" "$proj" "$tmp")"
+    g15_expect G15.49c pass "$out"
+    out="$(git_hook_probe "cd d && git grep -n -A12 \"x\" -- ." "$proj" "$tmp")"
+    g15_expect G15.49d pass "$out"
+    out="$(git_hook_probe "cd $proj/d && git remote -v" "$proj" "$tmp")"
+    g15_expect G15.49e pass "$out"
+    out="$(PROBE_PROJECT="$proj" git_hook_probe "cd $proj/d && git -C $proj grep x" "$proj/d" "$tmp")"
+    g15_expect G15.49f pass "$out"
+    out="$(git_hook_probe "cd $proj/sub && git grep x" "$proj" "$tmp")"
+    g15_expect G15.49g ask "$out" "a cd earlier"
+    [[ ! -e "$marker" ]] || fail enforce-git-workflow.sh G15.49g "the planted core.fsmonitor ran inside the hook"
+    out="$(git_hook_probe "cd $proj/d && git -C $proj/sub grep x" "$proj" "$tmp")"
+    g15_expect G15.49h ask "$out" "a cd earlier"
+    [[ ! -e "$marker" ]] || fail enforce-git-workflow.sh G15.49h "the planted core.fsmonitor ran inside the hook"
+    out="$(git_hook_probe "cd $proj/d && git -C .. grep x" "$proj" "$tmp")"
+    g15_expect G15.49i ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd \"\$D\" && git grep x" "$proj" "$tmp")"
+    g15_expect G15.49j ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && git grep -O x" "$proj" "$tmp")"
+    g15_expect G15.49k ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && git grep -nO x" "$proj" "$tmp")"
+    g15_expect G15.49l ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && git grep --open x" "$proj" "$tmp")"
+    g15_expect G15.49m ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && git grep --no-index x" "$proj" "$tmp")"
+    g15_expect G15.49n ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && git remote add a b" "$proj" "$tmp")"
+    g15_expect G15.49o ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && GIT_DIR=$proj/sub/.git git grep x" "$proj" "$tmp")"
+    g15_expect G15.49p ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && git --git-dir=$proj/sub/.git grep y" "$proj" "$tmp")"
+    g15_expect G15.49q ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && GIT_PAGER=cat git grep x" "$proj" "$tmp")"
+    g15_expect G15.49r ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/.feat && git grep x" "$proj" "$tmp")"
+    g15_expect G15.49s ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/lib && git remote -v" "$proj" "$tmp")"
+    g15_expect G15.49t ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && git -C $proj/.feat grep x" "$proj" "$tmp")"
+    g15_expect G15.49u ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/d && git -c core.pager=x grep y" "$proj" "$tmp")"
+    g15_expect G15.49v ask "$out" "a cd earlier"
+    out="$(git_hook_probe "cd $proj/.feat && git status" "$proj" "$tmp")"
+    g15_expect G15.49w pass "$out"
+    out="$(git_hook_probe "cd $proj/.feat && git branch --show-current" "$proj" "$tmp")"
+    g15_expect G15.49x pass "$out"
 }
 
 # Runs <hook> on <input json> with <project> as CLAUDE_PROJECT_DIR. Prints the verdict, then stdout.
@@ -6472,8 +6535,109 @@ run_degraded_auto_cases() {
     pv_expect DG2 ask "$(git_hook_probe 'git add x' "$tmp/dg2" "$tmp/dg2")" "" "blocked stop"
     pv_expect DG3 ask "$(PROBE_PROJECT=. git_hook_probe 'git add x' "$tmp/dg1" "$tmp/dg1")" "" "blocked stop"
     pv_expect DG4 deny "$(pv_tool protect-files.sh "$tmp/dg1" Write src/a.ts)" "auto mode — blocked stop:"
+    degraded_auto_more_cases "$tmp"
     rm -r "$tmp"
 }
+
+# dg_addon <dir> <auto|none> [stub|old]: an installed fastapi project, its config reduced to a schema
+# version, every addon hook (tests aside) beside project_config.py and hook-guarded.sh in
+# <dir>/.claude/hooks. stub: tdd_py_lib.py raises on import. old: a hook with no handler of its own
+# that imports the real lib, then raises.
+dg_addon() {
+    local d="$1" h f
+    am_tree "$d" "$2"
+    printf '{"schema_version":2}\n' >"$d/.claude/project.json"
+    h="$d/.claude/hooks"
+    mkdir -p "$h" "$d/app/api" "$d/app/services" "$d/tests/services"
+    for f in "$HOOKS_DIR"/../../addons/fastapi/hooks/*.py; do
+        [[ "$(basename "$f")" == test_* ]] || cp "$f" "$h/"
+    done
+    cp "$HOOKS_DIR/project_config.py" "$HOOKS_DIR/hook-guarded.sh" "$h/"
+    case "${3:-}" in
+        stub) printf 'raise RuntimeError("stub")\n' >"$h/tdd_py_lib.py" ;;
+        old) printf 'import tdd_py_lib\nraise KeyError("x")\n' >"$h/old-pre.py" ;;
+    esac
+}
+
+# DG5-DG20 (auto-asks-leak step 6): the degraded-config asks of tdd-freeze-tests, enforce-architecture
+# and the fastapi addon, and the addon crash envelopes, are blocked stops in auto and asks otherwise.
+degraded_auto_more_cases() {
+    local tmp="$1" t m d py
+    t='it("U1 a", () => { expect(1).toBe(1) })'
+    py=$'from app.services.a import f\n\ndef test_f():\n    assert f() == 1\n'
+    for m in auto none; do
+        d="$tmp/dgc-$m"
+        am_tree "$d" "$m"
+        rm -f "$d/.claude/project.json"
+        mkdir -p "$d/src/a"
+        printf '%s' "$t" >"$d/src/a/a.utils.test.ts"
+    done
+    d="$tmp/dgc-auto"
+    pv_expect DG5 deny "$(aj_run "$HOOKS_DIR/tdd-freeze-tests.sh" "$d" "$(aj_write "$d/src/a/a.utils.test.ts" "$t")")" \
+        "auto mode — blocked stop:"
+    pv_expect DG7 deny "$(aj_run "$HOOKS_DIR/enforce-architecture.py" "$d" \
+        "$(aj_write "$d/src/features/a/x.ts" 'export const x = 1')")" "auto mode — blocked stop:"
+    d="$tmp/dgc-none"
+    pv_expect DG6 ask "$(aj_run "$HOOKS_DIR/tdd-freeze-tests.sh" "$d" "$(aj_write "$d/src/a/a.utils.test.ts" "$t")")" \
+        "" "blocked stop"
+    pv_expect DG8 ask "$(aj_run "$HOOKS_DIR/enforce-architecture.py" "$d" \
+        "$(aj_write "$d/src/features/a/x.ts" 'export const x = 1')")" "" "blocked stop"
+
+    for m in auto none; do
+        d="$tmp/dga-$m"
+        dg_addon "$d" "$m"
+        printf '%s' "$py" >"$d/tests/services/test_a.py"
+        dg_addon "$tmp/dgs-$m" "$m" stub
+        dg_addon "$tmp/dgo-$m" "$m" old
+    done
+    d="$tmp/dga-auto"
+    pv_expect DG9 deny "$(aj_run "$d/.claude/hooks/enforce-backend-layers.py" "$d" \
+        "$(aj_write "$d/app/api/x.py" 'x = 1')")" "auto mode — blocked stop:"
+    pv_expect DG11 deny "$(aj_run "$d/.claude/hooks/tdd-freeze-tests-py.py" "$d" \
+        "$(aj_write "$d/tests/services/test_a.py" "$py")")" "auto mode — blocked stop:"
+    d="$tmp/dga-none"
+    pv_expect DG10 ask "$(aj_run "$d/.claude/hooks/enforce-backend-layers.py" "$d" \
+        "$(aj_write "$d/app/api/x.py" 'x = 1')")" "" "blocked stop"
+    pv_expect DG12 ask "$(aj_run "$d/.claude/hooks/tdd-freeze-tests-py.py" "$d" \
+        "$(aj_write "$d/tests/services/test_a.py" "$py")")" "" "blocked stop"
+
+    d="$tmp/dgs-auto"
+    dg_blocked DG13 "$(aj_run "$d/.claude/hooks/enforce-backend-layers.py" "$d" "$(aj_write "$d/app/api/x.py" 'x = 1')")"
+    dg_blocked DG15 "$(aj_run "$d/.claude/hooks/tdd-require-red-py.py" "$d" "$(aj_write "$d/app/services/a.py" 'x = 1')")"
+    dg_blocked DG17 "$(aj_run "$d/.claude/hooks/tdd-freeze-tests-py.py" "$d" "$(aj_write "$d/tests/services/test_a.py" "$py")")"
+    d="$tmp/dgo-auto"
+    dg_blocked DG19 "$(aj_run "$d/.claude/hooks/old-pre.py" "$d" "$(aj_write "$d/app/api/x.py" 'x = 1')")"
+    d="$tmp/dgs-none"
+    dg_asked DG14 "$(aj_run "$d/.claude/hooks/enforce-backend-layers.py" "$d" "$(aj_write "$d/app/api/x.py" 'x = 1')")"
+    dg_asked DG16 "$(aj_run "$d/.claude/hooks/tdd-require-red-py.py" "$d" "$(aj_write "$d/app/services/a.py" 'x = 1')")"
+    dg_asked DG18 "$(aj_run "$d/.claude/hooks/tdd-freeze-tests-py.py" "$d" "$(aj_write "$d/tests/services/test_a.py" "$py")")"
+    d="$tmp/dgo-none"
+    dg_asked DG20 "$(aj_run "$d/.claude/hooks/old-pre.py" "$d" "$(aj_write "$d/app/api/x.py" 'x = 1')")"
+
+    # DG21-DG23 (review R1): a stdout that cannot encode the em dash never turns a decision into exit 1.
+    d="$tmp/dge"
+    pv_project "$d"
+    pv_expect DG21 deny "$(aj_run "$HOOKS_DIR/enforce-architecture.py" "$d" \
+        "$(aj_write "$d/src/components/x.tsx" 'import { a } from "@/features/foo/hooks";')" PYTHONIOENCODING=ascii)"
+    d="$tmp/dga-auto"
+    pv_expect DG22 deny "$(aj_run "$d/.claude/hooks/enforce-backend-layers.py" "$d" \
+        "$(aj_write "$d/app/api/x.py" 'x = 1')" PYTHONIOENCODING=ascii)" "auto mode — blocked stop:"
+    pv_expect DG23 deny "$(aj_run "$d/.claude/hooks/tdd-freeze-tests-py.py" "$d" \
+        "$(aj_write "$d/tests/services/test_a.py" "$py")" PYTHONIOENCODING=ascii)" "auto mode — blocked stop:"
+    # DG24 (review R23): a lone surrogate in the path never turns the deny into exit 1. Sent raw, not
+    # through jq, which would replace it.
+    d="$tmp/dge"
+    pv_expect DG24 deny "$(project_hook_probe enforce-architecture.py "$d" \
+        "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$d/src/components/a\\ud800.tsx\",\"content\":\"import { a } from \\\"@/features/foo/hooks\\\";\"}}")"
+}
+
+# dg_blocked <id> <out>: a blocked stop naming the two kit versions. dg_asked: an ask naming them, no stop.
+dg_blocked() {
+    pv_expect "$1" deny "$2" "auto mode — blocked stop:"
+    [[ "$2" == *"two kit versions"* ]] || fail project-values "$1" "reason lacks 'two kit versions': '${2:0:240}'"
+    return 0
+}
+dg_asked() { pv_expect "$1" ask "$2" "two kit versions" "blocked stop"; }
 
 # am_class <tree> <rel> <want>: cwk_auto_class prints exactly <want>.
 am_class() {
@@ -8581,10 +8745,21 @@ run_ask_journal_cases() {
     printf '#!/usr/bin/env bash\n[[ "${1:-}" == -n ]] && exit 1\nexec %s "$@"\n' "$realjq" >"$tmp/aj24-bin/jq"
     chmod +x "$tmp/aj24-bin/jq"
     out="$(aj_run "$eg" "$p" "$(aj_bash 'git add x')" PATH="$tmp/aj24-bin:$PATH")"
-    aj_check AJ24 enforce-git-workflow.sh "$out" ask "$p" ask hook:enforce-git-workflow 1 "the project config could not be read"
-    aj_none AJ24 enforce-git-workflow.sh "$p" deny hook:enforce-git-workflow
-    [[ "$out" == *"the project config could not be read"* ]] \
-        || fail enforce-git-workflow.sh AJ24 "the printed ask lacks 'the project config could not be read': '${out:0:300}'"
+    aj_check AJ24 enforce-git-workflow.sh "$out" deny "$p" deny hook:enforce-git-workflow 1 "the project config could not be read"
+    aj_none AJ24 enforce-git-workflow.sh "$p" ask hook:enforce-git-workflow
+    [[ "$out" == *"auto mode — blocked stop: the project config could not be read"* ]] \
+        || fail enforce-git-workflow.sh AJ24 "the printed deny lacks 'auto mode — blocked stop: the project config could not be read': '${out:0:300}'"
+
+    # AJ24b (review R3): the same raw fallback with no auto record still asks.
+    p="$tmp/aj24b"
+    am_tree "$p" moi
+    rm -f "$p/.claude/project.json"
+    printf 'x\n' >"$p/x"
+    out="$(aj_run "$eg" "$p" "$(aj_bash 'git add x')" PATH="$tmp/aj24-bin:$PATH")"
+    aj_check AJ24b enforce-git-workflow.sh "$out" ask "$p" ask hook:enforce-git-workflow 1 "the project config could not be read"
+    aj_none AJ24b enforce-git-workflow.sh "$p" deny hook:enforce-git-workflow
+    [[ "$out" != *"blocked stop"* ]] \
+        || fail enforce-git-workflow.sh AJ24b "a moi record printed a blocked stop: '${out:0:300}'"
 
     rm -rf "$tmp"
 }
@@ -8945,7 +9120,7 @@ tt_trees() {
 # (the main tree or .claude/worktrees/<x>), never by the command's cwd tree; the ledger is written
 # last, only for a command that goes ahead, in the target tree's record.
 run_target_tree_cases() {
-    local tmp m s out shm shs
+    local tmp m s out shm shs code
     tmp="$(mktemp -d)"
     shm="$(am_sha $'m\n')"
     shs="$(am_sha $'s1\n')"
@@ -8953,7 +9128,7 @@ run_target_tree_cases() {
 
     m="$tmp/t1"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto moi
     out="$(pd_probe "$m" 'echo x > .claude/worktrees/s1/package.json')"
-    g15_expect TT1 ask "$out" "guarded path" ".claude/worktrees/s1/package.json"
+    g15_expect TT1 deny "$out" "auto mode — blocked stop: guarded path" ".claude/worktrees/s1/package.json"
     tt_guarded "$m" 0 TT1 'no row in main'
     tt_guarded "$s" 0 TT1 'no row in s1'
 
@@ -8965,13 +9140,13 @@ run_target_tree_cases() {
 
     m="$tmp/t3"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
     out="$(pd_probe "$m" "touch $m/vite.config.ts" .claude/worktrees/s1)"
-    g15_expect TT3 ask "$out" "guarded path"
+    g15_expect TT3 deny "$out" "auto mode — blocked stop:" "guarded path"
     tt_guarded "$s" 0 TT3 'no row in s1'
     tt_guarded "$m" 0 TT3 'no row in main'
 
     m="$tmp/t4"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto moi
     out="$(pd_probe "$m" 'cp /tmp/a .claude/worktrees/s1/.claude/settings.json')"
-    g15_expect TT4 ask "$out" "guarded path"
+    g15_expect TT4 deny "$out" "auto mode — blocked stop: guarded path"
     CASES=$((CASES + 1))
     [[ "$out" != *"is not written in auto mode"* ]] || fail prevent-destructive-commands.sh TT4 "a moi target must not get the auto deny: '${out:0:200}'"
 
@@ -8983,7 +9158,7 @@ run_target_tree_cases() {
 
     m="$tmp/t6"; s="$m/.claude/worktrees/s1"; tt_trees "$m" auto moi
     out="$(pd_probe "$m" 'echo x > package.json; echo y > .claude/worktrees/s1/package.json')"
-    g15_expect TT6 ask "$out" "guarded path" "Also written by this command" "with no auto ledger row since it asks: package.json."
+    g15_expect TT6 deny "$out" "auto mode — blocked stop:" "guarded path"
     tt_guarded "$m" 0 TT6 'no row in main for an asking command'
     tt_guarded "$s" 0 TT6 'no row in s1'
 
@@ -9018,7 +9193,7 @@ run_target_tree_cases() {
     vt="$(mktemp -d /var/tmp/tt10.XXXXXX)"
     m="$vt/t10"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
     out="$(pd_probe "$s" "echo x > $m/package.json")"
-    g15_expect TT10 ask "$out" "This writes outside the project"
+    g15_expect TT10 deny "$out" "auto mode — blocked stop:" "This writes outside the project"
     tt_guarded "$s" 0 TT10 'no row in s1'
     rm -rf "$vt"
 
@@ -9037,8 +9212,8 @@ run_target_tree_cases() {
 
     m="$tmp/t13"; tt_trees "$m" auto none
     out="$(pd_probe "$m" 'mv /tmp/a vite.config.ts')"
-    g15_expect TT13 ask "$out"
-    tt_guarded "$m" 0 TT13 'no row for an asking command'
+    g15_expect TT13 deny "$out" "auto mode — blocked stop:"
+    tt_guarded "$m" 0 TT13 'no row for a denied command'
 
     m="$tmp/t14"; s="$m/.claude/worktrees/s1"; tt_trees "$m" moi auto
     out="$(pd_probe "$m" 'echo x > package.json; echo y > .claude/worktrees/s1/package.json')"
@@ -9065,7 +9240,100 @@ run_target_tree_cases() {
     g15_expect TT17 deny "$out" "auto mode — blocked stop:"
     tt_guarded "$m" 0 TT17 'no row for a degraded config'
 
-    unset -f tt_guarded
+    # TT18-TT42 (auto-asks-leak): under a valid auto record of the command's own tree every remaining
+    # shell-guard ask is a blocked stop; with no record or a moi record the same commands still ask.
+    tt_no_stop() {
+        CASES=$((CASES + 1))
+        [[ "$2" != *"blocked stop"* ]] || fail prevent-destructive-commands.sh "$1" "outside auto the ask must not be a stop: '${2:0:200}'"
+    }
+    local vo hk
+    vo="$(mktemp -d /var/tmp/tt19.XXXXXX)"
+    m="$tmp/t18"; tt_trees "$m" auto none
+    out="$(pd_probe "$m" 'sed -n "$(echo 1)p" f')"
+    g15_expect TT18 deny "$out" "auto mode — blocked stop:" "could not parse"
+    out="$(pd_probe "$m" "pnpm --dir frontend exec playwright test e2e/a.spec.ts --output=$vo/pw")"
+    g15_expect TT19 deny "$out" "auto mode — blocked stop:" "This writes outside the project"
+    out="$(pd_probe "$m" 'timeout 5 grep -r KEY .')"
+    g15_expect TT20 deny "$out" "auto mode — blocked stop:" "This read may print a secret"
+    out="$(pd_probe "$m" "pnpm exec vitest 'run")"
+    g15_expect TT21 deny "$out" "auto mode — blocked stop:" "could not parse"
+    out="$(pd_probe "$m" 'pnpm vitest run --outputFile.json -u')"
+    g15_expect TT22 deny "$out" "auto mode — blocked stop:" "rewrites the snapshots"
+    out="$(pd_probe "$m" 'pnpm vitest run --clear-cache')"
+    g15_expect TT23 deny "$out" "auto mode — blocked stop:" "deletes Vitest's caches"
+    out="$(pd_probe "$m" 'pnpm vitest run --execArgv=--require=./docs/x.cjs')"
+    g15_expect TT24 deny "$out" "auto mode — blocked stop:" "safe-option list"
+    out="$(pd_probe "$m" "pnpm exec tsc -p $vo/cfg")"
+    g15_expect TT25 deny "$out" "auto mode — blocked stop:" "This writes outside the project"
+    out="$(pd_probe "$m" 'rm -rf docs/work/x')"
+    g15_expect TT26 deny "$out" "auto mode — blocked stop:" "This rm deletes recursively"
+    out="$(pd_probe "$m" 'npx prettier --write .')"
+    g15_expect TT27 deny "$out" "auto mode — blocked stop:" "runs a formatter in write mode"
+    out="$(pd_probe "$m" 'npx tsc --init')"
+    g15_expect TT40 deny "$out" "auto mode — blocked stop:"
+    CASES=$((CASES + 1))
+    [[ "$(grep -o 'auto mode — blocked stop:' <<<"$out" | wc -l)" -eq 1 ]] \
+        || fail prevent-destructive-commands.sh TT40 "the blocked-stop prefix must appear exactly once: '${out:0:300}'"
+
+    m="$tmp/t28"; tt_trees "$m" auto none
+    write_project_json "$m" '{"schema_version":1,"app_roots":[],"codegen_commands":[["supabase","gen","types"],["pnpm","supabase","gen","types"]]}'
+    out="$(pd_probe "$m" 'supabase gen types > src/types/db.ts')"
+    g15_expect TT28 deny "$out" "auto mode — blocked stop:" "codegen:"
+
+    m="$tmp/t29"; tt_trees "$m" auto none
+    hk="$tmp/hooks29"
+    mkdir -p "$hk"
+    cp "$HOOKS_DIR"/*.sh "$HOOKS_DIR"/*.py "$hk"/
+    rm -f "$hk/shell_targets.py"
+    set +e
+    out="$(jq -cn --arg cwd "$m" '{tool_name:"Bash",tool_input:{command:"touch docs/a.md"},cwd:$cwd}' \
+        | CLAUDE_PROJECT_DIR="$m" CWK_HOOK_TIMING=0 CWK_HEALTH_LOG=0 "$hk/prevent-destructive-commands.sh" 2>/dev/null)"
+    code=$?
+    set -e
+    out="$(semantic_verdict "$code" <(printf '%s' "$out"))"$'\n'"$out"
+    g15_expect TT29 deny "$out" "auto mode — blocked stop:" "shell guard unavailable"
+
+    m="$tmp/t30"; tt_trees "$m" none none
+    out="$(pd_probe "$m" 'sed -n "$(echo 1)p" f')"
+    g15_expect TT30 ask "$out" "could not parse"
+    tt_no_stop TT30 "$out"
+    out="$(pd_probe "$m" 'rm -rf docs/work/x')"
+    g15_expect TT32 ask "$out" "deletes recursively"
+    tt_no_stop TT32 "$out"
+    out="$(pd_probe "$m" 'npx tsc --init')"
+    g15_expect TT33 ask "$out" "writes a guarded config"
+    tt_no_stop TT33 "$out"
+    mkdir -p "$m/frontend/src"
+    out="$(pd_probe "$m" "cd $m/frontend/src && git -C $m grep -n -E \"x\" -- .")"
+    g15_expect TT42 pass "$out"
+    out="$(pd_probe "$m" "cd $m/frontend && git grep -n x")"
+    g15_expect TT42 pass "$out"
+    out="$(pd_probe "$m" "cd $m/frontend/src && cat f; git -C $m grep x")"
+    g15_expect TT42 pass "$out"
+    out="$(pd_probe "$m" "cd $m && git remote get-url origin")"
+    g15_expect TT42 pass "$out"
+
+    m="$tmp/t31"; tt_trees "$m" moi none
+    out="$(pd_probe "$m" 'sed -n "$(echo 1)p" f')"
+    g15_expect TT31 ask "$out" "could not parse"
+    tt_no_stop TT31 "$out"
+
+    m="$tmp/t34"; tt_trees "$m" auto moi
+    out="$(project_hook_probe protect-files.sh "$m" "$(jq -cn --arg f "$m/.claude/worktrees/s1/package.json" --arg cwd "$m" \
+        '{tool_name:"Write",tool_input:{file_path:$f,content:"x\n"},cwd:$cwd}')")"
+    g15_expect TT34 deny "$out" "auto mode — blocked stop: guarded path"
+    m="$tmp/t35"; tt_trees "$m" moi moi
+    out="$(project_hook_probe protect-files.sh "$m" "$(jq -cn --arg f "$m/.claude/worktrees/s1/package.json" --arg cwd "$m" \
+        '{tool_name:"Write",tool_input:{file_path:$f,content:"x\n"},cwd:$cwd}')")"
+    g15_expect TT35 ask "$out" "guarded path"
+    tt_no_stop TT35 "$out"
+
+    CASES=$((CASES + 1))
+    [[ "$(grep -c 'decide "ask"' "$HOOKS_DIR/prevent-destructive-commands.sh")" -eq 1 ]] \
+        || fail prevent-destructive-commands.sh TT41 "every shell-guard ask must go through the one ask() sink"
+    rm -rf "$vo"
+
+    unset -f tt_guarded tt_no_stop
     rm -rf "$tmp"
 }
 

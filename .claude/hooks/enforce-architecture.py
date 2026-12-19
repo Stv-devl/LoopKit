@@ -28,6 +28,7 @@ import posixpath
 import os
 import time
 import atexit
+import subprocess
 
 # --- timing ------------------------------------------------------------------
 # Python twin of hook-lib.sh: a hook that is never measured looks free. Same log,
@@ -202,13 +203,15 @@ def decide(decision: str, reason: str) -> None:
         reason = f"{reason}\n\n{DEGRADED[0]}" if reason else DEGRADED[0]
     if decision in ("deny", "ask"):
         _log_health(decision, reason)
-    print(json.dumps({
+    sys.stdout.flush()
+    sys.stdout.buffer.write(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": decision,
             "permissionDecisionReason": reason,
         }
-    }))
+    }, ensure_ascii=False).encode("utf-8", "replace"))
+    sys.stdout.buffer.flush()
     sys.exit(0)
 
 
@@ -216,9 +219,31 @@ def deny(reason: str) -> None:
     decide("deny", reason)
 
 
+def _auto_blocked() -> bool:
+    """True when hook-guarded.sh's cwk_auto_mode proves auto on an absolute CLAUDE_PROJECT_DIR; any failure is False."""
+    try:
+        root = os.environ.get("CLAUDE_PROJECT_DIR", "")
+        if not root.startswith("/"):
+            return False
+        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hook-guarded.sh")
+        if not os.path.isfile(lib):
+            lib = os.path.join(root, ".claude", "hooks", "hook-guarded.sh")
+        if not os.path.isfile(lib):
+            return False
+        return subprocess.run(["bash", "-c", 'source "$1"; cwk_auto_mode "$2"', "_", lib, root],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=2).returncode == 0
+    except Exception:
+        return False
+
+
 def done() -> None:
-    """The end of a check that found nothing: a pass, or an ask when degraded."""
+    """The end of a check that found nothing: a pass, or an ask when degraded (a blocked stop in auto)."""
     if DEGRADED:
+        if _auto_blocked():
+            note = DEGRADED.pop(0)
+            DEGRADED.clear()
+            decide("deny", f"auto mode — blocked stop: {note}")
         decide("ask", "")
     sys.exit(0)
 

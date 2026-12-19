@@ -80,13 +80,19 @@ deny() {
 }
 
 # An allowed edit, announced. With the config unreadable the allow becomes an ask carrying the
-# same text and the config note: one JSON object, never a message beside the degraded ask.
+# same text and the config note: one JSON object, never a message beside the degraded ask. In auto,
+# proven on an absolute CLAUDE_PROJECT_DIR as __cwk_exit does, nobody answers: a blocked stop.
 notice() {
     cwk_cfg_reason "$1"
     if [[ "${CWK_CFG_DEGRADED:-0}" == 1 ]]; then
-        cwk_log_health ask "$CWK_CFG_OUT"
-        jq -n --arg r "$CWK_CFG_OUT" '{hookSpecificOutput: {hookEventName: "PreToolUse",
-            permissionDecision: "ask", permissionDecisionReason: $r}}'
+        local d=ask r="$CWK_CFG_OUT"
+        if [[ "${CLAUDE_PROJECT_DIR:-}" == /* ]] && declare -F cwk_auto_mode >/dev/null 2>&1 \
+              && cwk_auto_mode "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1; then
+            d=deny r="auto mode — blocked stop: $CWK_CFG_OUT"
+        fi
+        cwk_log_health "$d" "$r"
+        jq -n --arg d "$d" --arg r "$r" '{hookSpecificOutput: {hookEventName: "PreToolUse",
+            permissionDecision: $d, permissionDecisionReason: $r}}'
     else
         jq -n --arg m "$1" '{systemMessage: $m}'
     fi

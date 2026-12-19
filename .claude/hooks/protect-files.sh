@@ -98,7 +98,20 @@ decide() {
     exit 0
 }
 deny() { decide deny "$1"; }
-ask() { decide ask "$1"; }
+# In auto mode nobody answers an ask (docs/specs/auto-asks-leak.md): when the session's own tree (the
+# hook input cwd, else the project, as enforce-git-workflow.sh's ask() reads it) is under a valid auto
+# record, the ask is a deny opening `auto mode — blocked stop:`, whatever tree the file lives in.
+ask() {
+    local tree="" base="${CWD:-${CLAUDE_PROJECT_DIR:-}}"
+    [[ -n "$base" ]] && tree="$(git -c core.fsmonitor=false -C "$base" rev-parse --show-toplevel 2>/dev/null)" || tree=""
+    if [[ -z "$tree" && -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
+        tree="$(git -c core.fsmonitor=false -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null)" || tree=""
+    fi
+    if [[ -n "$tree" ]] && cwk_auto_mode "$tree"; then
+        decide deny "auto mode — blocked stop: $1"
+    fi
+    decide ask "$1"
+}
 
 # =============================================================================
 # SECRETS — refused whatever the tool, and on EVERY field that names a target

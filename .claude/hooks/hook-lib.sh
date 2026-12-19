@@ -84,6 +84,9 @@ __cwk_exit() {
             permissionDecision: $d, permissionDecisionReason: $r}}' 2>/dev/null); then
             cwk_log_health "$decision" "$reason"
             printf '%s\n' "$out"
+        elif [[ "$decision" == deny ]]; then
+            cwk_log_health deny "auto mode — blocked stop: the project config could not be read"
+            printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"auto mode — blocked stop: the project config could not be read"}}\n'
         else
             cwk_log_health ask "the project config could not be read"
             printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"the project config could not be read"}}\n'

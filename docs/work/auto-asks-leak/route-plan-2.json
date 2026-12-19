@@ -1,0 +1,10 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F16", "severity": "Major", "claim": "step 6b converts tdd-require-red-py.py _ask_on_crash and tdd_py_lib._crash_envelope but no DG case crashes either hook", "p1_class": "b", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "Closure: DG cases where tdd-require-red-py.py and tdd-freeze-tests-py.py (the _crash_envelope path) crash on a broken tdd_py_lib: auto → deny 'auto mode — blocked stop:' + 'two kit versions'; no record → ask with no 'blocked stop'.", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F17", "severity": "Major", "claim": "DG9-DG12 cannot go green: addon hooks run from addons/fastapi/hooks with no hook-guarded.sh beside them, the fixture has no .claude/hooks/hook-guarded.sh, and pv_addon_project is no git repo so tt_record/cwk_auto_mode cannot validate", "p1_class": "c", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "Closure: the DG9-DG14 fixture is spelled out: a git repo on the record's branch (am_tree or git init plus switch, then tt_record auto), project.json {\"schema_version\":2}, the addon hooks + tdd_py_lib.py + project_config.py + hook-guarded.sh copied into <fixture>/.claude/hooks and run from there; the none twins use the same fixture with no record.", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F9", "severity": "Minor", "claim": "G15.39 ids still collide with the existing G15.39 git init case and G15.40-G15.48", "p1_class": null, "kind": "demonstrated", "status": "not-fixed", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F18", "severity": "Minor", "claim": "the submodule-shaped clone is a stand-in; the block already builds a real submodule (lib) after G15.48", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

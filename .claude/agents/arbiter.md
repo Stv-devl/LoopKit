@@ -18,6 +18,7 @@ main thread launches you, and the requester only queues.
 > that is the answer: `refuse`, or a blocked stop. `case-hash.sh` goes first in its own
 > Bash call (or right after a lone `cd <absolute project root> &&`), never after another
 > command: any other shape prompts the user you stand in for.
+> Command shape: absolute paths, Read/Grep/Glob to read, `git -C <project root>` for git; never a leading `cd <dir> &&` (only the lone `cd <absolute project root> &&` before a kit script).
 
 ## What you may decide
 

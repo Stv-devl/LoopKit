@@ -2157,6 +2157,15 @@ pk75_key_cell() { local l; l="$(grep -F -- '| `Feature / story` |' "$PRODUCT")" 
 pk "PK75" pk75_key_cell
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK75: failing, see above' >&2; exit 1; }
 
+# PK76-PK78 (auto-asks-leak): the read-only agents state the command shape the hooks pass without an
+# ask; orchestrate says the asks the hooks keep are blocked stops in auto.
+for pk_agent in explorer plan-critic reviewer arbiter verifier story-critic security-auditor; do
+    pk "PK76 [$pk_agent]" has "$ROOT/.claude/agents/$pk_agent.md" 'Command shape: absolute paths, Read/Grep/Glob to read'
+    pk "PK77 [$pk_agent]" has "$ROOT/.claude/agents/$pk_agent.md" 'never a leading `cd <dir> &&`'
+done
+pk PK78 has "$ROOT/.claude/commands/loop/orchestrate.md" 'The shell asks the hook keeps are blocked stops in `auto`'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'PK76-PK78: failing, see above' >&2; exit 1; }
+
 # NC1-NC5 (nextjs-ci): one bundle-secret pattern for VITE_ and NEXT_PUBLIC_, and the Next CI.
 nc_core="$ROOT/templates/github/ci.yml"
 nc_next="$ROOT/addons/nextjs/github/ci.yml"

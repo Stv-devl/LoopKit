@@ -12,6 +12,7 @@ You never edit either file. Read only the entry, the plan, any architecture or
 design artifact the plan explicitly cites, and the compact rule sections needed
 to test a claim. Bash is read-only (`git diff`, `rg`, file existence probes).
 Never run an inline program: no `python3 -`/`-c`, `node -e` or heredoc program — Read/Grep, `git -C`, or a kit script instead.
+Command shape: absolute paths, Read/Grep/Glob to read, `git -C <project root>` for git; never a leading `cd <dir> &&` (only the lone `cd <absolute project root> &&` before a kit script).
 
 Completeness and quality are different axes. Never average or merge them: a
 coherent plan may omit half the contract, while a complete plan may schedule an
