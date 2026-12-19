@@ -1,0 +1,110 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "M1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "addons/fastapi/hooks/tdd_py_lib.py",
+      "line": 243,
+      "problem": "read_payload's `json.loads(...) or {}` maps falsy non-object JSON (null, [], 0, false, \"\") to {}, so tdd-freeze/require-red pass silently where the other hooks ask",
+      "scenario": "stdin `null` to tdd-require-red-py.py exits 0 empty; enforce-architecture asks on the same stdin",
+      "regression": false,
+      "status": "new",
+      "closure": "read_payload raises on any non-dict payload; a case feeding `null` to tdd-require-red-py gets ask"
+    },
+    {
+      "id": "M2",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-architecture.py",
+      "line": 33,
+      "problem": "RAW_ASK fallback (also english-comments, no-any-type-py) is always ask, never the auto blocked stop",
+      "scenario": "a crash whose note building raises (pathological __str__, MemoryError) under an auto record prints a plain ask",
+      "regression": false,
+      "status": "new",
+      "closure": "the fallback tries _auto_blocked separately and prints a fixed blocked-stop deny when it holds"
+    },
+    {
+      "id": "M3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/enforce-architecture.py",
+      "line": 43,
+      "problem": "the handler calls _auto_blocked, defined later in the module; a module-level crash before its definition falls back to RAW_ASK",
+      "scenario": "a crash in module code between the handler and _auto_blocked under auto prints a plain ask (latent: that code reads no input)",
+      "regression": false,
+      "status": "new",
+      "closure": "_auto_blocked is defined above _ask_on_crash"
+    },
+    {
+      "id": "M4",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "maintainability",
+      "path": "addons/fastapi/hooks/enforce-backend-layers.py",
+      "line": 48,
+      "problem": "the older fastapi _ask_on_crash copies (enforce-backend-layers, tdd-require-red-py, tdd-freeze-tests-py) have no BaseException fallback and no os.write",
+      "scenario": "an exception inside the handler body prints 'Error in sys.excepthook' and exits 1 (no realistic trigger found)",
+      "regression": false,
+      "status": "new",
+      "closure": "the three fastapi handlers get the same RAW_ASK fallback as the new ones"
+    },
+    {
+      "id": "M5",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/enforce-architecture.py",
+      "line": 72,
+      "problem": "os.environ.get('CLAUDE_PROJECT_DIR', os.getcwd()) evaluates getcwd outside any try in log paths (also no-any-type-py, tdd_py_lib) - pre-existing",
+      "scenario": "a deleted working directory makes decide() raise before writing; the deny becomes the crash ask",
+      "regression": false,
+      "status": "new",
+      "closure": "the log paths read the directory inside their try"
+    },
+    {
+      "id": "M7",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-hooks.sh",
+      "line": 6700,
+      "problem": "DG41 checks ask with no needle; a degraded-config ask in dga-none would satisfy it if configure ever ran first",
+      "scenario": "a reorder making tdd-require-red-py configure before reading leaves DG41 green without the crash path",
+      "regression": false,
+      "status": "new",
+      "closure": "DG41 pins JSONDecodeError as DG40 does"
+    },
+    {
+      "id": "M8",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-hooks.sh",
+      "line": 6683,
+      "problem": "DG34's second check reruns the hook outside pv_expect, uncounted in CASES",
+      "scenario": "the auto probe runs twice and the case count understates the checks",
+      "regression": false,
+      "status": "new",
+      "closure": "DG34 checks both strings on one captured output"
+    },
+    {
+      "id": "M9",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-architecture.py",
+      "line": 154,
+      "problem": "an Edit on a lone-surrogate path judges new_string alone (the documented unreadable-file branch); Node stores such a name with U+FFFD, so the on-disk \"use client\" is not seen",
+      "scenario": "a Next file written via a surrogate path, then edited to add only import \"server-only\", passes checks 4/5 (hardening outside this contract, spec :79)",
+      "regression": false,
+      "status": "new",
+      "closure": "resulting_text retries open() with lone surrogates mapped to U+FFFD"
+    }
+  ]
+}

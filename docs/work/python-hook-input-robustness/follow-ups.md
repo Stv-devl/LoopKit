@@ -1,0 +1,8 @@
+- [correctness] addons/fastapi/hooks/tdd_py_lib.py:243 — read_payload's `json.loads(...) or {}` maps falsy non-object JSON (null, [], 0, false, "") to {}, so tdd-freeze/require-red pass silently where the other hooks ask (minor)
+- [security] .claude/hooks/enforce-architecture.py:33 — RAW_ASK fallback (also english-comments, no-any-type-py) is always ask, never the auto blocked stop (minor)
+- [correctness] .claude/hooks/enforce-architecture.py:43 — the handler calls _auto_blocked, defined later in the module; a module-level crash before its definition falls back to RAW_ASK (minor)
+- [security] addons/fastapi/hooks/enforce-backend-layers.py:48 — the older fastapi _ask_on_crash copies (enforce-backend-layers, tdd-require-red-py, tdd-freeze-tests-py) have no BaseException fallback and no os.write (minor)
+- [correctness] .claude/hooks/enforce-architecture.py:72 — os.environ.get('CLAUDE_PROJECT_DIR', os.getcwd()) evaluates getcwd outside any try in log paths (also no-any-type-py, tdd_py_lib) - pre-existing (minor)
+- [tests] .claude/hooks/test-hooks.sh:6700 — DG41 checks ask with no needle; a degraded-config ask in dga-none would satisfy it if configure ever ran first (minor)
+- [tests] .claude/hooks/test-hooks.sh:6683 — DG34's second check reruns the hook outside pv_expect, uncounted in CASES (minor)
+- [security] .claude/hooks/enforce-architecture.py:154 — an Edit on a lone-surrogate path judges new_string alone (the documented unreadable-file branch); Node stores such a name with U+FFFD, so the on-disk "use client" is not seen (minor)
