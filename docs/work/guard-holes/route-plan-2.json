@@ -1,0 +1,50 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "G27.10 `git add '-x'` is denied today by the add dry-run ('could not confirm': git exits 129, unknown switch x, EGW:737-741) and never reaches the grammar; the plan expects the grammar ask",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "not-fixed",
+      "in_rewritten_section": true,
+      "closure": "G27.10 is pinned to deny `could not confirm` and listed with G27.16/G27.17 in the exceptions note; step 2's 'could not confirm = missing setup file' line names G27.10/G27.17/G27.47 as the known exceptions; the `-x` file stays for G27.11",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Major",
+      "claim": "step 7 checks only the program producing the loose `git` token, never the segments consuming it: `echo 'git add -A' | . /dev/stdin` (or source, awk system(), busybox sh, fish, parallel) becomes inert and passes both hooks with no ask, where enforce-git-workflow.sh asks today",
+      "p1_class": "d",
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": "grammar_git_inert is true only when every segment's program, after PREFIXES, is in a closed inert allow-list (READERS plus cat, wc, head, tail, sort, uniq, true, :, and the for/do/done/in keywords); new pins `echo 'git add -A' | . /dev/stdin`, `| source /dev/stdin`, `| awk '{system($0)}'`, `| busybox sh` keep today's ask; G27.26/27 still pass",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F6", "severity": "Minor",
+      "claim": "G27.47 `git add '[s]rc'` is a dry-run deny 'could not confirm' today and stays so; the -f mutation is observable through G27.46 only",
+      "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true,
+      "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F7", "severity": "Minor",
+      "claim": "the bash side strips `#loose` only as the last line (EGW:2114-2119); `#loose-reader` after it would leave both unstripped and read as git rows",
+      "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true,
+      "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F8", "severity": "Minor",
+      "claim": "the -f rule still lets git apply the glob, so `'src/app/[lang]/x.tsx'` also stages src/app/l/x.tsx etc. if they exist; the dry-run sees every file, no secret leak",
+      "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true,
+      "closure": null, "hook": null, "leg": "claude", "test_path": null
+    }
+  ]
+}

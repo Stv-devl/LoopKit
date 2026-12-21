@@ -1,0 +1,71 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "N1",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 402,
+      "problem": "writes_file only sees tokens made of <>&; shlex groups `>|` (and `)>`, `)>>`, `)&>`) into one token holding | or ), so the clobber redirect and a redirect glued to a subshell write quoted git text to a file while the line stays inert, against the header and plan Vigilance F9 which name `>|`",
+      "scenario": "echo 'git commit -m wip' >| /tmp/s.sh and (echo 'git commit -m wip')>/tmp/s.sh: no decision (asked on main cd374d7); a later bash /tmp/s.sh passes",
+      "regression": false,
+      "status": "new",
+      "closure": "G27 rows echo 'git commit -m wip' >| /tmp/s.sh, echo 'git commit -m wip' 2>/dev/null >|/tmp/s.sh and (echo 'git commit -m wip')>/tmp/s.sh ask `not a plain git call`; G27.26/G27.27/G26.93 still pass"
+    },
+    {
+      "id": "N2",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 405,
+      "problem": "target.isdigit() accepts Unicode digits, so `>&²` counts as an fd dup while bash writes a file named ²",
+      "scenario": "echo 'git commit -m wip' >&² stays inert",
+      "regression": false,
+      "status": "new",
+      "closure": "ASCII-only fd match; a G27 row with >&² asks"
+    },
+    {
+      "id": "N3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 56,
+      "problem": "header says `a digit fd dup` is quiet but only `>&N` is; `<&3`, `>&-` now ask (stricter, never looser)",
+      "scenario": "grep 'git add' f <&3 asks",
+      "regression": false,
+      "status": "new",
+      "closure": "the header names the quiet forms exactly"
+    },
+    {
+      "id": "N4",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/fixtures/_harness/git-guard.jsonl",
+      "line": 970,
+      "problem": "only `>>` is pinned as a write redirect (no row for `>` file, `&>`, `<>`, `>&` file), and no row pins uniq out of INERT",
+      "scenario": "narrowing writes_file to `>>` or re-adding uniq keeps the suite green",
+      "regression": false,
+      "status": "new",
+      "closure": "rows for each write-redirect spelling and for uniq IN OUT ask"
+    },
+    {
+      "id": "N5",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "maintainability",
+      "path": "docs/work/guard-holes/plan.md",
+      "line": 183,
+      "problem": "Files table and steps still say SP1-SP17 and G27.01-G27.51; no step line names where the review cases were added",
+      "scenario": "a reader of the plan misses G27.52+ and SP18-SP19",
+      "regression": false,
+      "status": "new",
+      "closure": "the Files rows and a step line name the review cases"
+    }
+  ]
+}

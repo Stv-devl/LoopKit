@@ -32,6 +32,19 @@ if [[ -z "$COMMAND" ]]; then
     exit 0
 fi
 
+# GUARD_SP_REAL: the session's own scratchpad (hook input `scratchpad_dir`, read apart from the command,
+# which may hold newlines), kept only when it is an absolute, existing directory whose physical path is
+# strictly under the physical /tmp; anything else leaves it empty, so every outside target keeps its ask.
+GUARD_SP_RAW="$(printf '%s' "$INPUT" | jq -r '.scratchpad_dir // empty | strings' 2>/dev/null)" || GUARD_SP_RAW=""
+GUARD_SP_REAL=""
+if [[ "$GUARD_SP_RAW" == /* && -d "$GUARD_SP_RAW" ]]; then
+    GUARD_TMP_REAL="$(cd -P /tmp 2>/dev/null && pwd -P)" || GUARD_TMP_REAL=""
+    GUARD_SP_PHYS="$(cd -P -- "$GUARD_SP_RAW" 2>/dev/null && pwd -P)" || GUARD_SP_PHYS=""
+    if [[ -n "$GUARD_TMP_REAL" && -n "$GUARD_SP_PHYS" && "$GUARD_SP_PHYS" == "$GUARD_TMP_REAL"/* ]]; then
+        GUARD_SP_REAL="$GUARD_SP_PHYS"
+    fi
+fi
+
 # BLANK: the command with each multi-word quoted argument of a kit script turned into `_` (the git guard uses
 # its own `--blank-data-args` mode). The raw floors, SECRET_RE and the source-write segment checks read BLANK; the
 # resolver, --release, the loop-record rules and every other segment check keep `$COMMAND`. Any doubt (a
@@ -810,9 +823,36 @@ guard_is_write_verb() {
         || ( "${2:-}" == mv && "$1" == mv ) ]]
 }
 
-# guard_classify_outside <verb> <target>: a target cwk_guard_rel places outside the project.
+# guard_in_scratchpad <target>: true only when the physical path of an absolute <target> is strictly
+# under GUARD_SP_REAL. The deepest existing ancestor is resolved with `cd -P`; the suffix left holds
+# no `.`/`..` and, being made of names that do not exist, no link. An existing link that is not a
+# directory, a dangling one included, is false.
+guard_in_scratchpad() {
+    local head="$1" rest="" real
+    [[ -n "$GUARD_SP_REAL" && "$head" == /* ]] || return 1
+    while [[ ! -e "$head" && ! -L "$head" ]]; do
+        rest="/${head##*/}$rest"
+        head="${head%/*}"
+        [[ -n "$head" ]] || head=/
+    done
+    [[ "$rest/" != */./* && "$rest/" != */../* ]] || return 1
+    if [[ -d "$head" ]]; then
+        real="$(cd -P -- "$head" 2>/dev/null && pwd -P)" || return 1
+    elif [[ -L "$head" ]]; then
+        return 1
+    else
+        real="$(cd -P -- "${head%/*}" 2>/dev/null && pwd -P)" || return 1
+        real="$real/${head##*/}"
+    fi
+    real="${real%/}$rest"
+    [[ "$real" == "$GUARD_SP_REAL"/* ]]
+}
+
+# guard_classify_outside <verb> <target> [glob 1]: a target cwk_guard_rel places outside the project.
 # /dev/null passes; an fd alias asks when the tokenizer's `fd-bound` rows bind its fd (/dev/stdin
-# is never exempt); a /tmp target passes, but for rm-r, flag-r and cfg; anything else asks. A
+# is never exempt); a /tmp target passes, but for rm-r, flag-r and cfg; a cfg or flag-r target
+# strictly under the session's own scratchpad passes (guard_in_scratchpad), never a glob target (it
+# arrives as its folder, and a match may be a link out); anything else asks. A
 # /tmp path a link made in this call may reach is already a `?link:` row (shell_targets.py).
 guard_classify_outside() {
     local verb="$1" target="$2" fd=""
@@ -833,6 +873,7 @@ guard_classify_outside() {
         && [[ "$target" == /tmp || "$target" == /tmp/* ]]; then
         return 0
     fi
+    [[ ( "$verb" == cfg || "$verb" == flag-r ) && "${3:-0}" != 1 ]] && guard_in_scratchpad "$target" && return 0
     [[ -n "$GUARD_ASK_O" ]] || GUARD_ASK_O="$target by $verb"
     return 0
 }
@@ -911,7 +952,7 @@ guard_classify() {
         return 0
     fi
     if ! rel="$(cwk_guard_rel "$target")"; then
-        [[ "$verb" == into || "$verb" == mkdir ]] || guard_classify_outside "$verb" "$target"
+        [[ "$verb" == into || "$verb" == mkdir ]] || guard_classify_outside "$verb" "$target" "$((1 - plain))"
         return 0
     fi
     if cwk_installed && guard_kit_code "$verb" "$target" "$rel" "$((1 - plain))"; then

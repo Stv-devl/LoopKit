@@ -176,7 +176,7 @@
 {"id":"G14.95","verdict":"ask","command":"git commit -m 'a\\b'","reason":"not a plain git call"}
 {"id":"G14.96","verdict":"ask","command":"git commit -m -n","reason":"not a plain git call"}
 {"id":"G14.17","verdict":"ask","command":"git add src/x.ts;","reason":"not a plain git call"}
-{"id":"G14.18","verdict":"ask","command":"git add 'src/x.ts'","reason":"not a plain git call"}
+{"id":"G14.18","verdict":"pass","command":"git add 'src/x.ts'"}
 {"id":"G14.19","verdict":"ask","command":"git add src/x.ts # c","reason":"not a plain git call"}
 {"id":"G14.37","verdict":"ask","command":"git add src/x.ts --","reason":"not a plain git call"}
 {"id":"G14.38","verdict":"ask","command":"git add -v src/x.ts","reason":"not a plain git call"}
@@ -216,7 +216,7 @@
 {"id":"G14.43","verdict":"ask","command":"git commit -m x --amend && echo y","reason":"uses --amend"}
 {"id":"G14.26","verdict":"pass","command":"git log --grep \"git add\""}
 {"id":"G14.69","verdict":"pass","command":"git diff src/commit.ts"}
-{"id":"G14.70","verdict":"ask","command":"git worktree add ../x","reason":"not a plain git call"}
+{"id":"G14.70","verdict":"ask","command":"git worktree add ../x","reason":"creates a git worktree or adds a remote"}
 {"id":"G14.71","verdict":"ask","command":"/usr/bin/git add -A","reason":"not a plain git call"}
 {"id":"G14.72","verdict":"ask","command":"git$x add -A","reason":"not a plain git call"}
 {"id":"G14.27","verdict":"pass","command":"git status && git diff --stat && git log -1"}
@@ -348,7 +348,7 @@
 {"id":"G16.076","verdict":"pass","command":"git branch -d feat/x"}
 {"id":"G16.077","verdict":"pass","command":"git checkout main"}
 {"id":"G16.078","verdict":"pass","command":"git wa .claude/worktrees/x -b feat/x"}
-{"id":"G16.079","verdict":"ask","command":"git worktree add .claude/worktrees/x -b feat/x","reason":"not a plain git call"}
+{"id":"G16.079","verdict":"ask","command":"git worktree add .claude/worktrees/x -b feat/x","reason":"creates a git worktree or adds a remote"}
 {"id":"G16.080","verdict":"ask","command":"git -C . clean -fdx","reason":"untracked files"}
 {"id":"G16.081","verdict":"ask","command":"git -C . -c clean.requireForce=false clean -dx","reason":"untracked files"}
 {"id":"G16.082","verdict":"ask","command":"git -C . reset --hard","reason":"--hard"}
@@ -477,7 +477,7 @@
 {"id":"G17.72","verdict":"pass","command":"git fetch -p"}
 {"id":"G17.73","verdict":"pass","command":"git fetch --tags"}
 {"id":"G17.74","verdict":"ask","command":"git fetch . +main:refs/heads/feat/x","reason":"local branch"}
-{"id":"G17.75","verdict":"ask","command":"git worktree add .claude/worktrees/../../x -b y","reason":"not a plain git call"}
+{"id":"G17.75","verdict":"ask","command":"git worktree add .claude/worktrees/../../x -b y","reason":"creates a git worktree or adds a remote"}
 {"id":"G17.76","verdict":"ask","command":"git fetch origin -- +main:refs/heads/x","reason":"local branch"}
 {"id":"G17.77","verdict":"ask","command":"git fetch origin main --refmap '+refs/heads/*:refs/heads/*'","reason":"local branch"}
 {"id":"G17.78","verdict":"ask","command":"git fetch -v origin main:x","reason":"local branch"}
@@ -666,9 +666,9 @@
 {"id":"G22.113","verdict":"ask","setup":"lpassets","command":"git push origin refs/heads/pr-assets:refs/heads/main","reason":"pushes to a remote"}
 {"id":"G22.114","verdict":"ask","setup":"lpassets","command":"git push origin refs/heads/pr-assets2","reason":"pushes to a remote"}
 {"id":"G22.115","verdict":"deny","setup":"lpwtignored","command":"git worktree add .claude/worktrees/x -b feat/x2 main","reason":".gitignore"}
-{"id":"G22.115.2","verdict":"ask","setup":"lp","command":"git worktree add .claude/worktrees/x -b feat/x2 main","reason":"not a plain git call"}
-{"id":"G22.116","verdict":"ask","setup":"lpwtignored","command":"git worktree add .claude/worktrees/x-base main","reason":"not a plain git call"}
-{"id":"G22.117","verdict":"ask","setup":"lpwttracked","command":"git worktree add .claude/worktrees/x -b feat/x2 main","reason":"not a plain git call"}
+{"id":"G22.115.2","verdict":"ask","setup":"lp","command":"git worktree add .claude/worktrees/x -b feat/x2 main","reason":"creates a git worktree or adds a remote"}
+{"id":"G22.116","verdict":"ask","setup":"lpwtignored","command":"git worktree add .claude/worktrees/x-base main","reason":"creates a git worktree or adds a remote"}
+{"id":"G22.117","verdict":"ask","setup":"lpwttracked","command":"git worktree add .claude/worktrees/x -b feat/x2 main","reason":"creates a git worktree or adds a remote"}
 {"id":"G22.118","verdict":"ask","setup":"lpassetsother","command":"git push origin refs/heads/pr-assets","reason":"pushes to a remote"}
 {"id":"G22.119","verdict":"ask","setup":"lpassetsrel","command":"git push origin refs/heads/pr-assets","reason":"pushes to a remote"}
 {"id":"G22.120","verdict":"ask","setup":"lpassetstag","command":"git push origin refs/heads/pr-assets","reason":"pushes to a remote"}
@@ -684,7 +684,7 @@
 {"id":"G22.126","verdict":"ask","setup":"lpassetspath","command":"git push origin refs/heads/pr-assets","reason":"pushes to a remote"}
 {"id":"G22.127","verdict":"allow","setup":"lpassetstwo","command":"git push origin refs/heads/pr-assets","reason":"pr-assets"}
 {"id":"G22.128","verdict":"deny","setup":"lpwtignored","command":"git -C __FEAT_TREE__ worktree add .claude/worktrees/x -b feat/x2 main","reason":"kit-track.py fork"}
-{"id":"G22.129","verdict":"ask","setup":"lpwttracked","command":"git -C __FEAT_TREE__ worktree add .claude/worktrees/x -b feat/x2 main","reason":"not a plain git call"}
+{"id":"G22.129","verdict":"ask","setup":"lpwttracked","command":"git -C __FEAT_TREE__ worktree add .claude/worktrees/x -b feat/x2 main","reason":"creates a git worktree or adds a remote"}
 {"id":"G22.130","verdict":"deny","setup":"lpwtignored","command":"git worktree add -b feat/x2 .claude/worktrees/x main","reason":"kit-track.py fork"}
 {"id":"G22.131","verdict":"deny","setup":"lpwtignored","command":"git worktree add __FEAT_TREE__/.claude/worktrees/x -b feat/x2 main","reason":"kit-track.py fork"}
 {"id":"G22.132","verdict":"deny","setup":"lpwtignored","command":"git -C __FEAT_TREE__ worktree add -b feat/x2 .claude/worktrees/x main","reason":"kit-track.py fork"}
@@ -723,7 +723,7 @@
 {"id":"G24.05","verdict":"ask","command":"git status && git commit -m x","reason":"not a plain git call"}
 {"id":"G24.06","verdict":"ask","command":"git switch main","reason":"not a plain git call"}
 {"id":"G24.07","verdict":"ask","command":"git ci -m x","reason":"not a plain git call"}
-{"id":"G24.08","verdict":"ask","command":"git status && git worktree add ../x","reason":"not a plain git call"}
+{"id":"G24.08","verdict":"ask","command":"git status && git worktree add ../x","reason":"creates a git worktree or adds a remote"}
 {"id":"G24.09","verdict":"ask","command":"git -C __FEAT_TREE__ commit -m y && git status","reason":"not a plain git call"}
 {"id":"G24.10","verdict":"ask","command":"echo $(git commit -m x)","reason":"not a plain git call"}
 {"id":"G24.11","verdict":"ask","command":"eval \"git commit -m x\"","reason":"not a plain git call"}
@@ -914,5 +914,72 @@
 {"id":"G26.90","verdict":"ask","command":"grep 'git push origin x' f >& r.sh; sh r.sh","reason":"pushes to a remote"}
 {"id":"G26.91","verdict":"deny","command":"grep -n 'git add' f; git add -A","reason":"unreadable git add"}
 {"id":"G26.92","verdict":"ask","command":"python3 .claude/hooks/kit-health.py x \"a \\\\$_ git push origin x\"","reason":"pushes to a remote"}
-{"id":"G26.93","verdict":"ask","command":"grep -n 'git add' ~/f","reason":"let the user decide"}
+{"id":"G26.93","verdict":"pass","command":"grep -n 'git add' ~/f"}
 {"id":"G26.94","verdict":"ask","command":"echo 'git push origin main' >&²","reason":"pushes to a remote"}
+{"id":"G27.01","verdict":"pass","setup":"nextjs","command":"git add \"src/app/[lang]/layout.tsx\""}
+{"id":"G27.02","verdict":"pass","setup":"nextjs","command":"git add 'src/app/[lang]/layout.tsx'"}
+{"id":"G27.03","verdict":"pass","setup":"nextjs","command":"git add -- ':(literal)src/app/[lang]/layout.tsx'"}
+{"id":"G27.04","verdict":"pass","setup":"nextjs","command":"git -C __FEAT_TREE__ add 'src/app/[slug]/x.tsx'"}
+{"id":"G27.05","verdict":"pass","setup":"nextjs","command":"git add 'src/a.ts' \"src/app/[lang]/page.tsx\" src/b.ts"}
+{"id":"G27.06","verdict":"ask","setup":"nextjs","command":"git add 'src'","reason":"not a plain git call"}
+{"id":"G27.07","verdict":"ask","setup":"nextjs","command":"git add ':(literal)src'","reason":"not a plain git call"}
+{"id":"G27.08","verdict":"ask","setup":"nextjs","command":"git add 'src/../src/x.ts'","reason":"not a plain git call"}
+{"id":"G27.09","verdict":"ask","setup":"nextjs","command":"git add ':(literal)src/../src/x.ts'","reason":"not a plain git call"}
+{"id":"G27.10","verdict":"deny","setup":"nextjs","command":"git add '-x'","reason":"could not confirm"}
+{"id":"G27.11","verdict":"ask","setup":"nextjs","command":"git add -- ':(literal)-x'","reason":"not a plain git call"}
+{"id":"G27.12","verdict":"ask","setup":"nextjs","command":"git add ':(glob)src/*.ts'","reason":"not a plain git call"}
+{"id":"G27.13","verdict":"ask","setup":"nextjs","command":"git add ':!src/x.ts'","reason":"not a plain git call"}
+{"id":"G27.14","verdict":"ask","setup":"nextjs","command":"git add ':(exclude)src/x.ts'","reason":"not a plain git call"}
+{"id":"G27.15","verdict":"ask","setup":"nextjs","command":"git add 'src/a b.ts'","reason":"not a plain git call"}
+{"id":"G27.16","verdict":"deny","setup":"nextjs","command":"git add 'src/$x.ts'","reason":"hides what it stages"}
+{"id":"G27.17","verdict":"deny","setup":"nextjs","command":"git add \"src/x\\\".ts\"","reason":"could not confirm"}
+{"id":"G27.18","verdict":"deny","setup":"secrets","command":"git add ':(literal).env.local'","reason":".env.local"}
+{"id":"G27.19","verdict":"deny","setup":"secrets","command":"git add '.env.local'","reason":".env.local"}
+{"id":"G27.45","verdict":"deny","setup":"nextjs","command":"git add 'src/a`b.ts'","reason":"hides what it stages"}
+{"id":"G27.46","verdict":"ask","setup":"nextjs","command":"git add 'src/[ab].ts'","reason":"not a plain git call"}
+{"id":"G27.47","verdict":"deny","setup":"nextjs","command":"git add '[s]rc'","reason":"could not confirm"}
+{"id":"G27.20","verdict":"ask","command":"git worktree add ../x feat/y","reason":"creates a git worktree or adds a remote"}
+{"id":"G27.21","verdict":"ask","command":"git remote add up https://example.invalid/r.git","reason":"creates a git worktree or adds a remote"}
+{"id":"G27.22","verdict":"ask","command":"git -C __FEAT_TREE__ worktree add .claude/worktrees/x -b feat/x main","reason":"creates a git worktree or adds a remote"}
+{"id":"G27.23","verdict":"ask","command":"git remote add origin https://example.invalid/r.git && git remote -v","reason":"creates a git worktree or adds a remote"}
+{"id":"G27.24","verdict":"pass","command":"git remote remove up"}
+{"id":"G27.25","verdict":"pass","command":"git worktree list"}
+{"id":"G27.26","verdict":"pass","command":"for s in a b; do echo $s; done; grep -c 'git add' log.txt"}
+{"id":"G27.27","verdict":"pass","command":"echo $HOME; grep -n \"git commit\" notes.md"}
+{"id":"G27.28","verdict":"deny","command":"for f in a b; do git add $f; done","reason":"hides what it stages"}
+{"id":"G27.29","verdict":"deny","command":"echo $(git add x)","reason":"could not confirm what this stages"}
+{"id":"G27.30","verdict":"deny","command":"bash -c 'git add $x'","reason":"hides what it stages"}
+{"id":"G27.31","verdict":"deny","command":"'git' add $x","reason":"hides what it stages"}
+{"id":"G27.32","verdict":"deny","command":"echo git add $x","reason":"unreadable git add"}
+{"id":"G27.33","verdict":"deny","command":"eval \"git add $x\"","reason":"hides what it stages"}
+{"id":"G27.34","verdict":"deny","command":"env git add $x","reason":"hides what it stages"}
+{"id":"G27.35","verdict":"deny","command":"command git add $f","reason":"hides what it stages"}
+{"id":"G27.36","verdict":"pass","command":"$GIT add x"}
+{"id":"G27.37","verdict":"ask","command":"x='git add'; $x f","reason":"not a plain git call"}
+{"id":"G27.38","verdict":"ask","command":"python3 k.py --summary \"env -S'git commit' without \\$ ok\"","reason":"not a plain git call"}
+{"id":"G27.39","verdict":"ask","command":"grep 'git add' log.txt; echo $(date)","reason":"not a plain git call"}
+{"id":"G27.40","verdict":"ask","command":"bash -c \"git commit -m $m\"","reason":"not a plain git call"}
+{"id":"G27.41","verdict":"ask","command":"echo $x | xargs sh -c 'git commit -m y'","reason":"not a plain git call"}
+{"id":"G27.42","verdict":"ask","command":"flock /tmp/l -c 'git commit -m y'; echo $x","reason":"not a plain git call"}
+{"id":"G27.43","verdict":"ask","command":"su -c 'git commit -m y' me","reason":"not a plain git call"}
+{"id":"G27.44","verdict":"ask","command":"sed 'e git commit -m y' f; echo $x","reason":"not a plain git call"}
+{"id":"G27.48","verdict":"ask","command":"echo 'git add -A' | . /dev/stdin","reason":"not a plain git call"}
+{"id":"G27.49","verdict":"ask","command":"echo 'git add -A' | source /dev/stdin","reason":"not a plain git call"}
+{"id":"G27.50","verdict":"ask","command":"echo 'git add -A' | awk '{system($0)}'","reason":"not a plain git call"}
+{"id":"G27.51","verdict":"ask","command":"echo 'git add -A' | busybox sh","reason":"not a plain git call"}
+{"id":"G27.52","verdict":"ask","command":"echo 'git commit -m wip' >> /tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.53","verdict":"ask","command":"echo 'git commit -m x' | sort -o /tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.54","verdict":"ask","command":"grep -h 'git add -A' notes.log | sort -S 1 --compress-program=sh","reason":"not a plain git call"}
+{"id":"G27.55","verdict":"ask","command":"rg --pre=sh 'git add' notes.log","reason":"not a plain git call"}
+{"id":"G27.56","verdict":"ask","command":"rg --hostname-bin=sh 'git add' notes.log","reason":"not a plain git call"}
+{"id":"G27.57","verdict":"ask","command":"rg '--pre=git' -e $x commit","reason":"not a plain git call"}
+{"id":"G27.58","verdict":"ask","command":"echo $HOME; grep -n 'git add \\$x' log.txt","reason":"not a plain git call"}
+{"id":"G27.59","verdict":"ask","command":"echo $HOME; grep -n 'git add x$' log.txt","reason":"not a plain git call"}
+{"id":"G27.60","verdict":"ask","command":"echo 'git commit -m wip' >| /tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.61","verdict":"ask","command":"echo 'git commit -m wip' 2>/dev/null >|/tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.62","verdict":"ask","command":"(echo 'git commit -m wip')>/tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.63","verdict":"ask","command":"echo 'git commit -m wip' > /tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.64","verdict":"ask","command":"echo 'git commit -m wip' &> /tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.65","verdict":"ask","command":"echo 'git commit -m wip' <> /tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.66","verdict":"ask","command":"echo 'git commit -m wip' >& /tmp/s.sh","reason":"not a plain git call"}
+{"id":"G27.67","verdict":"ask","command":"echo 'git commit -m wip' >&²","reason":"not a plain git call"}
