@@ -41,14 +41,22 @@
 #          update-head-ok, an alias's worktree add outside .claude/worktrees/;
 #          deny a checkout/restore that rewrites a test-first module or a test
 #   pass → a git call whose subcommand (alias resolved) is add, stage, commit
-#          or switch passes only as one whole strict form (`grammar_strict`);
+#          or switch passes only as one whole strict form (`grammar_strict`;
+#          add takes bare paths, or one-quoted paths that may hold `[`/`]` and
+#          a `:(literal)` prefix: brackets without it need that exact file);
 #          anything else asks, as the last decision. When the parsed calls are
 #          uncertain (a call that is not read-only, a `-c` value, a hidden
 #          or unread call), the words `git` and add/stage/commit/switch
 #          trigger it, read on BLANK: on a flat line the quoted text of a
 #          reader or of a kit script's arguments is blanked first, so a
 #          `grep -n 'git add' f` is data. The parser keeps the denies and the
-#          specific asks; it never decides a pass for such a call.
+#          specific asks; it never decides a pass for such a call. One
+#          exception, `grammar_git_inert`: every segment is a closed-list
+#          program (grep, jq, echo, printf, cat, wc, head, tail, true, `:`,
+#          loop keywords), none redirects but quietly (`<`, `<<<`, anything to
+#          /dev/null, `>&N` with ASCII digits; any other token of `();<>|&`
+#          holding `<` or `>` writes), and each `git` sits in a quoted word of its own with no
+#          `$`, backtick or `\`: that call does not ask.
 #
 # When its parser cannot be trusted (python3 missing or failing, no end
 # marker, a top-level parse failure) or a call holds more than 50 git calls,
@@ -96,7 +104,8 @@
 #     On a flat line a reader's or kit call's quoted text (`$` included) is blanked before this
 #     reading; the `\` rule inside single quotes (`blank_has_live_special`) is unchanged.
 #   - text a reader wrote to a file in an EARLIER Bash call and a later call runs is not followed
-#     (write redirects are refused within one line); nor is a shell alias or function named like a
+#     (within one line a write redirect or a writer option such as `sort -o` makes the line not
+#     inert, so the word test asks); nor is a shell alias or function named like a
 #     reader in the user's profile, nor a file named by a glob.
 #     Deliberate limit: a variable set OUTSIDE the quotes and expanded inside a re-parsed quoted
 #     text behind a wrapper (`G=git sudo sh -c '$G commit'`) is not seen.
@@ -191,6 +200,7 @@ ask() {
 
 PUSH_REASON="This pushes to a remote. Present the branch, the remote and what is being pushed, then let the user decide."
 FORCE_REASON="This is a FORCE push: it overwrites remote history and can destroy commits other people have. Say which branch and why a normal push will not do, then let the user decide."
+WORKTREE_REMOTE_REASON="This creates a git worktree or adds a remote (git worktree add / git remote add): it changes the repository's layout, so the user decides. Show the exact call, then let the user decide."
 commit_reason() { printf '%s' "BLOCKED: never commit on '$1'.\\n\\nBranch first, then commit:\\n  git switch -c feat/<scope>   (or fix/, chore/)\\n\\n'$1' only ever receives merges, and a merge needs the user's go-ahead. A loop track already carries its feat/<slug> branch — use that one. Convention: .claude/agents/github.md"; }
 ADD_HIDDEN_REASON="BLOCKED: this git add hides what it stages (\$, \$(…), backtick, pathspec file or git options). Name the paths literally, in a plain \`git add <paths>\`."
 ADD_UNREADABLE_REASON="BLOCKED: unreadable git add — the hook could not read this call (a wrapper such as timeout, stdbuf or xargs, a cd before it, another command before it, or a parse failure). Run \`git add <paths>\` alone, as its own call, with literal paths (\`git -C <tree> add …\` for another tree)."
@@ -290,6 +300,7 @@ TEMPLATE_KEEP = re.compile(r"^\.env(\..+)?\.(" + "|".join(
     re.escape(word.replace("\\", "")) for word in (sys.argv[5] if len(sys.argv) > 5 else "").split("|")
     if word) + r")$") if len(sys.argv) > 5 and sys.argv[5] else re.compile(r"(?!)")
 REDIRECT_CHARS = set("<>&")
+PUNCT_CHARS = set("();<>|&\n")
 HEREDOC = re.compile(r"(?<!<)<<(-?)[ \t]*['\"]?([A-Za-z0-9_.-]+)['\"]?")
 COMMIT = {
     "dangerous": {"amend": "--amend", "no-verify": "--no-verify", "all": "--all",
@@ -380,8 +391,23 @@ MAX_ALIAS_HOPS = 5
 LOST_UNCOMMITTED = "every uncommitted change there is lost, and no commit or stash holds it"
 rows = []
 state = {"capped": False, "unread": False, "deadline": None, "cd": False, "prior": False,
-         "builtins": None, "common": {}, "cd_dirs": set(), "cd_unread": False, "loose": False}
+         "builtins": None, "common": {}, "cd_dirs": set(), "cd_unread": False, "loose": False,
+         "loose_reader": False, "inert": True}
 LOOSE_TOKEN = re.compile(r"(^|[^A-Za-z0-9_])git[ \t]")
+READERS = {"grep", "jq", "echo", "printf"}
+INERT = READERS | {"cat", "wc", "head", "tail", "true", ":", "for", "in", "done"}
+
+
+def writes_file(seg):
+    """True when a redirect in `seg` can write: only `<`, `<<<`, anything to `/dev/null` and `>&N` (ASCII digits) are quiet."""
+    for k, tok in enumerate(seg):
+        if not tok or not set(tok) <= PUNCT_CHARS or not set(tok) & set("<>"):
+            continue
+        target = seg[k + 1] if k + 1 < len(seg) else ""
+        if tok in ("<", "<<<") or target == "/dev/null" or (tok == ">&" and re.fullmatch(r"[0-9]+", target)):
+            continue
+        return True
+    return False
 
 
 def strip_comments(text):
@@ -1898,6 +1924,8 @@ def walk(text, base, depth):
         i = 0
         while i < len(seg) and (seg[i] in PREFIXES or is_assignment(seg[i])):
             i += 1
+        if depth > 0 or i >= len(seg) or seg[i] not in INERT or writes_file(seg[i:]):
+            state["inert"] = False
         if i >= len(seg):
             pending = any(is_assignment(t) for t in seg)
             if pending:
@@ -1950,9 +1978,13 @@ def walk(text, base, depth):
             parse_git(seg, i + 1, base, [t for t in seg[:i] if is_assignment(t)])
         elif any(t == "git" or t.endswith("/git") for t in seg[i + 1:]):
             state["unread"] = True
-        elif os.path.basename(prog).endswith("git") or os.path.basename(prog).startswith("git-") \
-                or any(LOOSE_TOKEN.search(t) for t in seg[i:]):
+        elif os.path.basename(prog).endswith("git") or os.path.basename(prog).startswith("git-"):
             state["loose"] = True
+        elif any(LOOSE_TOKEN.search(t) for t in seg[i:]):
+            if os.path.basename(prog) in READERS:
+                state["loose_reader"] = True
+            else:
+                state["loose"] = True
     if pending:
         state["prior"] = True
 
@@ -2094,7 +2126,11 @@ else:
     if state["capped"]:
         out.extend(fallback_rows(sys.argv[1], base_dir, strict=True))
         out.extend(raw_rows(sys.argv[1], base_dir) + ["UNPARSABLE"])
-if state["loose"]:
+if state["inert"] and not failed:
+    out.append("#all-inert")
+if state["loose_reader"] and not state["loose"]:
+    out.append("#loose-reader")
+if state["loose"] or state["loose_reader"]:
     out.append("#loose")
 out.append(f"#end\t{len(out)}")
 print("\n".join(out))
@@ -2106,18 +2142,23 @@ PY
 PARSE_FAILED=0
 PARSE_TRUSTED=0
 GIT_LOOSE=0
+GIT_LOOSE_READER=0
+GIT_ALL_INERT=0
 cwk_tdd_load || true
 if command -v python3 >/dev/null 2>&1 && PARSED=$(parse_segments "$COMMAND" "$BASE_DIR") \
    && [[ "${PARSED##*$'\n'}" =~ ^#end$'\t'[0-9]+$ ]]; then
     PARSE_TRUSTED=1
     if [[ "$PARSED" == *$'\n'* ]]; then PARSED="${PARSED%$'\n'*}"; else PARSED=""; fi
-    if [[ "$PARSED" == "#loose" ]]; then
-        GIT_LOOSE=1
-        PARSED=""
-    elif [[ "$PARSED" == *$'\n#loose' ]]; then
-        GIT_LOOSE=1
-        PARSED="${PARSED%$'\n#loose'}"
-    fi
+    while :; do
+        marker="${PARSED##*$'\n'}"
+        case "$marker" in
+            '#loose') GIT_LOOSE=1 ;;
+            '#loose-reader') GIT_LOOSE_READER=1 ;;
+            '#all-inert') GIT_ALL_INERT=1 ;;
+            *) break ;;
+        esac
+        if [[ "$PARSED" == *$'\n'* ]]; then PARSED="${PARSED%$'\n'*}"; else PARSED=""; fi
+    done
 else
     PARSED=""
     PARSE_FAILED=1
@@ -2708,9 +2749,57 @@ grammar_uncertain() {
     printf '%s\n' "$PARSED" | awk -F'\t' '$1 ~ /^\?/ { found = 1 } END { exit !found }'
 }
 
+# True when every `git` word is data handed to an inert program: each segment's program is on the
+# closed INERT allow-list (`#all-inert`), a loose token came only from a reader's argument, no `?` or
+# UNPARSABLE row, and the raw text holds no CR, newline, `<<`, `\`, backtick, `$(`, `$[`, `${`, `$'`,
+# `$"`, `<(`, `>(`, `((`, word-start `#` or unclosed quote outside single quotes. Each `git` sits in a
+# quoted word of its own with no `$`, backtick or `\` in it, never bare; anything unread returns false.
+grammar_git_inert() {
+    [[ "$PARSE_TRUSTED" -eq 1 && "$PARSE_FAILED" -ne 1 && "$GIT_ALL_INERT" -eq 1 ]] || return 1
+    [[ "$GIT_LOOSE" -eq 0 || "$GIT_LOOSE_READER" -eq 1 ]] || return 1
+    [[ "$COMMAND" != *[$'\r\n']* && "$COMMAND" != *'<<'* ]] || return 1
+    printf '%s\n' "$PARSED" | awk -F'\t' '$1 ~ /^\?/ || $1 == "UNPARSABLE" { f = 1 } END { exit f }' || return 1
+    printf '%s' "$COMMAND" | LC_ALL=C awk '
+    function sep(ch) { return ch == "" || ch == " " || ch == "\t" || ch == ";" || ch == "&" || ch == "|" || ch == "(" || ch == ")" || ch == "<" || ch == ">" }
+    BEGIN { q = ""; prev = ""; bad = 0; span = ""; bare = ""; closed = 0 }
+    {
+        n = length($0)
+        for (i = 1; i <= n && !bad; i++) {
+            c = substr($0, i, 1); nx = substr($0, i + 1, 1)
+            if (q != "") {
+                if (c == q) {
+                    if (tolower(span) ~ /git/ && span ~ /[$`\\]/) bad = 1
+                    q = ""; closed = 1; bare = bare " "
+                } else {
+                    if (q == "\"" && (c == "\\" || c == "`" || (c == "$" && (nx == "(" || nx == "[")))) bad = 1
+                    span = span c
+                }
+            } else {
+                if (closed && !sep(c)) bad = 1
+                closed = 0
+                if (c == "\\" || c == "`") bad = 1
+                else if (c == "$" && (nx == "(" || nx == "[" || nx == "{" || nx == "\047" || nx == "\"")) bad = 1
+                else if ((c == "<" || c == ">") && nx == "(") bad = 1
+                else if (c == "(" && nx == "(") bad = 1
+                else if (c == "#" && sep(prev)) bad = 1
+                else if (c == "\047" || c == "\"") {
+                    if (!sep(prev)) bad = 1
+                    q = c; span = ""
+                } else bare = bare c
+            }
+            prev = c
+        }
+    }
+    END {
+        if (bad || q != "") exit 1
+        if (tolower(bare) ~ /git([^a-z0-9_]|$)/) exit 1
+        exit 0
+    }'
+}
+
 # The grammar ask fires on a parsed git call whose effective subcommand is add,
 # stage, commit or switch, and on the word test whenever the parsed calls are
-# uncertain (a call that is not read-only counts as uncertain).
+# uncertain (a call that is not read-only counts as uncertain) and not inert.
 grammar_triggered() {
     local sub dir rest
     while IFS=$'\t' read -r sub dir rest; do
@@ -2720,7 +2809,7 @@ grammar_triggered() {
             add|stage|commit|switch) return 0 ;;
         esac
     done <<< "$PARSED"
-    grammar_uncertain && grammar_words
+    grammar_uncertain && ! grammar_git_inert && grammar_words
 }
 
 grammar_value_ok() {
@@ -2734,11 +2823,25 @@ grammar_add_ok() {
         grammar_value_ok "$dir" || return 1
         if [[ "$dir" == /* ]]; then tree="$dir"; else tree="$BASE_DIR/$dir"; fi
     fi
+    local quoted literal
     read -r -a paths <<< "$2"
     for path in "${paths[@]}"; do
+        quoted=0 literal=0
+        if [[ ${#path} -ge 2 && ( "$path" == \'*\' || "$path" == \"*\" ) ]]; then
+            path="${path:1:${#path}-2}"
+            quoted=1
+        fi
+        if [[ "$quoted" -eq 1 && "$path" == ':(literal)'* ]]; then
+            path="${path#':(literal)'}"
+            literal=1
+        fi
+        [[ -n "$path" ]] || return 1
         grammar_value_ok "$path" || return 1
         if [[ "$path" == /* ]]; then full="$path"; else full="$tree/$path"; fi
         [[ -d "$full" ]] && return 1
+        if [[ "$literal" -eq 0 && ( "$path" == *'['* || "$path" == *']'* ) ]]; then
+            [[ -f "$full" ]] || return 1
+        fi
     done
     return 0
 }
@@ -2747,7 +2850,9 @@ grammar_strict() {
     local text="$1"
     local safe='[A-Za-z0-9._/@+-]+' word='[A-Za-z0-9._/@+:-]+' branch='[A-Za-z0-9._/-]+'
     local double='"[^"$`\\]+"' single="'[^'\$\`\\\\]+'"
-    local add_form="^git( -C ($safe))? (add|stage)( --)?(( $safe)+)\$"
+    local qchars='[][A-Za-z0-9._/@+-]+'
+    local qpath="'(:\\(literal\\))?${qchars}'|\"(:\\(literal\\))?${qchars}\""
+    local add_form="^git( -C ($safe))? (add|stage)( --)?(( ($safe|$qpath))+)\$"
     local commit_form="^git( -C ($safe))? commit -m ($double|$single|$word)\$"
     local switch_form="^git switch -c ($branch)\$"
     local switch_start_form="^git switch -c ($branch) ($branch)\$"
@@ -2770,6 +2875,23 @@ grammar_strict() {
     else
         return 1
     fi
+}
+
+# True when the call creates a worktree or adds a remote: a parsed row whose raw
+# subcommand (never an alias) is worktree or remote, `worktree add` / `remote add`
+# on BLANK_NORM, and no add, stage, commit or switch call whose ask must name it.
+grammar_layout_add() {
+    local sub dir rest raw=0
+    while IFS=$'\t' read -r sub dir rest; do
+        [[ -z "$sub" || "$sub" == '?'* || "$sub" == UNPARSABLE ]] && continue
+        [[ "$sub" == worktree || "$sub" == remote ]] && raw=1
+        effective_sub "$sub" "$dir"
+        case "$EFF_SUB" in
+            add|stage|commit|switch) return 1 ;;
+        esac
+    done <<< "$PARSED"
+    [[ "$raw" -eq 1 ]] || return 1
+    [[ "$BLANK_NORM" =~ (^|[^A-Za-z0-9_-])(worktree|remote)[[:space:]]+add($|[^A-Za-z0-9_-]) ]]
 }
 
 grammar_decide() {
@@ -2805,6 +2927,7 @@ grammar_decide() {
         fi
         return 0
     fi
+    grammar_layout_add && ask "$WORKTREE_REMOTE_REASON"
     ask "This is not a plain git call: only \`git add <paths>\`, \`git commit -m \"<one line>\"\`, \`git switch -c <branch>\` and \`git switch -c <branch> <local branch>\` run without a prompt, each alone in its call. Show the exact call, then let the user decide."
 }
 

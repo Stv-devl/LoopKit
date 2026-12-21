@@ -1,0 +1,25 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {
+      "id": "F5",
+      "severity": "Major",
+      "claim": "step 7 checks only the program producing the loose `git` token, never the segments consuming it (`echo 'git add -A' | . /dev/stdin`); proposed answer written: INERT allow-list on every segment, pins G27.48-G27.51, awaiting the user's arbitration",
+      "p1_class": "d",
+      "kind": "interpretation",
+      "status": "not-fixed",
+      "in_rewritten_section": true,
+      "closure": "grammar_git_inert is true only when every segment's program, after PREFIXES, is in the closed INERT allow-list; G27.48-G27.51 keep today's ask; G27.26/27 still pass",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F9", "severity": "Minor",
+      "claim": "segments() splits on `<`/`>`, so a redirection target (`2>/dev/null`) and PREFIXES-only segments (`then`, `{`, `}`) are not covered by step 7b's INERT rule: read literally they keep today's ask (stricter, never looser)",
+      "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true,
+      "closure": null, "hook": null, "leg": "claude", "test_path": null
+    }
+  ]
+}

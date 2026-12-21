@@ -1,0 +1,32 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "G1",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 404,
+      "problem": "a separator glued to a /dev/null redirect (`|>`, `;>`, `&&>`, `||>`) is read as a quiet redirect and segments() does not split on it, so the next command hides in the reader's segment; prevent-destructive-commands.sh denies the bash/eval/bash -c shapes, but source /dev/stdin, `.`, fish, busybox after the glue pass both hooks; introduced by this pass, so plan F9's `never looser` is false for these shapes (verifier: Minor under the careless-agent threat model)",
+      "scenario": "echo 'git add -A' |>/dev/null source /dev/stdin: no decision; with a space it asks",
+      "regression": true,
+      "status": "new",
+      "closure": "a punctuation token holding a separator (`;`, `&&`, `||`, a leading `|` or `(`) besides the pure redirect ops is never quiet; G27 rows echo 'git add -A' |>/dev/null source /dev/stdin and echo x ;>/dev/null busybox sh -c 'git add -A' ask"
+    },
+    {
+      "id": "G2",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/enforce-git-workflow.sh",
+      "line": 407,
+      "problem": "the quiet side of writes_file is pinned by no case: no pass row puts 2>/dev/null, >/dev/null 2>&1 or >&2 on a line only inert can pass",
+      "scenario": "make writes_file flag every redirect: the suite stays green (stricter only)",
+      "regression": false,
+      "status": "new",
+      "closure": "G27 pass rows echo $HOME; grep -n \"git commit\" notes.md 2>/dev/null, ... >/dev/null 2>&1 and ... >&2 go red when the matching quiet clause is removed"
+    }
+  ]
+}

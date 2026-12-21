@@ -461,6 +461,16 @@ run_case() {
                         printf '%s\n' key >"$tmp/.feat/certs/a.pem"
                         printf '%s\n' 'API_KEY=x' >"$tmp/.feat/.env.local"
                     fi
+                    # `-nextjs-`: untracked Next.js App Router files, so the add dry-run confirms and the
+                    # grammar decides (G27): bracketed segments, a space, a leading `-`.
+                    if [[ "$fixture_name" == *-nextjs-* ]]; then
+                        mkdir -p "$tmp/.feat/src/app/[lang]" "$tmp/.feat/src/app/[slug]"
+                        local nf
+                        for nf in 'src/app/[lang]/layout.tsx' 'src/app/[lang]/page.tsx' 'src/app/[slug]/x.tsx' \
+                                  src/a.ts src/b.ts 'src/a b.ts' src/ab.ts -x; do
+                            printf '%s\n' 'export {}' >"$tmp/.feat/$nf"
+                        done
+                    fi
                     if [[ "$fixture_name" == *-shim-* ]]; then
                         real_git="$(command -v git)"
                         mkdir -p "$tmp/.shim"
@@ -3394,6 +3404,78 @@ run_app_roots_cfg_cases() {
     out="$(HOOKS_DIR="$tmp/stale" pd_probe "$tmp/a" 'pnpm exec tsc -p frontend; echo x > .claude/settings.json')"
     g15_expect AR29 deny "$out"
     rm -r "$tmp"
+}
+
+# sp_probe <project> <command> <scratchpad value|none>: prevent-destructive-commands.sh on <command> run
+# from <project>, the hook input carrying `scratchpad_dir` unless the value is `none`.
+sp_probe() {
+    local input
+    if [[ "$3" == none ]]; then
+        input="$(jq -cn --arg c "$2" --arg cwd "$1" '{tool_name:"Bash",tool_input:{command:$c},cwd:$cwd}')"
+    else
+        input="$(jq -cn --arg c "$2" --arg cwd "$1" --arg sp "$3" \
+            '{tool_name:"Bash",tool_input:{command:$c},cwd:$cwd,scratchpad_dir:$sp}')"
+    fi
+    project_hook_probe prevent-destructive-commands.sh "$1" "$input"
+}
+
+# SP1-SP19 (guard-holes step 8; SP18-SP19: a glob target never takes the exemption): a cfg or flag-r target strictly under the session's own scratchpad
+# (hook input `scratchpad_dir`, physically under /tmp) passes; every other outside target keeps
+# `This writes outside the project`. Scratchpads are made under /tmp whatever TMPDIR says.
+run_scratchpad_cases() {
+    local tmp p sp other spl out
+    tmp="$(mktemp -d)"
+    p="$tmp/p"; am_tree "$p" none
+    sp="$(mktemp -d /tmp/cwk-sp.XXXXXX)"
+    other="$(mktemp -d /tmp/cwk-sp.XXXXXX)"
+    mkdir -p "$sp/pw"
+    printf '%s\n' 'export default {}' >"$sp/pw/a.config.ts"
+    out="$(sp_probe "$p" "pnpm exec playwright test --config $sp/pw/a.config.ts e2e/x.spec.ts --workers=2" "$sp")"
+    g15_expect SP1 pass "$out"
+    out="$(sp_probe "$p" "pnpm exec playwright test -c $sp/pw/a.config.ts e2e/x.spec.ts" "$sp")"
+    g15_expect SP17 pass "$out"
+    out="$(sp_probe "$p" "npx playwright test --project=public --output=$sp/pw-fix-4" "$sp")"
+    g15_expect SP2 pass "$out"
+    out="$(sp_probe "$p" "pnpm exec playwright test e2e/x.spec.ts --output $sp/out2" "$sp")"
+    g15_expect SP3 pass "$out"
+    out="$(sp_probe "$p" "pnpm exec vitest run --coverage.reportsDirectory=$sp/cov" "$sp")"
+    g15_expect SP4 pass "$out"
+    out="$(sp_probe "$p" "npx playwright test --project=public --output=$other/out" "$sp")"
+    g15_expect SP5 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "npx playwright test --output=$sp" "$sp")"
+    g15_expect SP6 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "npx playwright test --output=$sp/../x" "$sp")"
+    g15_expect SP7 ask "$out" "This writes outside the project"
+    ln -s "$other" "$sp/ln"
+    out="$(sp_probe "$p" "npx playwright test --output=$sp/ln/out" "$sp")"
+    g15_expect SP8 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "npx playwright test --project=public --output=$sp/pw-fix-4" none)"
+    g15_expect SP9 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "npx playwright test --project=public --output=$sp/pw-fix-4" "")"
+    g15_expect SP10 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "npx playwright test --project=public --output=$sp/x" cwk-sp-rel)"
+    g15_expect SP11 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "npx playwright test --project=public --output=$sp/pw-fix-4" "$sp-missing")"
+    g15_expect SP12 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "npx playwright test --output=/usr/share/cwk-x" /usr/share)"
+    g15_expect SP13 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "rm -r $sp/x" "$sp")"
+    g15_expect SP14 ask "$out" "This writes outside the project" "by rm-r"
+    spl="$(mktemp -u /tmp/cwk-spl.XXXXXX)"
+    ln -s "$sp" "$spl"
+    out="$(sp_probe "$p" "npx playwright test --project=public --output=$sp/o" "$spl")"
+    g15_expect SP15 pass "$out"
+    out="$(sp_probe "$p" "npx playwright test --project=public --output=/tmp/cwk-x" /tmp)"
+    g15_expect SP16 ask "$out" "This writes outside the project"
+    mkdir -p "$sp/d" "$sp/out"
+    printf '%s\n' 'export default {}' >"$other/o.config.ts"
+    ln -s "$other/o.config.ts" "$sp/d/x.config.ts"
+    out="$(sp_probe "$p" "pnpm exec playwright test -c $sp/d/*.config.ts" "$sp")"
+    g15_expect SP18 ask "$out" "This writes outside the project"
+    out="$(sp_probe "$p" "npx playwright test --output=$sp/out/*" "$sp")"
+    g15_expect SP19 ask "$out" "This writes outside the project"
+    rm -f "$spl"
+    rm -r "$sp" "$other" "$tmp"
 }
 
 # CG5-CG22 (app-roots-codegen step 4): a redirect onto a .ts/.tsx/.py source is denied,
@@ -7515,6 +7597,26 @@ run_trial_auto_git_cases() {
     rm -rf "$tmp"
 }
 
+# GA1-GA4 (guard-holes step 10): in auto, the holes this pass closes pass with no blocked stop, and the
+# asks it keeps (a worktree, a write outside the project) are blocked stops with their own reason.
+run_guard_holes_auto_cases() {
+    local tmp t sp other out
+    tmp="$(mktemp -d)"
+    t="$tmp/git"; am_git "$t" auto "$tmp/o.git"
+    mkdir -p "$t/src/app/[lang]"
+    printf '%s\n' 'export {}' >"$t/src/app/[lang]/x.tsx"
+    am_cmd GA1 pass "$t" "git add 'src/app/[lang]/x.tsx'"
+    am_cmd GA2 deny "$t" 'git worktree add ../x feat/y' 'auto mode — blocked stop: This creates a git worktree'
+    t="$tmp/sp"; am_tree "$t" auto
+    sp="$(mktemp -d /tmp/cwk-sp.XXXXXX)"
+    other="$(mktemp -d /tmp/cwk-sp.XXXXXX)"
+    out="$(sp_probe "$t" "npx playwright test --project=public --output=$sp/pw-fix-4" "$sp")"
+    g15_expect GA3 pass "$out"
+    out="$(sp_probe "$t" "npx playwright test --project=public --output=$other/out" "$sp")"
+    g15_expect GA4 deny "$out" "auto mode — blocked stop:" "This writes outside the project"
+    rm -r "$sp" "$other" "$tmp"
+}
+
 # SG1-SG17 (ecocrew-day-fixes leg 1): `git stash` (push/save) asks when the tree has tracked changes, staged
 # or unstaged; list/show and a tracked-clean tree pass; a kit change stays a kit deny.
 run_stash_guard_cases() {
@@ -9443,9 +9545,10 @@ UNITS=(run_fixture_sweep
     run_auto_mode_step4_cases run_auto_mode_import_cases run_auto_mode_step5_cases
     run_released_record_cases run_contract_release_cases run_guarded_block_cases
     run_auto_mode_review1_cases run_auto_mode_review2_cases run_trial_auto_git_cases
+    run_guard_holes_auto_cases
     run_harness_reproduction run_harness_edges run_missing_jq_cases run_guarded_cases
     run_guarded_hardening_cases run_unfrozen_removal_cases run_freeze_partial_install_case
-    run_shell_guard_cases run_shell_guard_failure_cases run_shell_guard_budget_case
+    run_shell_guard_cases run_scratchpad_cases run_shell_guard_failure_cases run_shell_guard_budget_case
     run_shell_guard_bash3_case run_shell_guard_reason_split_case run_shell_guard_no_base_case
     run_git_guard_cases run_stash_guard_cases run_day_ids_cases run_py_import_head_cases
     run_pf_cases run_git_add_lock_case run_git_add_long_reason_case
@@ -9477,7 +9580,7 @@ cwk_select_units() {
 
 case "${1:-}" in
     --tt-only|--rf-only|--bk-only|--kh-only|--aj-only|--gb-only|--sg-only|--guard-only|--am-only) ;;
-    --lp6-only|--lp5-only|--lp4-only|--lp3-only|--pf-only|--day-only|--drift-only|--trial-only) ;;
+    --lp6-only|--lp5-only|--lp4-only|--lp3-only|--pf-only|--day-only|--drift-only|--trial-only|--gh-only) ;;
     --lp-only|--kb-only|--fixtures-only|--shard|--list-units) ;;
     --*) cwk_usage ;;
 esac
@@ -9524,12 +9627,14 @@ fi
 if [[ "${1:-}" == --sg-only ]]; then
     SG_FILTER="${2:-.}"
     run_shell_guard_cases
+    run_scratchpad_cases
     [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
     printf 'Hook fixtures (shell guard, ids matching %s): %d case(s), all green.\n' "$SG_FILTER" "$CASES"
     exit 0
 fi
 if [[ "${1:-}" == --guard-only ]]; then
     run_shell_guard_cases
+    run_scratchpad_cases
     run_git_foreign_repo_cases
     [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
     printf 'Hook fixtures (shell and git guard only): %d case(s), all green.\n' "$CASES"
@@ -9596,6 +9701,13 @@ if [[ "${1:-}" == --drift-only ]]; then
     run_detect_server_roots_cases
     [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
     printf 'Hook fixtures (kit drift fixes only): %d case(s), all green.\n' "$CASES"
+    exit 0
+fi
+if [[ "${1:-}" == --gh-only ]]; then
+    run_scratchpad_cases
+    run_guard_holes_auto_cases
+    [[ "$FAILURES" -eq 0 ]] || { printf '%d fixture failure(s) across %d case(s).\n' "$FAILURES" "$CASES" >&2; exit 1; }
+    printf 'Hook fixtures (guard holes only): %d case(s), all green.\n' "$CASES"
     exit 0
 fi
 if [[ "${1:-}" == --trial-only ]]; then
