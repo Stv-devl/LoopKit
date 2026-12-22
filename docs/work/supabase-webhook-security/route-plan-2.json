@@ -1,0 +1,10 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F18", "severity": "Minor", "claim": "Slack url_verification has no case", "p1_class": "b", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "V6 includes a signed challenge answered 200 without enqueue, and an unsigned one refused", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F19", "severity": "Minor", "claim": "server-only tables have no REVOKE in Contract 8", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F20", "severity": "Minor", "claim": "the generic scaffold does not carry its condition", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F21", "severity": "Minor", "claim": "vigilance line on inline limits predates queue-first", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

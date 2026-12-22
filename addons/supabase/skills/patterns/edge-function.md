@@ -173,7 +173,11 @@ app.onError((e, c) => {
   return c.json({ error: "Internal server error" }, 500);
 });
 
+/** Authenticates before reading the body: an anonymous caller learns nothing about the schema. */
 async function dispatch(c: Context): Promise<Response> {
+  if (!authenticateServiceRole(c.req.raw).authorized) {
+    return c.json({ error: "Service role required" }, 401);
+  }
   const raw = await c.req.json().catch(() => ({}));
   const parsed = jobRunnerRequestSchema.safeParse(raw);
   if (!parsed.success) {
@@ -182,9 +186,18 @@ async function dispatch(c: Context): Promise<Response> {
       .join(", ");
     return c.json({ error: `Validation failed: ${details}` }, 400);
   }
-  // … auth per mode + logic
+  // … logic
   return c.json({ accepted: true }, 202);
 }
+```
+
+```typescript
+// example-api/schema.ts
+import { z } from "zod";
+
+export const jobRunnerRequestSchema = z.object({
+  job: z.string().min(1),
+});
 ```
 
 > **Sub-routers** (`example-api`): `app.route('/items', itemsRouter)` where

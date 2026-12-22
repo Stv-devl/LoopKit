@@ -49,11 +49,16 @@ CREATE POLICY "avatars_update_own"
   TO authenticated
   USING (bucket_id = 'avatars' AND (storage.foldername(name))[1] = (select auth.uid())::text)
   WITH CHECK (bucket_id = 'avatars' AND (storage.foldername(name))[1] = (select auth.uid())::text);
+
+CREATE POLICY "avatars_delete_own"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (bucket_id = 'avatars' AND (storage.foldername(name))[1] = (select auth.uid())::text);
 ```
 
 **Upsert needs INSERT + SELECT + UPDATE.** Grant only INSERT and a first upload
 works while every replacement fails silently — the single most common storage
-bug on this stack.
+bug on this stack. **Deleting needs SELECT + DELETE.**
 
 ## Upload
 
@@ -110,11 +115,16 @@ Deleting the row does **not** delete the object. An orphaned file keeps
 occupying storage — and keeps being served to anyone with a live signed URL.
 
 ```typescript
+/** Deletes the object. A refused delete returns an empty list, not an error. */
 export async function deleteAvatar(path: string): Promise<void> {
-  const { error } = await supabase.storage.from('avatars').remove([path]);
+  const { data, error } = await supabase.storage.from('avatars').remove([path]);
   if (error) throw error;
+  if (data.length === 0) throw new Error(`No object deleted at ${path}`);
 }
 ```
+
+The empty list means "refused by the policies" or "already gone", and the API does not say which.
+Do not delete the row on it: the path would be lost.
 
 Delete the object first, then the row: the reverse order loses the path on
 failure and orphans the file for good. For a hard guarantee, a trigger on the
@@ -132,7 +142,8 @@ rather than a fake percentage.
 - [ ] Bucket created by migration, `public = false` by default
 - [ ] `file_size_limit` + `allowed_mime_types` set server-side
 - [ ] Path convention encodes ownership (`<user_id>/…`)
-- [ ] Policies for every operation used — INSERT + SELECT + UPDATE if upsert
+- [ ] Policies for every operation used — INSERT + SELECT + UPDATE if upsert,
+      SELECT + DELETE if delete; an empty `remove()` result is a failure
 - [ ] Path stored in the DB, not a URL
 - [ ] Private bucket → signed URLs with a short TTL
 - [ ] Object deleted before (or with) its row

@@ -105,12 +105,9 @@ const guard = authenticateServiceRole(req, { trustRoleClaim: true });
 ```
 
 If a caller you control cannot send the key itself, give it its own secret
-header instead of trusting a claim — that is what the `x-scheduler-token`
-variant below does.
-
-> The `example-scheduler` function has its own `authenticateSchedulerRequest`
-> (`example-scheduler/auth/internal-auth.ts`) that accepts ONLY the
-> `role = service_role` claim (or an `x-scheduler-token`). See `edge-function-cron.md`.
+header instead of trusting a claim: `authenticateScheduler` accepts the exact
+`x-scheduler-token` and nothing else, and refuses everything when that token is
+not configured (`edge-function-cron.md`, "Scheduler token variant").
 
 ---
 

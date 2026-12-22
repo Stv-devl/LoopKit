@@ -1507,4 +1507,22 @@ in102_before="$(cd "$IN102/backend" && find . -type f -exec cksum {} + | sort)"
 in102_after="$(cd "$IN102/backend" && find . -type f -exec cksum {} + | sort)"
 [[ "$in102_before" == "$in102_after" ]] || fail_in "IN102: the install changed backend/: $(diff <(printf '%s\n' "$in102_before") <(printf '%s\n' "$in102_after") | tr '\n' ' ')"
 
+# IN103 --supabase over a project holding the old webhook.md and api-tests.md: both become short redirects,
+# the old text is in the kit backup, no .new.
+IN103="$SCRATCH/in103"
+mkdir -p "$IN103"
+"$ROOT/install.sh" "$IN103" --supabase --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN103: the --supabase install failed'
+for in103_f in .claude/skills/templates/webhook.md .claude/skills/patterns/api-tests.md; do
+    printf '# Old text\n\nThe secret is not set: accept the request.\n' >"$IN103/$in103_f"
+done
+"$ROOT/install.sh" "$IN103" --supabase --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN103: the --supabase reinstall failed'
+for in103_f in .claude/skills/templates/webhook.md .claude/skills/patterns/api-tests.md; do
+    grep -Fq 'accept the request' "$IN103/$in103_f" && fail_in "IN103: the old text is still in $in103_f"
+    grep -Fq 'Merged into' "$IN103/$in103_f" || fail_in "IN103: $in103_f is not a redirect"
+    [[ "$(wc -l <"$IN103/$in103_f")" -le 12 ]] || fail_in "IN103: $in103_f is longer than a redirect"
+    IN103_BK=("$IN103"/.claude/kit-backup/*/"$in103_f")
+    grep -Fq 'accept the request' "${IN103_BK[0]}" || fail_in "IN103: no backup of the old $in103_f"
+    [[ ! -e "$IN103/$in103_f.new" ]] || fail_in "IN103: $in103_f.new written"
+done
+
 echo 'install fixtures: green.'

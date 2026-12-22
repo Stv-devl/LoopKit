@@ -1,0 +1,208 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "D1", "severity": "Major", "dimension": "db", "class": "data-integrity",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 740,
+      "problem": "claim_webhook_retries counts an attempt for the 10 claimed rows, but the drain runs them one by one",
+      "scenario": "the handler of the first row hangs until the function is killed: after 5 cycles the 9 other rows reach max_attempts without ever running, and GitHub or Slack already got a 200",
+      "regression": false, "status": "new",
+      "closure": "in process-webhook-queue/handler.ts each claim uses p_limit 1 and the row is run and settled before the next claim, in a loop with a fixed maximum that stops on an empty result; a claim error is logged and answers 500; the SQL still increments at claim; a drain killed during row A leaves row B at attempts 0; the comment and the batch sentence match"
+    },
+    {
+      "id": "D2", "severity": "Major", "dimension": "correctness", "class": "data-integrity",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 419,
+      "problem": "the example handler upserts the contact on the event id, not the contact id",
+      "scenario": "evt_1 and evt_2 update the same contact: two rows are created, the existing contact is never updated, both deliveries answer 200",
+      "regression": false, "status": "new",
+      "closure": "the contact.updated case reads external_id from the contact's own id in event.payload, throws when it is not a non-empty string, never writes event.id there; the rule in Which flow says the key is the id of the object, not of the event; two events for one contact leave one row holding the second payload"
+    },
+    {
+      "id": "T1", "severity": "Major", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2411,
+      "problem": "SB1 searches the whole Signature helpers section and forbids the accept wording in one order only",
+      "scenario": "verifyProviderSignature returns ok true when its secret is unset: SB1 stays green",
+      "regression": false, "status": "new",
+      "closure": "SB1 reads the body of each of the three verify helpers and the Stripe guard, and goes red when any one accepts an unset secret; the accept wording is caught in both orders"
+    },
+    {
+      "id": "T2", "severity": "Major", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2418,
+      "problem": "SB2 forbids a single spelling of the service_role claim and never looks at the code",
+      "scenario": "authenticateScheduler also returns true for role === service_role, or the text says it accepts the `role: service_role` claim: SB2 stays green",
+      "regression": false, "status": "new",
+      "closure": "SB2 goes red on both mutations: the scheduler section's code holds no service_role, and both the = and : spellings offered as accepted are caught, without firing on the current text that refuses the claim"
+    },
+    {
+      "id": "T3", "severity": "Major", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2428,
+      "problem": "the SB3 needle 503 is satisfied by the prose table",
+      "scenario": "handleOnce answers 200 while another run is processing: SB3 stays green",
+      "regression": false, "status": "new",
+      "closure": "SB3 asserts the answer in the code of handleOnce, and goes red when the processing branch answers 200"
+    },
+    {
+      "id": "T4", "severity": "Major", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2506,
+      "problem": "SB12 ignores the path of a symbol listed as not shipped",
+      "scenario": "a pattern imports handleOnce from _shared/utils/nowhere.ts: SB12 stays green",
+      "regression": false, "status": "new",
+      "closure": "a not-shipped symbol resolves only on the path that documents it, and a self-check with a listed symbol on an invented path is red"
+    },
+    {
+      "id": "M1", "severity": "Minor", "dimension": "db", "class": "correctness",
+      "path": "addons/supabase/skills/patterns/storage.md", "line": 126,
+      "problem": "no way out when the object is already gone: the row can never be deleted by following the text",
+      "scenario": "remove() succeeds, the row delete fails, every retry throws on the empty list",
+      "regression": false, "status": "new", "closure": "deleteAvatar still throws; the text says how to tell refused from already gone and what to do in each case"
+    },
+    {
+      "id": "M2", "severity": "Minor", "dimension": "db", "class": "data-integrity",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 174,
+      "problem": "webhook_events and webhook_retry_queue reuse the names of the earlier template with another shape, and the page does not say so",
+      "scenario": "a migration written with IF NOT EXISTS keeps the old table, then every claim fails with 42703 and answers 500",
+      "regression": false, "status": "new", "closure": "a note beside the SQL names the older shape, keeps CREATE TABLE plain, and says to alter or replace the table first"
+    },
+    {
+      "id": "M3", "severity": "Minor", "dimension": "security", "class": "security",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 618,
+      "problem": "GitHub, Slack and Stripe read a body of any size before the signature can be checked; GitHub and Slack read it even without a secret or a signature header",
+      "scenario": "an anonymous POST with a very large body can exhaust the worker's memory, unless the gateway caps it (not proved)",
+      "regression": false, "status": "new", "closure": "cheap checks come before the read, and the read is bounded by counted bytes with a 413"
+    },
+    {
+      "id": "M4", "severity": "Minor", "dimension": "db", "class": "data-integrity",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 824,
+      "problem": "the text asks to purge old rows with a cron, but service_role has no DELETE; webhook_events and email_queue have no retention advice",
+      "scenario": "a purge written on the cron skeleton gets 42501 on a project without default grants",
+      "regression": false, "status": "new", "closure": "DELETE is granted, or the text says the purge is SQL run by pg_cron"
+    },
+    {
+      "id": "M5", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 728,
+      "problem": "the 720 minute backoff can never be used with max_attempts 5",
+      "scenario": "an event is given up after about 2 h 36, not the 14 h 36 the array suggests",
+      "regression": false, "status": "new", "closure": "the array and max_attempts agree"
+    },
+    {
+      "id": "M6", "severity": "Minor", "dimension": "correctness", "class": "data-integrity",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 28,
+      "problem": "the text never says events can be handled out of order",
+      "scenario": "update A fails and is retried after update B succeeded: A overwrites the newer state",
+      "regression": false, "status": "new", "closure": "Which flow says so and what a handler does about it"
+    },
+    {
+      "id": "M7", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 605,
+      "problem": "nothing says the GitHub webhook must use application/json",
+      "scenario": "a form-encoded delivery is signed but not JSON: 400, never redelivered",
+      "regression": false, "status": "new", "closure": "the GitHub section states the content type to choose, checked on the vendor page"
+    },
+    {
+      "id": "M8", "severity": "Minor", "dimension": "security", "class": "security",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 622,
+      "problem": "x-github-delivery and x-github-event are outside the signature, and the page does not say so",
+      "scenario": "a captured body and signature are replayed with a new delivery id and another type",
+      "regression": false, "status": "new", "closure": "the GitHub section says id and type are unsigned"
+    },
+    {
+      "id": "M9", "severity": "Minor", "dimension": "security", "class": "security",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 114,
+      "problem": "verifyProviderSignature always accepts ?token=, and the text does not say to adapt the header name",
+      "scenario": "a static secret stays in the access logs; a provider that sends a bearer always gets 401",
+      "regression": false, "status": "new", "closure": "the query form is an explicit opt-in and the header is named as the thing to adapt"
+    },
+    {
+      "id": "M10", "severity": "Minor", "dimension": "security", "class": "security",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 342,
+      "problem": "raw error text is stored in last_error and email_queue.error without redaction or length limit",
+      "scenario": "a Postgres message quotes an address, or a fetch error a URL with a key",
+      "regression": false, "status": "new", "closure": "a code or a short label is stored"
+    },
+    {
+      "id": "M11", "severity": "Minor", "dimension": "db", "class": "data-integrity",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 731,
+      "problem": "a refused drain is silent, and pg_cron history shows success since net.http_post only queues the call",
+      "scenario": "a wrong Vault key: 401 every minute with no log, GitHub and Slack keep getting 200, the set-aside query lists nothing",
+      "regression": false, "status": "new", "closure": "the refusal is logged and the page shows how to see overdue rows"
+    },
+    {
+      "id": "M12", "severity": "Minor", "dimension": "correctness", "class": "data-integrity",
+      "path": "addons/supabase/skills/patterns/edge-function-cron.md", "line": 252,
+      "problem": "failed is presented as certain although sendEmail can throw after the provider accepted the message",
+      "scenario": "an operator requeues failed rows and an email leaves twice",
+      "regression": false, "status": "new", "closure": "the text says failed can also mean delivered"
+    },
+    {
+      "id": "M13", "severity": "Minor", "dimension": "db", "class": "correctness",
+      "path": "addons/supabase/skills/patterns/edge-function-cron.md", "line": 326,
+      "problem": "releaseLock deletes by name without checking the owner, and no minimum TTL is stated",
+      "scenario": "with a TTL shorter than the run, A deletes B's lock and C runs beside B",
+      "regression": false, "status": "new", "closure": "the TTL must exceed 400 s, or the delete matches an owner"
+    },
+    {
+      "id": "M14", "severity": "Minor", "dimension": "security", "class": "security",
+      "path": "addons/supabase/skills/patterns/edge-function-cron.md", "line": 130,
+      "problem": "the bearer variant does not say that pg_net keeps the service-role key in net.http_request_queue until the call is sent",
+      "scenario": "a role that can read that table reads a key that bypasses RLS",
+      "regression": false, "status": "new", "closure": "the page says it where the variant is chosen"
+    },
+    {
+      "id": "M15", "severity": "Minor", "dimension": "correctness", "class": "maintainability",
+      "path": "addons/supabase/functions/README.md", "line": 67,
+      "problem": "webhook-queue.ts imports the WebhookEvent type from the claim flow file, and the not-shipped table does not say so",
+      "scenario": "a GitHub-only project deletes the claim flow and the import breaks",
+      "regression": false, "status": "new", "closure": "the table names the dependency"
+    },
+    {
+      "id": "M16", "severity": "Minor", "dimension": "security", "class": "maintainability",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 866,
+      "problem": "the checklist asks verify_jwt = false with no exception for the drain; other files still say most cron targets have no JWT check, and middlewares names the WEBHOOK preset",
+      "scenario": "an agent deploys the drain without the gateway check",
+      "regression": false, "status": "new", "closure": "the checklist names the drain, the three other files agree"
+    },
+    {
+      "id": "M17", "severity": "Minor", "dimension": "db", "class": "maintainability",
+      "path": "addons/supabase/rules/06-database.md", "line": 63,
+      "problem": "the grant rule is not carried to rules/06-database.md, patterns/rls.md, patterns/supabase-client.md, the migration command, nor to the template's post-deploy checks",
+      "scenario": "an agent follows the always-loaded rule and grants to anon, or looks for a policy when 42501 means a missing grant",
+      "regression": false, "status": "new", "closure": "each file says nothing for anon and an own grant for service_role"
+    },
+    {
+      "id": "M18", "severity": "Minor", "dimension": "security", "class": "security",
+      "path": "addons/supabase/skills/patterns/edge-function-auth.md", "line": 95,
+      "problem": "suspicion, not proved: trustRoleClaim is called safe with verify_jwt = true, while the gateway may accept a public apikey beside a forged bearer",
+      "scenario": "a public key on apikey and a forged JWT pass the gateway and the claim is trusted",
+      "regression": false, "status": "new", "closure": "checked against a hosted project or the vendor's text, or the word safe removed"
+    },
+    {
+      "id": "M19", "severity": "Minor", "dimension": "correctness", "class": "maintainability",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 369,
+      "problem": "the generic handler and the items test block are not formatted at 100 columns",
+      "scenario": "copied as written, they fail the addon's own deno task gate",
+      "regression": false, "status": "new", "closure": "both pass deno fmt --check at line width 100"
+    },
+    {
+      "id": "M20", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2407,
+      "problem": "sb_sec hides a missing end anchor; the grant, unbounded loop and conditional 429 checks match one spelling; relative imports inside _shared snippets are not checked",
+      "scenario": "a renamed heading makes a section read the rest of the file; a two-line or column grant to anon stays green",
+      "regression": false, "status": "new", "closure": "a missing anchor is red and the grant checks read whole statements"
+    },
+    {
+      "id": "M21", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": "docs/work/supabase-webhook-security/proof.md", "line": 32,
+      "problem": "V3 is overstated: the changed Zod example has no path line and was not checked; the red ids of the SB cases are not recorded",
+      "scenario": "a reader believes every changed snippet was compiled",
+      "regression": false, "status": "new", "closure": "proof.md lists what was not checked and which ids were seen red"
+    },
+    {
+      "id": "M22", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": "addons/supabase/skills/patterns/edge-function-tests.md", "line": 272,
+      "problem": "the webhook test example never sends a wrong signature",
+      "scenario": "a comparison that always returns true passes the taught tests",
+      "regression": false, "status": "new", "closure": "a wrong signature answers 401 in the example"
+    }
+  ]
+}
