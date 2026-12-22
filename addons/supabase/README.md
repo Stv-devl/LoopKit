@@ -120,9 +120,10 @@ into `/loop:ship` next to the front-end ones.
 > is a ship gate: `deno test` stays green on an `async` test that never awaits, and
 > a formatting drift that nobody sees becomes a diff that nobody can read.
 
-Five helpers are **named by the patterns but not shipped**, because a generic
+Some helpers are **named by the patterns but not shipped**, because a generic
 version would be wrong: `checkRateLimit`, `acquireConcurrentLock`,
-`withProviderGuard`, `WebhookValidator`, `verifyProviderSignature`. Implement the
+`withProviderGuard`, and the webhook ones (signatures, `handleOnce`,
+`enqueueEvent`), whose full code is in `edge-function-webhooks.md`. Implement the
 ones you need and **delete the pattern sections you did not implement** — a
 pattern describing a helper that does not exist is how an agent writes an import
 to nothing. Details in `supabase/functions/README.md`.
@@ -161,11 +162,11 @@ about the project.
 | `skills/patterns/edge-function-auth.md` | User JWT vs service-role |
 | `skills/patterns/edge-function-middlewares.md` | CORS, security headers, locks, rate limit |
 | `skills/patterns/edge-function-cron.md` | pg_cron + pg_net scheduled invocations |
-| `skills/patterns/edge-function-webhooks.md` | Signature verification per provider |
-| `skills/patterns/edge-function-tests.md` | Deno test layout |
-| `skills/patterns/api-tests.md` | Hono integration tests via `app.request` |
+| `skills/patterns/edge-function-webhooks.md` | Webhooks: signatures, event claim, queue and drain, full scaffold |
+| `skills/patterns/edge-function-tests.md` | Deno tests: units, Hono routes via `app.request`, rate limiting |
+| `skills/patterns/api-tests.md` | Redirect to `edge-function-tests.md` |
 | `skills/templates/migration.md` | SQL migration template |
-| `skills/templates/webhook.md` | Full webhook function scaffold |
+| `skills/templates/webhook.md` | Redirect to `edge-function-webhooks.md` |
 
 ## API keys
 

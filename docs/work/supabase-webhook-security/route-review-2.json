@@ -1,0 +1,30 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "T2", "severity": "Major", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2449,
+      "problem": "sb_claim_refused never reads the last segment of a file: sb_sql turns the final newline into a space, so read returns non-zero on it and the loop body is skipped",
+      "scenario": "the Checklist of edge-function-cron.md offers a token or `role = service_role` claim: SB2 stays green, while the needle it replaced was red",
+      "regression": true, "status": "not-fixed",
+      "closure": "sb_claim_refused returns non-zero when either spelling of the claim is offered in the Checklist of edge-function-cron.md or edge-function-auth.md, and stays green on the four current files"
+    },
+    {
+      "id": "M23", "severity": "Minor", "dimension": "db", "class": "maintainability",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md", "line": 716,
+      "problem": "the Drain text no longer says how to size a run against the function's wall clock",
+      "scenario": "ten slow handlers in one run pass the wall clock: the function is killed during a row, whose attempt is spent",
+      "regression": true, "status": "new",
+      "closure": "the Drain text says MAX_ROWS_PER_RUN times the longest handler run must stay under the function's wall clock, or the loop stops after a time budget"
+    },
+    {
+      "id": "M24", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2434,
+      "problem": "the Stripe check starts reading at the guard, so it cannot see a line placed above it",
+      "scenario": "if (!secret) return createJsonResponse({ received: true }, 200); inserted just before the guard leaves both Stripe assertions green",
+      "regression": false, "status": "new",
+      "closure": "the check reads the handler from its first line to the end of the guard, and that insertion is red"
+    }
+  ]
+}

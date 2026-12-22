@@ -1,0 +1,14 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "M25", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2458,
+      "problem": "the SB2 self-check does not verify that its sed changed the text",
+      "scenario": "a harmless rewording of the cron or auth checklist line turns the suite red with a message about a claim that is not there",
+      "regression": true, "status": "new",
+      "closure": "a sed that matches nothing gives its own mutation anchor not found message, or the mutation appends a claim line instead"
+    }
+  ]
+}

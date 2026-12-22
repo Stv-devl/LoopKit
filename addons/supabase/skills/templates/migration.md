@@ -52,6 +52,13 @@ CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON public.notifications(
 
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
+-- Grants come before policies: a role without the privilege gets 42501, whatever the policy says,
+-- and a new table has none by default. One verb per policy below, nothing for anon. The backend
+-- needs its own: service_role bypasses RLS, not privileges.
+REVOKE ALL ON public.notifications FROM anon, authenticated;
+GRANT SELECT, UPDATE, DELETE ON public.notifications TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.notifications TO service_role;
+
 -- Policy shape, three non-negotiable parts:
 --   TO authenticated          → without it the policy is also evaluated for anon
 --   (select auth.uid())       → evaluated once, not once per row
@@ -82,7 +89,8 @@ COMMIT;
 
 > No INSERT policy above on purpose: notifications are written by the backend
 > with the secret/service-role key, which bypasses RLS. If the client inserts,
-> add a `FOR INSERT ... WITH CHECK ((select auth.uid()) = user_id)` policy —
+> add `INSERT` to the `authenticated` grant **and** a
+> `FOR INSERT ... WITH CHECK ((select auth.uid()) = user_id)` policy —
 > `WITH CHECK` is the only clause INSERT has.
 
 Full policy rules (roles, views, `SECURITY DEFINER`, the traps):

@@ -2393,4 +2393,190 @@ for ts_ign in .claude/.fullset-record.json .claude/.fullset-record.lock; do
     grep -Fxq "$ts_ign" "$ROOT/.gitignore" || { echo "TS7: .gitignore does not ignore $ts_ign" >&2; exit 1; }
 done
 
+# SB1-SB12 (supabase-webhook-security): the Supabase skills refuse unauthenticated calls, lose or
+# repeat no event silently, and describe each subject once. Every failing id is reported.
+sb_dir="$ROOT/addons/supabase"
+sb_hook="$sb_dir/skills/patterns/edge-function-webhooks.md"
+sb_cron="$sb_dir/skills/patterns/edge-function-cron.md"
+sb_auth="$sb_dir/skills/patterns/edge-function-auth.md"
+sb_edge="$sb_dir/skills/patterns/edge-function.md"
+sb_tests="$sb_dir/skills/patterns/edge-function-tests.md"
+sb_store="$sb_dir/skills/patterns/storage.md"
+sb_mig="$sb_dir/skills/templates/migration.md"
+sb_absent() { ! grep -rqiE --include='*.md' -- "$1" "$sb_dir"; }
+sb_sec() { section "$1" "$2" "$3" || true; }
+sb_sql() { tr -s ' \n' '  ' <"$1"; }
+
+sb_fn() { awk -v s="$2" -v e="$3" '!on && index($0, s) { on = 1 } on { print } on && $0 == e { exit }' "$1" | tr -s ' \n' '  '; }
+sb_prose_absent() { # <regex>, over each file's prose with its wrapped lines joined
+    local f
+    while IFS= read -r f; do
+        if grep -qiE -- "$1" <<<"$(awk '/^```/ { code = !code; next } !code' "$f" | tr -s ' \n' '  ')"; then return 1; fi
+    done < <(find "$sb_dir" -name '*.md')
+}
+
+# SB1 a missing secret refuses, with an error log.
+pk 'SB1 bootstrap' sb_absent 'bootstrap'
+for sb_re in '(not set|unset|missing|absent)[^.]{0,40}ok: ?true' 'ok: ?true[^.]{0,40}(not set|unset|missing|absent)'; do
+    pk "SB1 not set accepted $sb_re" sb_absent "$sb_re"
+    pk "SB1 not set accepted in prose $sb_re" sb_prose_absent "$sb_re"
+done
+for sb_h in verifyProviderSignature:PROVIDER_WEBHOOK_SECRET verifyGithubSignature:GITHUB_WEBHOOK_SECRET \
+    verifySlackSignature:SLACK_SIGNING_SECRET; do
+    sb_body="$(sb_fn "$sb_hook" "export async function ${sb_h%:*}(" '}')"
+    pk "SB1 ${sb_h%:*} unset refused" has_in "$sb_body" \
+        "readSecret(\"${sb_h#*:}\"); if (!secret) return { ok: false, reason: \"unconfigured\" };"
+    pk "SB1 ${sb_h%:*} no accept of its own" lacks_in "$sb_body" 'ok: true'
+done
+sb_body="$(sb_fn "$sb_hook" 'function readSecret(' '}')"
+pk 'SB1 readSecret value only' has_in "$sb_body" 'const value = Deno.env.get(name); if (value) return value; secureLogger.error('
+pk 'SB1 readSecret null' has_in "$sb_body" 'return null; }'
+sb_body="$(sb_fn "$sb_hook" 'if (!apiKey || !secret) {' '  }')"
+sb_one_return() { [[ "$(grep -o 'return' <<<"$1" | wc -l)" -eq 1 ]]; }
+pk 'SB1 Stripe secret read' has "$sb_hook" 'const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET");'
+pk 'SB1 Stripe unset refused' has_in "$sb_body" 'return signatureFailure("unconfigured", "stripe-webhook"); }'
+pk 'SB1 Stripe one way out' sb_one_return "$sb_body"
+pk 'SB1 asserted secret' sb_absent '(WEBHOOK|SIGNING)_SECRET"\)!'
+sb_generic="$(sb_sec "$sb_hook" '### Signature helpers' '## Claim flow')"
+for n in '"unconfigured"' 'secureLogger.error' 'PROVIDER_WEBHOOK_SECRET' \
+    'if (reason === "unconfigured") return createErrorResponse("Webhook not configured", 500);'; do
+    pk "SB1 $n" has_in "$sb_generic" "$n"
+done
+
+# SB2 the scheduler variant takes the token only.
+sb_claim_refused() { # <file>: every sentence naming the role claim refuses it
+    local s
+    while IFS= read -r s || [[ -n "$s" ]]; do
+        grep -qE "role[\`\"']? ?(=+|:) ?[\`\"']?service_role" <<<"$s" || continue
+        grep -qE 'is \*\*refused\*\*|is not the second format|is \*\*not\*\* proof' <<<"$s" || return 1
+    done < <(sb_sql "$1" | sed 's/\. /\n/g')
+}
+for sb_f in "$sb_cron" "$sb_auth" "$sb_edge" "$sb_hook"; do
+    pk "SB2 claim offered ${sb_f##*/}" sb_claim_refused "$sb_f"
+done
+for sb_claim in 'role = service_role' 'role: service_role'; do
+    if sb_claim_refused <(sed "s/(token only, unset = refused)/(token or \`$sb_claim\` claim)/" "$sb_cron"); then echo "SB2: $sb_claim passes in the cron checklist" >&2; PK_FAIL=1; fi
+    if sb_claim_refused <(sed "s/(internal)\$/(internal, or \`$sb_claim\` claim)/" "$sb_auth"); then echo "SB2: $sb_claim passes in the auth checklist" >&2; PK_FAIL=1; fi
+done
+sb_sched="$(sb_sec "$sb_cron" '## Scheduler token variant' '## pg_cron configuration')"
+for n in 'authenticateScheduler' 'verify_jwt = false' 'secureLogger.error'; do pk "SB2 section $n" has_in "$sb_sched" "$n"; done
+sb_code="$(awk '/^```/ { code = !code; next } code' <<<"$sb_sched")"
+pk 'SB2 scheduler code found' has_in "$sb_code" 'export async function authenticateScheduler('
+for n in 'service_role' 'trustRoleClaim' 'authenticateServiceRole'; do pk "SB2 scheduler code $n" lacks_in "$sb_code" "$n"; done
+sb_check="$(sed -n '/^## Checklist/,$p' "$sb_cron")"
+for n in 'authenticateScheduler' 'verify_jwt = false' 'verify_jwt = true'; do pk "SB2 checklist $n" has_in "$sb_check" "$n"; done
+
+# SB3 one atomic claim, a busy event answers 503, a failure is not acked.
+sb_claim="$(sb_sec "$sb_hook" '## Claim flow' '## Queue-first flow')"
+for n in 'FUNCTION public.claim_webhook_event' 'ON CONFLICT (provider, id) DO UPDATE' 'claimed_at < now() - p_lease' \
+    'REVOKE EXECUTE ON FUNCTION public.claim_webhook_event' '503' 'idempotent'; do
+    pk "SB3 $n" has_in "$sb_claim" "$n"
+done
+sb_body="$(sb_fn "$sb_hook" 'export async function handleOnce(' '}')"
+pk 'SB3 handleOnce answers 503 while processing' grep -Eq \
+    'if \(result\.outcome === "processing"\) \{ return createErrorResponse\("[^"]*", 503\); \}' <<<"$sb_body"
+pk 'SB3 validateTimestamp' sb_absent 'validateTimestamp'
+pk 'SB3 isEventProcessed' sb_absent 'isEventProcessed'
+pk 'SB3 ack 200 on error' sb_absent 'ack 200( even)? on internal error|Ack 200: absorb'
+
+# SB4 the queue is unique, bounded, and mandatory for the providers that stop retrying early.
+sb_queue="$(sb_sec "$sb_hook" '## Queue-first flow' '## Secrets and deployment')"
+for n in 'UNIQUE (provider, event_id)' 'attempts < q.max_attempts' 'FOR UPDATE SKIP LOCKED' 'onConflict: "provider,event_id"' 'failed_at'; do
+    pk "SB4 $n" has_in "$sb_queue" "$n"
+done
+sb_flow="$(sb_sec "$sb_hook" '## Which flow' '### Signature helpers')"
+sb_row() { grep -E "^\| $1 \|" <<<"$sb_flow" | grep -F 'queue first' >/dev/null; }
+pk 'SB4 GitHub row' sb_row GitHub
+pk 'SB4 Slack row' sb_row Slack
+
+# SB5 Slack signs its timestamp with the body.
+pk 'SB5 base string' has_in "$sb_generic" '`v0:${timestamp}:${rawBody}`'
+pk 'SB5 plain HMAC row' sb_absent '^\| Slack \| `x-slack-signature` \|[^|]*HMAC[^|]*\|$'
+pk 'SB5 plain helper row' sb_absent '^\| Slack \| `x-slack-signature` \| `verifyHmac`'
+
+# SB6 the email batch is bounded and claims before it sends.
+sb_batch="$(sb_sec "$sb_cron" '## Batch processing' '## Avoiding parallel executions')"
+pk 'SB6 unbounded loop' sb_absent 'while \(true\)'
+pk 'SB6 claim before send' in_order "$sb_batch" 'MAX_BATCHES' 'status: "sending"' 'claimed_at' '.eq("status", "pending")' 'await sendEmail('
+
+# SB7 deleting a file needs its policy, and deleting nothing is a failure.
+pk 'SB7 policy' grep -Eq 'ON storage\.objects FOR DELETE' "$sb_store"
+pk 'SB7 empty result' has_in "$(sb_sec "$sb_store" '## Deleting' '## Checklist')" 'data.length === 0'
+
+# SB8 a table is granted verb by verb; anon gets nothing.
+sb_granted() { # <file> <table>
+    grep -Eq "GRANT [A-Z, ]+ ON (TABLE )?public\.$2 TO service_role;" <<<"$(sb_sql "$1")"
+}
+sb_tables=0
+while IFS=: read -r sb_f sb_t; do
+    sb_tables=$((sb_tables + 1))
+    pk "SB8 $sb_t in ${sb_f##*/}" sb_granted "$sb_f" "$sb_t"
+done < <(grep -roE --include='*.md' 'CREATE TABLE (IF NOT EXISTS )?public\.[a-z_]+' "$sb_dir/skills" | sed -E 's/:CREATE TABLE.*public\./:/' | sort -u)
+pk 'SB8 tables found' test "$sb_tables" -ge 4
+pk 'SB8 anon' sb_absent 'GRANT [A-Z, ]+ ON [^;]*TO [^;]*\banon\b'
+pk 'SB8 authenticated verbs' grep -Fq 'GRANT SELECT, UPDATE, DELETE ON public.notifications TO authenticated;' "$sb_mig"
+sb_one_grant() { [[ "$(grep -cE 'GRANT .* TO authenticated' "$sb_mig")" -eq 1 ]]; }
+pk 'SB8 one authenticated grant' sb_one_grant
+pk 'SB8 revoke' grep -Fq 'REVOKE ALL ON public.notifications FROM anon, authenticated;' "$sb_mig"
+
+# SB9 the caller is authenticated before the body is read.
+sb_dispatch="$(sb_sec "$sb_edge" 'async function dispatch(' '> **Sub-routers**')"
+pk SB9 in_order "$sb_dispatch" 'authenticateServiceRole(c.req.raw)' 'c.req.json()' 'safeParse'
+
+# SB10 the test examples can pass, and can fail.
+pk 'SB10 import path' has "$sb_tests" 'await import("../app.ts")'
+pk 'SB10 wrong import path' sb_absent 'await import\("\./app\.ts"\)'
+pk 'SB10 auth stub' has "$sb_tests" 'stub(AuthService, "authenticateRequest"'
+pk 'SB10 conditional 429' sb_absent 'if \(res\.status === 429\)'
+
+# SB11 the merged files only point to their new home.
+sb_redirect() { [[ "$(wc -l <"$sb_dir/skills/$1")" -le 12 ]] && grep -Fq "$2" "$sb_dir/skills/$1"; }
+pk 'SB11 webhook.md' sb_redirect templates/webhook.md 'patterns/edge-function-webhooks.md'
+pk 'SB11 api-tests.md' sb_redirect patterns/api-tests.md 'patterns/edge-function-tests.md'
+
+# SB12 every symbol imported from _shared/ is exported there, or listed as not shipped.
+sb_not_shipped="$(sed -n '/^## Not shipped/,$p' "$sb_dir/functions/README.md")"
+sb_imports() { # <skills dir> -> one "path symbol" line per imported name
+    find "$1" -name '*.md' -print0 | xargs -0 awk '
+        /^import .*\{/ || /^import \{/ { buf = "" ; on = 1 }
+        on { buf = buf " " $0 }
+        on && /from "/ {
+            on = 0
+            if (buf !~ /_shared\//) next
+            path = buf; sub(/.*_shared\//, "", path); sub(/".*/, "", path)
+            names = buf; sub(/^[^{]*\{/, "", names); sub(/\}.*/, "", names)
+            n = split(names, list, ",")
+            for (i = 1; i <= n; i++) { gsub(/^ *(type )?| *$/, "", list[i]); if (list[i] != "") print path, list[i] }
+        }' | sort -u
+}
+sb_documented() { # <skills dir> -> "path symbol": exports of a block headed by its path, and path rows of tables
+    find "$1" -name '*.md' -print0 | xargs -0 awk '
+        FNR == 1 { code = 0; path = "" }
+        /^```/ { code = !code; first = code; path = ""; next }
+        code && first { first = 0; if ($0 ~ /^\/\/ _shared\/[^ ]+\.ts/) { path = $2; sub(/^_shared\//, "", path) } }
+        code && path != "" && /^export (async )?(function|const|class|type|interface) / {
+            name = $0; sub(/^export (async )?(function|const|class|type|interface) /, "", name)
+            sub(/[^A-Za-z0-9_].*/, "", name); print path, name
+        }
+        !code && /^\|/ && match($0, /`_shared\/[^`]+\.ts`/) {
+            row = substr($0, RSTART + 9, RLENGTH - 10)
+            n = split($0, cell, "`")
+            for (i = 2; i <= n; i += 2) if (cell[i] ~ /^[A-Za-z_][A-Za-z0-9_]*($|\()/) {
+                name = cell[i]; sub(/\(.*/, "", name); print row, name
+            }
+        }'
+}
+sb_doc="$(sb_documented "$sb_dir/skills")"
+sb_resolves() { # <path> <symbol>
+    grep -Eq "^export (async )?(function|const|class|type|interface) $2\b" "$sb_dir/functions/_shared/$1" 2>/dev/null \
+        || { grep -Fq "\`$2\`" <<<"$sb_not_shipped" && grep -Fxq -- "$1 $2" <<<"$sb_doc"; }
+}
+sb_names="$(sb_imports "$sb_dir/skills")"
+pk 'SB12 imports found' test "$(wc -l <<<"$sb_names")" -ge 8
+while read -r sb_path sb_name; do pk "SB12 $sb_path $sb_name" sb_resolves "$sb_path" "$sb_name"; done <<<"$sb_names"
+if sb_resolves utils/auth-helpers.ts timingSafeEqual; then echo 'SB12: a private helper resolves' >&2; PK_FAIL=1; fi
+if sb_resolves utils/nowhere.ts inventedHelper; then echo 'SB12: an invented path resolves' >&2; PK_FAIL=1; fi
+if sb_resolves utils/nowhere.ts handleOnce; then echo 'SB12: a listed symbol resolves on an invented path' >&2; PK_FAIL=1; fi
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'SB1-SB12: failing, see above' >&2; exit 1; }
+
 echo 'workflow contract fixtures: green.'

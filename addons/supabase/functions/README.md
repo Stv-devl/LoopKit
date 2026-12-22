@@ -57,10 +57,11 @@ These are named by the patterns but are project-shaped enough that a generic ver
 Implement the ones you need — and **delete the pattern sections you did not implement**, so no agent
 writes an import to nothing:
 
-| Helper                                                       | Pattern that documents it                           | What it needs from you                              |
-| ------------------------------------------------------------ | --------------------------------------------------- | --------------------------------------------------- |
-| `checkRateLimit`                                             | `edge-function-middlewares.md`                      | a `rate_limits` table + your quotas                 |
-| `acquireConcurrentLock` / `releaseConcurrentLock`            | `edge-function-middlewares.md`                      | a `concurrent_locks` table with `UNIQUE(lock_key)`  |
-| `withProviderGuard`                                          | `edge-function-middlewares.md`                      | only if you drive a quota-bound third-party account |
-| `WebhookValidator` + the `SupabaseAdminClient` type it takes | `edge-function-webhooks.md`, `templates/webhook.md` | a `stripe_events` (or equivalent) dedup table       |
-| `verifyProviderSignature`                                    | `edge-function-webhooks.md`                         | your provider's signature scheme                    |
+| Helper                                                                                         | Pattern that documents it      | What it needs from you                                  |
+| ---------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------- |
+| `checkRateLimit`                                                                               | `edge-function-middlewares.md` | a `rate_limits` table + your quotas                     |
+| `acquireConcurrentLock` / `releaseConcurrentLock`                                              | `edge-function-middlewares.md` | a `concurrent_locks` table with `UNIQUE(lock_key)`      |
+| `withProviderGuard`                                                                            | `edge-function-middlewares.md` | only if you drive a quota-bound third-party account     |
+| `verifyProviderSignature`, `verifyGithubSignature`, `verifySlackSignature`, `signatureFailure` | `edge-function-webhooks.md`    | your provider's scheme, and its secret                  |
+| `handleOnce` + the `WebhookEvent` type                                                         | `edge-function-webhooks.md`    | the `webhook_events` table and its two SQL functions    |
+| `enqueueEvent`                                                                                 | `edge-function-webhooks.md`    | the `webhook_retry_queue` table, its claim and its cron |
