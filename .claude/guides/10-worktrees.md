@@ -28,7 +28,7 @@ Fork **only if all four hold**:
 | 1 | **≥ 2 tracks** are being advanced in the same session (or the user asks for one in the background) |
 | 2 | Their file sets are **disjoint** — declared by `/bmad:architect`'s story map, or by `/loop:plan`'s `Files` table |
 | 3 | Neither touches a **shared foundation** (list below) |
-| 4 | The repo is a git repo, the current tree is **clean**, and the base branch is known |
+| 4 | The repo is a git repo, the base branch is known, and the current tree is **clean**: nothing modified or untracked except the board, this pass's story `Status` and this pass's own contract, which becomes the track's first commit (`/loop:orchestrate` Phase 0.5); a bug whose `debug.md` is not in the base does not fork |
 
 Any condition missing → **stay in the main tree**, sequential. One track alone
 never gets a worktree: the setup cost buys nothing.
@@ -116,8 +116,8 @@ stops, hands it back to the main tree, and rebases.
 
 | You want | Use | Why |
 | --- | --- | --- |
-| **This session** to work in the track | `EnterWorktree` (`name: "<slug>"`) | creates it, switches the session into it, and offers keep/remove on exit. One call. |
-| To **pre-create** a sibling track without leaving this one | `git worktree add .claude/worktrees/<slug> -b feat/<slug>` | a session can only *be* in one worktree; this creates the others without moving you |
+| **This session** to work in the track | `git worktree add .claude/worktrees/<slug> -b feat/<slug> <base>`, then `EnterWorktree` with its `path` | the branch and its start point are the ones the loop record reads. Given a `name` instead, the tool creates another worktree on a branch of its own |
+| To **pre-create** a sibling track without leaving this one | `git worktree add .claude/worktrees/<slug> -b feat/<slug> <base>` | a session can only *be* in one worktree; this creates the others without moving you |
 | To enter a worktree that already exists | `EnterWorktree` (`path: …`) | it must appear in `git worktree list` |
 | To leave | `ExitWorktree` (`keep` \| `remove`) | `remove` refuses a dirty tree unless told to discard — let it refuse |
 | A **mechanical, gate-free** job (wide codemod, dependency bump) | `Agent` with `isolation: "worktree"` | throwaway isolation, auto-cleaned if unchanged |

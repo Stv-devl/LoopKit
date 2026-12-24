@@ -42,6 +42,8 @@ pnpm add -D @stryker-mutator/core @stryker-mutator/vitest-runner
   "mutate": [
     "src/**/*.{utils,mapper,repository,services}.ts",
     "src/**/{utils,mapper,repository,services}.ts",
+    "src/**/*.{utils,mapper,repository,services}.tsx",
+    "src/**/{utils,mapper,repository,services}.tsx",
     "shared/**/*.{utils,mapper,repository,services}.ts",
     "shared/**/{utils,mapper,repository,services}.ts"
   ],
@@ -105,7 +107,7 @@ announce which:
 > and a mapper's contract changes without either file being mutated or a test.
 > The incremental run then reports a **stale score, in green**.
 >
-> So: **force a full run** when the diff since the last audit touches
+> So: **force a full run** (`stryker run --force`) when the diff since the last audit touches
 > `types/`, `shared/schemas/`, or `src/lib/`. Otherwise incremental is fine.
 
 ### 2. Run it
@@ -113,7 +115,11 @@ announce which:
 ```bash
 pnpm exec stryker run                       # everything in `mutate`
 pnpm exec stryker run --mutate "<path>"     # one scope
+pnpm exec stryker run --force               # full: every mutant again, whatever the earlier result
 ```
+
+A full run takes no path: `--force` limited to one scope re-runs that scope only, and the
+report keeps the earlier results for everything else.
 
 Report the real output. A run that crashed is a result, not a reason to skip the
 audit — the two constraints above are the first things to check.

@@ -29,6 +29,7 @@ STORY_RE = re.compile(r"(?P<feature>.+)-(?P<story>[0-9]+\.[0-9]+)")
 SNAPSHOT = ".claude/.kit-snapshot"
 OVERLAY = ".claude/overlays/guides/10-worktrees.md"
 ENV_SLOT = "local-kit-env"
+BOARD = "docs/product/backlog.md"
 
 ROOT_FILES = ("CLAUDE.md", "AGENTS.md", "PRODUCT.md", "DESIGN.md", "workflow.py", "workflow.sh", "codex-handoff.sh")
 DOC_DIRS = ("docs/stories", "docs/prd", "docs/architecture", "docs/product", "docs/work", "docs/specs",
@@ -199,6 +200,28 @@ def env_slot(root: Path) -> str:
     return f"{ENV_SLOT} (from {OVERLAY}):\n{text}"
 
 
+def changed_paths(root: Path) -> list[tuple[str, bool]]:
+    """Every (path, deleted) `git status` lists, untracked files one by one, a rename under both
+    its names, the old one counted as deleted."""
+    result = git(root, "status", "--porcelain", "-z", "--untracked-files=all")
+    if result.returncode != 0:
+        raise Refused(f"git status: {result.stderr.strip()}")
+    paths: list[tuple[str, bool]] = []
+    entries = iter(result.stdout.split("\0"))
+    for entry in entries:
+        if not entry:
+            continue
+        paths.append((entry[3:], "D" in entry[:2]))
+        if set(entry[:2]) & {"R", "C"}:
+            paths.append((next(entries), "R" in entry[:2]))
+    return paths
+
+
+def story_file(slug: str) -> list[str]:
+    story = STORY_RE.fullmatch(slug)
+    return [f"docs/stories/{story.group('feature')}/{story.group('story')}.md"] if story else []
+
+
 def fork(slug: str) -> None:
     check_slug(slug)
     root = main_root()
@@ -209,9 +232,11 @@ def fork(slug: str) -> None:
     if base.returncode != 0:
         raise Refused("HEAD is detached: check out the base branch first")
     base_name = base.stdout.strip()
-    dirty = git_out(root, "status", "--porcelain", "--untracked-files=normal")
-    if dirty:
-        raise Refused(f"the main tree is not clean: {dirty.splitlines()[0]}")
+    dirty = changed_paths(root)
+    contracts = [f"docs/specs/{slug}.md", *story_file(slug)]
+    blocking = [rel for rel, deleted in dirty if deleted or (rel != BOARD and rel not in contracts)]
+    if blocking:
+        raise Refused(f"the main tree is not clean: {blocking[0]}")
     rel_tree = f".claude/worktrees/{slug}"
     tree = root / rel_tree
     if os.path.lexists(tree):
@@ -234,6 +259,10 @@ def fork(slug: str) -> None:
     except (OSError, ValueError) as error:
         rollback(root, rel_tree, slug, error)
     print(f"forked {rel_tree} on feat/{slug} from {base_name} ({len(files)} kit files copied, git-ignored there)")
+    changed = {rel for rel, _ in dirty}
+    for rel in contracts:
+        if rel in changed and git(root, "cat-file", "-e", f"{base_sha}:{rel}").returncode != 0:
+            print(f"not in {base_name}: {rel}; write it in {rel_tree}/ and commit it first, before the track starts")
     print("next, by hand:")
     print(f"  1. copy your env file(s) (.env*) into {rel_tree}/ yourself: the kit never copies them")
     print(f"  2. install the project's dependencies inside {rel_tree}/")
@@ -276,11 +305,7 @@ def registered(root: Path, tree: Path) -> bool:
 
 
 def owned_roots(slug: str) -> list[str]:
-    roots = [f"docs/work/{slug}"]
-    story = STORY_RE.fullmatch(slug)
-    if story:
-        roots.append(f"docs/stories/{story.group('feature')}/{story.group('story')}.md")
-    return roots
+    return [f"docs/work/{slug}", *story_file(slug)]
 
 
 def plan_hash(path: Path, rel: str) -> str:

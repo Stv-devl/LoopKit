@@ -1,6 +1,7 @@
 ---
 description: Creates PostgreSQL migrations for Supabase (DDL, RLS, indexes, rollback) — the only way schema changes enter the repo
 context: fork
+model: opus
 argument-hint: [migration description]
 ---
 
@@ -22,10 +23,12 @@ Getting this wrong on a declarative project produces a migration that the next
 
 ## Core rules
 
-- **READ-ONLY**: never execute writes, only propose files
+- **Never run a write on a database**: you write migration files, and the declarative schema
+  files when Step 0 names them; the user applies them
 - **Inspection**: read the existing migrations in `supabase/migrations/` +
   `supabase db dump --schema public` before writing anything
-- **Files**: create in `supabase/migrations/` only
+- **Files**: create in `supabase/migrations/`; in the declarative workflow, also edit
+  `supabase/schemas/` (Step 0); nowhere else
 - **Never invent a filename.** `supabase migration new <name>` owns the
   timestamp and the history entry. Hand-computed `YYYYMMDDHHMMSS` names land out
   of order.

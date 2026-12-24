@@ -29,7 +29,8 @@ file. It may read the bug contract, not the implementation module. The case must
 If the normal `test-writer` input needs a plan path, first write a minimal
 `plan.md` containing only Contracts and the Reproduction case (with its case id,
 `/loop:plan`'s template), obtain the user's
-test-plan go, then launch it. No reproduction → stop `BLOCKED` with the exact
+go on that case, then launch it. That go is a plain question, not the `Plan gate`:
+it writes no `## Gate`, and it approves no fix. No reproduction → stop `BLOCKED` with the exact
 missing evidence. Never compensate with a manual fix.
 
 ## 3. Rank candidate causes
@@ -58,9 +59,12 @@ the board line as `BLOCKED`.
 
 ## 5. Fix through the shared loop
 
-Complete the plan with the proved root cause, bounded file set, regression test,
-and acceptance criteria. Run `/loop:orchestrate docs/work/<slug>/plan.md` from
-Phase 4. The reproduction stays frozen; just enough implementation makes it
+Complete the plan on `/loop:plan`'s template: `Base:`, the proved root cause, bounded
+file set, regression test, and acceptance criteria. Then run `/loop:plan` steps 6 and 7
+on it: `plan-critic`, then the `Plan gate`, whose `go` writes `## Gate` and the loop
+record the ship reads. No fix is written before that go. Then run
+`/loop:orchestrate docs/work/<slug>/plan.md` from Phase 4. The reproduction stays
+frozen through both gates; just enough implementation makes it
 green. `/loop:review` must reject unrelated cleanup and any remaining
 `LOOPKIT_DEBUG` occurrence.
 

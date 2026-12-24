@@ -27,7 +27,9 @@ no research at all, and a worktree nobody can match to a `docs/work/` folder.
 `/loop:ship` reads the board to name the next feature. Leave them on `Approved` /
 `READY` and the work in progress reads as available: two sessions on one story,
 or `/loop:ship` naming the story it just built as the next one. `/bmad:dev` does
-the same (`Status` → `InProgress` at its step 2).
+the same (`Status` → `InProgress` at its step 2). On a fork, a forked story's `Status`
+lives in the track: `/loop:tracks` sees the worktree itself in `git worktree list`, and
+the main tree's story stays as the base has it, so the closing sync is not blocked.
 
 **What you take, you give back.** `IN LOOP` asserts that a session holds the work
 right now; only `/loop:ship` step 5 clears it by shipping. Any other exit — a gate

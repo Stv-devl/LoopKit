@@ -50,10 +50,10 @@ two fields, not the whole file.
 `Dropped` was decided against and never comes back by a fork; `Draft` never
 passed its gate. Drop them before computing anything, and name what
 you dropped and why — the whole point of this command is that no two sessions
-receive the same story, and `Status` is the only place that fact is written down.
-A story being built shows `InProgress` whichever path drives it (`/loop:orchestrate`
-Phase 0 step 4, `/bmad:dev` step 2). One that does not is a bug in that path,
-not a story you may fork.
+receive the same story. A story built in the main tree shows `InProgress` there
+(`/loop:orchestrate` Phase 0 step 4, `/bmad:dev` step 2). A forked one shows it in its
+track only: drop as in flight any candidate
+whose `.claude/worktrees/<track-slug>` is in `git worktree list`, whatever its `Status` reads here.
 
 **And drop the `BLOCKED` ones.** A story handed back mid-loop returns to
 `Approved` — no session holds it any more, which is what that field means — while
@@ -72,7 +72,7 @@ map columns `Layers touched`, `Depends on`, `Parallel with`, `Shared foundations
 Repo state — ONE message, they are independent and write nothing:
 
 ```bash
-git status --short        # condition 4: a dirty tree forks nothing
+git status --short        # condition 4: a dirty tree forks nothing (exceptions: Rules, below)
 git worktree list         # what is already in flight
 git log --oneline -1      # the commit the tracks would fork from
 ```
@@ -143,6 +143,11 @@ story, and prepare nothing. The setup buys nothing and the rule forbids it.
 Creating worktrees and branches mutates the repo. Present the exact commands and
 **wait for an explicit go**.
 
+A track starts from a commit, so the documents its story shares with others (PRD, stories,
+architecture), the story itself included, must be in it. Not committed on the base, and not
+git-ignored → stop before the fork: no single track owns them. Propose a `docs/<feature>` branch
+holding them and its PR, merged first, then recompute.
+
 Before the first fork ever: `.claude/worktrees/` must be in `.gitignore` —
 `.claude/` is versioned, its worktrees are not. Check it, add the line if it is
 missing, and say so.
@@ -180,7 +185,7 @@ ends up forking onto one branch:
 | the argument, the story folder, the architecture file | the **feature** slug | `docs/stories/inbox/` → `inbox` |
 | the worktree, the branch, `docs/work/` | the **track** slug, one per story | `docs/stories/inbox/1.2.md` → `inbox-1.2` |
 
-The derivation is `/loop:research`'s two-line rule (the only copy) and it is a pure
+The derivation is `/loop:research`'s slug rule (the only copy) and it is a pure
 function of the story's path, so you apply it here even though `/loop:research` has
 not run yet — it is what records the slug, not what invents it. The branch is
 always `feat/<track-slug>`: the loop record and the closing check read that name.
@@ -191,7 +196,7 @@ succeeding — two tracks in one worktree, the first thing `10-worktrees.md`
 forbids.
 
 On a project that is not kit-local, this session enters **at most one** — `EnterWorktree`
-with `name: "<track-slug>"`. The others are created and handed over: a session is in
+with that worktree's `path` (a `name` would create another worktree, on another branch). The others are created and handed over: a session is in
 one worktree at a time, and this one does not pretend to drive them all. Every
 track of a kit-local project is handed over, this session's included: a kit-local track is never entered: see above.
 
@@ -225,14 +230,17 @@ rebase, gates re-run in the worktree, go-ahead, merge, remove, then the next.
   `shared/*`, router, providers, composition root, design system, backlog,
   lockfile. It is done first, in the main tree, and the tracks fork from that
   commit.
-- **Never fork a dirty tree.** Report it as a precondition failure, do not
-  stash it away yourself. The small-ticket dirty-tree exception: `/loop:small`
+- **Never fork a dirty tree**: nothing modified or untracked
+  except the board, this pass's story `Status` and this pass's own contract (`/loop:orchestrate`
+  Phase 0.5 commits its own spec in the track). A story missing from the base always stops the fork
+  here (step 4). Report anything else as a precondition
+  failure, do not stash it away yourself. The small-ticket dirty-tree exception: `/loop:small`
   forks with a main tree dirty outside `src/` (`small-dispatch-check.sh` checks
   `src/` and the ticket's `Files` only, `10-worktrees.md`). Step 1 counts
   unmerged `small-*` worktrees as tracks in flight.
 - Never drive more than one track from this session.
-- This command **reads and prepares**. It does not run a loop pass, does not
-  merge, and does not commit — `/loop:orchestrate` and `/loop:ship` own those, inside each
-  worktree.
+- This command **reads and prepares**. It does not run a loop pass and does not
+  merge, and it commits nothing —
+  `/loop:orchestrate` and `/loop:ship` own the rest, inside each worktree.
 
 ## Task: $ARGUMENTS

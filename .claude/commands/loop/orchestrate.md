@@ -235,7 +235,7 @@ Shell discipline for the whole pass:
    dimensions those fixes came from, on the fix diff, never a fresh judgment pass);
    `ship` → Phase 6; `awaiting-merge` → print this pass's closing-check result
    (step 0 already ran it) and **stop**: no phase runs, `closable` already closed
-   it. Nothing completed is redone. A `plan.md` with no sibling handoff
+   it; `shipped` → say the pass is closed and **stop**. Nothing completed is redone. A `plan.md` with no sibling handoff
    jumps to Phase 4; with one, the handoff decides.
 3. **FEATURE READY check**, if `docs/product/backlog.md` exists. Not listed → add
    the line as `READY` **at the end** of the table (`Entry artifact` = the path,
@@ -243,7 +243,10 @@ Shell discipline for the whole pass:
    say so. `DRAFT` → stop and ask. `BLOCKED` → name its reason, stop if it still
    holds, else take it back, unless the tree's record is blocked (`--mode` prints `blocked`: stop, step 2). `DROPPED` or `SHIPPED` → stop. No board → skip in one
    line. States and transitions: `/loop:product`, "The board's state machine".
-4. **Take the entry**, in one line: a story's `Status` → `InProgress`, always; the
+   In a worktree the board is a snapshot of the base: never write it there, and its state never stops the pass.
+4. **Take the entry**, in one line: a story's `Status` → `InProgress`, written once Phase 0.5 has
+   decided: without a fork, in the main tree; on a fork, in the track's copy, by the session that runs there,
+   never in the main tree (the PR changes that story, and a local edit would block the closing sync); the
    board line → `IN LOOP`, **only from the main tree**. In a worktree, say so and
    leave the board alone: `/loop:ship` moves the line after the merge. Any exit other than `/loop:ship` step 5 gives it
    back: the line → `BLOCKED` with its reason, from the main tree, and the story's
@@ -265,7 +268,9 @@ the session must run the worktree's own kit (`10-worktrees.md`, "Kit-local proje
 another pass is in flight or the user asked for this one in the background; the
 file sets are disjoint; neither touches a shared foundation (migrations & DB,
 `src/lib/*`, `shared/*`, router, providers, composition root, design system,
-backlog, lockfile); clean tree, known base branch. How many fork is computed,
+backlog, lockfile); known base branch, clean tree: nothing modified or untracked
+except the board, this pass's story `Status` and this pass's own contract. And a bug entry whose
+`debug.md` is not in `<base>` does not fork and stays in the main tree. How many fork is computed,
 three at most: `/loop:tracks` in a story pipeline, otherwise the four steps of
 `10-worktrees.md`, "How many tracks", announced with the named set. Shared
 foundations are not a reason to fork finer: they are done first in the main
@@ -282,6 +287,23 @@ human gates and a subagent cannot hold them. One session drives one worktree; N
 tracks means N sessions. Announce the empty
 `node_modules` and ask the user for the env file (`.env*` is not copyable by an
 agent). Otherwise: "single track, no worktree".
+
+**The contract goes with the track.** The fork starts from `<base>`, so a contract that is not committed there
+is not in it. Right after the fork, before anything else runs in it, `<tree>` being the worktree and
+`<contract>` the entry's path, `<main tree>` the absolute path of the main tree (the first line of `git worktree list`):
+- `git check-ignore -q <contract>` succeeds → `kit-track.py` already copied it; when the worktree lacks it, Write it
+  there. Nothing to commit or delete.
+- `<base>` already holds it unchanged → nothing to do.
+- otherwise, each alone in its own call: Write the same content in the worktree, `git -C <tree> add <contract>`,
+  `git -C <tree> commit -m "docs: contract <slug>"`. Then compare the two blob ids, never the text by eye:
+  `git -C <main tree> hash-object <contract>` and `git -C <tree> rev-parse HEAD:<contract>` (the session may already
+  stand in the worktree, where a bare command would compare the copy with itself).
+  Different or unreadable → keep the main copy, stop and show both (the main file, and
+  `git -C <tree> show HEAD:<contract>`). Equal → delete the untracked main copy, `<main tree>/<contract>`, by that
+  absolute path (left there, it would block the `--ff-only` sync after the merge). A contract the main tree tracks
+  and has modified is shown to the user, never reverted.
+
+The commit is on `feat/<slug>`, whose start point stays `<base>`: the record and the PR's base do not change.
 
 ## Phase 1 — RESEARCH
 

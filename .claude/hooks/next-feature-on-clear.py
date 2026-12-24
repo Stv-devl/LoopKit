@@ -43,8 +43,10 @@ def board_rows(board: Path) -> list[dict[str, str]]:
 
 def loop_slug(entry: str) -> str:
     """`/loop:research`'s slug rule: a small spec is `small-<name>`, a story
-    `<feature>-<n>`, anything else its stem."""
+    `<feature>-<n>`, a work artifact its folder, anything else its stem."""
     path = Path(entry)
+    if len(path.parts) == 4 and path.parts[:2] == ("docs", "work"):
+        return path.parts[2]
     if len(path.parts) == 4 and path.parts[:3] == ("docs", "specs", "small"):
         return f"small-{path.stem}"
     if len(path.parts) >= 3 and path.parts[:2] == ("docs", "stories"):

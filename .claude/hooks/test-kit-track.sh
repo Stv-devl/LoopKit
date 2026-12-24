@@ -216,6 +216,95 @@ run_kt "$R9" fork demo-1.1
 [[ "$CODE" -eq 2 ]] || fail KT9 "dirty tree not refused ($CODE)"
 no_fork "$R9" KT9
 
+# mkdocs <dir>: the same project with its loop docs versioned; the board and the stories are committed.
+mkdocs() {
+    mkrepo "$1"
+    grep -v '^docs/' <<<"$GITIGNORE" > "$1/.gitignore"
+    rm "$1/docs/work/old/.env.local" "$1/docs/work/old/credentials.json"
+    git -C "$1" add .gitignore docs
+    git -C "$1" commit -q -m docs
+    [[ -z "$(git -C "$1" status --porcelain)" ]] || fail mkdocs "fixture not clean: $(git -C "$1" status --porcelain | head -3)"
+}
+
+case_start  # KT9.1
+R91="$SCRATCH/kt9-1"
+mkdocs "$R91"
+printf '| line |\n' >> "$R91/docs/product/backlog.md"
+run_kt "$R91" fork demo-1.1
+[[ "$CODE" -eq 0 ]] || fail KT9.1 "a modified board stopped the fork ($CODE): $ERR"
+[[ "$OUT" != *'commit it first'* ]] || fail KT9.1 "a commit line for a contract nobody wrote"
+
+case_start  # KT9.2
+R92="$SCRATCH/kt9-2"
+mkdocs "$R92"
+mkdir -p "$R92/docs/specs"
+printf 'contract\n' > "$R92/docs/specs/billing.md"
+run_kt "$R92" fork billing
+[[ "$CODE" -eq 0 ]] || fail KT9.2 "the track's own contract stopped the fork ($CODE): $ERR"
+grep -Fq 'docs/specs/billing.md' <<<"$(grep -F 'commit it first' <<<"$OUT")" || fail KT9.2 "no line asks to commit the contract: $OUT"
+
+case_start  # KT9.3
+R93="$SCRATCH/kt9-3"
+mkdocs "$R93"
+printf 'Status: InProgress\n' > "$R93/docs/stories/demo/1.1.md"
+run_kt "$R93" fork demo-1.1
+[[ "$CODE" -eq 0 ]] || fail KT9.3 "the track's own story stopped the fork ($CODE): $ERR"
+[[ "$OUT" != *'commit it first'* ]] || fail KT9.3 "a commit line for a story the base already holds"
+
+case_start  # KT9.4
+R94="$SCRATCH/kt9-4"
+mkdocs "$R94"
+printf 'Status: InProgress\n' > "$R94/docs/stories/agent-ia/3.7.md"
+run_kt "$R94" fork demo-1.1
+[[ "$CODE" -eq 2 && "$ERR" == *'docs/stories/agent-ia/3.7.md'* ]] || fail KT9.4 "another story not refused by name ($CODE): $ERR"
+no_fork "$R94" KT9.4
+git -C "$R94" checkout -q -- docs/stories/agent-ia/3.7.md
+mkdir -p "$R94/docs/specs"
+printf 'other\n' > "$R94/docs/specs/other.md"
+run_kt "$R94" fork demo-1.1
+[[ "$CODE" -eq 2 && "$ERR" == *'docs/specs/other.md'* ]] || fail KT9.4 "another contract not refused by name ($CODE): $ERR"
+no_fork "$R94" KT9.4
+
+case_start  # KT9.5
+R95="$SCRATCH/kt9-5"
+mkdocs "$R95"
+printf '| line |\n' >> "$R95/docs/product/backlog.md"
+printf 'dirty\n' >> "$R95/src/a.txt"
+run_kt "$R95" fork demo-1.1
+[[ "$CODE" -eq 2 && "$ERR" == *'src/a.txt'* ]] || fail KT9.5 "src/a.txt not refused by name ($CODE): $ERR"
+no_fork "$R95" KT9.5
+git -C "$R95" checkout -q -- src/a.txt docs/product/backlog.md
+git -C "$R95" mv src/a.txt docs/specs-a.txt
+mkdir -p "$R95/docs/specs"
+git -C "$R95" mv docs/specs-a.txt docs/specs/demo-1.1.md
+run_kt "$R95" fork demo-1.1
+[[ "$CODE" -eq 2 && "$ERR" == *'src/a.txt'* ]] || fail KT9.5 "a rename out of src/ not refused by name ($CODE): $ERR"
+no_fork "$R95" KT9.5
+
+case_start  # KT9.6
+R96="$SCRATCH/kt9-6"
+mkrepo "$R96"
+mkdir -p "$R96/docs/specs"
+printf 'contract\n' > "$R96/docs/specs/billing.md"
+run_kt "$R96" fork billing
+[[ "$CODE" -eq 0 ]] || fail KT9.6 "fork exited $CODE: $ERR"
+cmp -s "$R96/docs/specs/billing.md" "$R96/.claude/worktrees/billing/docs/specs/billing.md" || fail KT9.6 "ignored contract not copied"
+[[ "$OUT" != *'commit it first'* ]] || fail KT9.6 "a commit line for a git-ignored contract"
+
+case_start  # KT9.7 a deleted board, contract or story is not the pass's own edit
+for gone in docs/product/backlog.md docs/specs/demo-1.1.md docs/stories/demo/1.1.md; do
+    R97="$SCRATCH/kt9-7-$(tr '/.' '--' <<<"$gone")"
+    mkdocs "$R97"
+    mkdir -p "$R97/docs/specs"
+    printf 'contract\n' > "$R97/docs/specs/demo-1.1.md"
+    git -C "$R97" add docs/specs/demo-1.1.md
+    git -C "$R97" commit -q -m spec
+    rm "$R97/$gone"
+    run_kt "$R97" fork demo-1.1
+    [[ "$CODE" -eq 2 && "$ERR" == *"$gone"* ]] || fail KT9.7 "deleted $gone not refused by name ($CODE): $ERR"
+    no_fork "$R97" KT9.7
+done
+
 case_start  # KT10
 R10="$SCRATCH/kt10"
 mkrepo "$R10"
