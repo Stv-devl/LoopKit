@@ -128,9 +128,10 @@ app/
 │   ├── deps.py           # get_db, get_current_user
 │   └── router.py         # root APIRouter
 ├── services/             # business logic — the only layer touching models/ and clients
+│   └── ingestion/        # if you ingest files: pipeline.py, parse_pool.py, …
 ├── models/               # SQLAlchemy ORM
 ├── schemas/              # Pydantic request/response
-└── core/                 # config, database, auth, exceptions, middleware, clients
+└── core/                 # config, database, auth, exceptions, middleware, rate_limit, clients
 ```
 
 and replace `Server roots: none.` with ``Server roots: `app`, `alembic`.`` — the twin of
@@ -298,14 +299,15 @@ import to nothing.
 - **`asyncio.gather` on one `AsyncSession` is a bug.** It is not
   concurrency-safe: it fails under load, never in dev.
 - **`BackgroundTasks` dies with the worker** and never retries — and the task
-  must open its own session, since the request's is closed with the response.
+  must open its own session: it must not share the request's or hold its
+  connection.
 - **Once SSE has sent its first byte the status is 200.** An exception can no
   longer become a 500: catch it, emit an `error` event, and always terminate the
   stream — a client waiting for a terminator that never comes spins forever.
 - **But never `yield` that terminator from a `finally`.** It is the obvious way
   to guarantee it, and when the client hangs up mid-stream Python raises
   `RuntimeError: async generator ignored GeneratorExit` instead. Emit it on both
-  normal paths; keep `finally` for cleanup that does not yield.
+  normal paths; keep `finally` for cleanup that neither yields nor awaits.
 - **One identity shape, or none.** `get_current_user` returns the `User` row
   everywhere in these patterns. A variant returning a dict of claims is
   defensible — but half the routes reading `user.tenant_id` while the other half

@@ -22,10 +22,16 @@ alembic/versions/…          # generated, then read
 ## `models/{name}.py`
 
 ```python
+# app/models/feature.py
+from typing import TYPE_CHECKING
+
 from sqlalchemy import ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TenantMixin, TimestampMixin, uuid4_str
+
+if TYPE_CHECKING:
+    from app.models.project import Project
 
 
 class Feature(Base, TenantMixin, TimestampMixin):
@@ -43,14 +49,48 @@ class Feature(Base, TenantMixin, TimestampMixin):
     project: Mapped["Project"] = relationship(back_populates="features")
 ```
 
+The other side goes in the parent's model, `models/project.py`:
+
+```python
+# app/models/project.py
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Index, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, TenantMixin, TimestampMixin, uuid4_str
+
+if TYPE_CHECKING:
+    from app.models.feature import Feature
+
+
+class Project(Base, TenantMixin, TimestampMixin):
+    __tablename__ = "projects"
+    __table_args__ = (
+        Index("ix_projects_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True, default=uuid4_str)
+    name: Mapped[str] = mapped_column(String(255))
+    phase: Mapped[str | None] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(20), default="active")
+
+    features: Mapped[list["Feature"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",     # features already loaded are deleted, not nulled
+        passive_deletes=True,             # the others are left to the database
+    )
+```
+
 ---
 
 ## `schemas/{name}.py`
 
 ```python
+# app/schemas/feature.py
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class FeatureCreate(BaseModel):
@@ -65,6 +105,15 @@ class FeatureUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=255)
     description: str | None = Field(None, max_length=1000)
     status: str | None = Field(None, pattern="^(active|archived)$")
+
+    # NOT NULL columns only: `description` may be cleared with a null
+    @field_validator("name", "status")
+    @classmethod
+    def required_column_is_not_null(cls, v: str | None) -> str | None:
+        """Omitted is fine; an explicit null would reach a NOT NULL column."""
+        if v is None:
+            raise ValueError("cannot be null")
+        return v
 
 
 class FeatureResponse(BaseModel):
@@ -89,12 +138,14 @@ class FeatureListResponse(BaseModel):
 ## `services/{name}.py`
 
 ```python
+# app/services/feature.py
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 from app.models.feature import Feature
 from app.schemas.feature import FeatureCreate, FeatureUpdate
+from app.services import project as project_service
 
 
 class FeatureService:
@@ -103,6 +154,8 @@ class FeatureService:
     async def create(
         self, db: AsyncSession, tenant_id: str, data: FeatureCreate,
     ) -> Feature:
+        # The parent must be the caller's: 404 before anything is written
+        await project_service.get_by_id(db, tenant_id, data.project_id)
         feature = Feature(
             tenant_id=tenant_id,
             name=data.name,
@@ -153,7 +206,7 @@ class FeatureService:
         for field, value in data.model_dump(exclude_unset=True).items():
             setattr(feature, field, value)
         await db.commit()
-        await db.refresh(feature)
+        await db.refresh(feature)   # updated_at has an onupdate: expired by the UPDATE
         return feature
 
     async def delete(
@@ -168,18 +221,20 @@ feature_service = FeatureService()
 ```
 
 `update` and `delete` go through `get_by_id`, so the tenant check happens once
-and cannot be forgotten in a branch.
+and cannot be forgotten in a branch. `create` checks the parent the same way: a
+`project_id` from the body is a claim, not a permission
+(`patterns/fastapi-architecture.md` shows `project_service.get_by_id`).
 
 ---
 
 ## `api/{name}.py`
 
 ```python
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.ext.asyncio import AsyncSession
+# app/api/feature.py
+from fastapi import APIRouter, Query
 
-from app.api.deps import get_current_user, get_db
-from app.models.user import User
+from app.api.deps import CurrentUser, DbSession
+from app.models.feature import Feature
 from app.schemas.feature import (
     FeatureCreate,
     FeatureListResponse,
@@ -193,33 +248,31 @@ router = APIRouter(prefix="/features", tags=["features"])
 
 @router.post("", response_model=FeatureResponse, status_code=201)
 async def create_feature(
-    data: FeatureCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> FeatureResponse:
+    data: FeatureCreate, db: DbSession, current_user: CurrentUser,
+) -> Feature:
     return await feature_service.create(db, current_user.tenant_id, data)
 
 
 @router.get("", response_model=FeatureListResponse)
 async def list_features(
+    db: DbSession,
+    current_user: CurrentUser,
     project_id: str | None = Query(None),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
 ) -> FeatureListResponse:
     items, total = await feature_service.list_all(
         db, current_user.tenant_id, project_id, offset, limit,
     )
-    return FeatureListResponse(items=items, total=total)
+    return FeatureListResponse(
+        items=[FeatureResponse.model_validate(item) for item in items], total=total,
+    )
 
 
 @router.get("/{feature_id}", response_model=FeatureResponse)
 async def get_feature(
-    feature_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> FeatureResponse:
+    feature_id: str, db: DbSession, current_user: CurrentUser,
+) -> Feature:
     return await feature_service.get_by_id(db, current_user.tenant_id, feature_id)
 
 
@@ -227,17 +280,15 @@ async def get_feature(
 async def update_feature(
     feature_id: str,
     data: FeatureUpdate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> FeatureResponse:
+    db: DbSession,
+    current_user: CurrentUser,
+) -> Feature:
     return await feature_service.update(db, current_user.tenant_id, feature_id, data)
 
 
 @router.delete("/{feature_id}", status_code=204)
 async def delete_feature(
-    feature_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    feature_id: str, db: DbSession, current_user: CurrentUser,
 ) -> None:
     await feature_service.delete(db, current_user.tenant_id, feature_id)
 ```
@@ -250,6 +301,110 @@ async def delete_feature(
 from app.api.feature import router as feature_router
 
 api_router.include_router(feature_router)
+```
+
+---
+
+## Tests
+
+```python
+# tests/services/test_feature.py
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import NotFoundError
+from app.models.feature import Feature
+from app.models.tenant import Tenant
+from app.schemas.feature import FeatureCreate
+from app.schemas.project import ProjectCreate
+from app.services import project as project_service
+from app.services.feature import feature_service
+
+
+async def test_b1_create_under_own_project(db: AsyncSession, tenant: Tenant) -> None:
+    project = await project_service.create(db, tenant.id, ProjectCreate(name="Mine"))
+
+    feature = await feature_service.create(
+        db, tenant.id, FeatureCreate(name="F", project_id=project.id),
+    )
+
+    assert feature.project_id == project.id
+
+
+async def test_b2_create_refuses_another_tenants_project(
+    db: AsyncSession, tenant: Tenant,
+) -> None:
+    project = await project_service.create(db, tenant.id, ProjectCreate(name="Theirs"))
+    caller = "other-tenant"
+
+    with pytest.raises(NotFoundError):
+        await feature_service.create(db, caller, FeatureCreate(name="F", project_id=project.id))
+
+    assert await db.scalar(select(func.count()).select_from(Feature)) == 0
+
+
+async def test_b3_get_by_id_rejects_other_tenant(db: AsyncSession, tenant: Tenant) -> None:
+    project = await project_service.create(db, tenant.id, ProjectCreate(name="Mine"))
+    feature = await feature_service.create(
+        db, tenant.id, FeatureCreate(name="F", project_id=project.id),
+    )
+
+    with pytest.raises(NotFoundError):
+        await feature_service.get_by_id(db, "other-tenant", feature.id)
+```
+
+```python
+# tests/api/test_feature.py
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.tenant import Tenant
+from app.models.user import User
+from app.schemas.project import ProjectCreate
+from app.services import project as project_service
+
+
+async def _new_feature(client: AsyncClient, db: AsyncSession, tenant_id: str) -> str:
+    project = await project_service.create(db, tenant_id, ProjectCreate(name="P"))
+    response = await client.post(
+        "/api/features", json={"name": "F", "description": "d", "project_id": project.id},
+    )
+    assert response.status_code == 201
+    return str(response.json()["id"])
+
+
+async def test_create_under_another_tenants_project_is_404(
+    client: AsyncClient, db: AsyncSession,
+) -> None:
+    db.add(Tenant(id="other-tenant", name="Other", plan="pro"))
+    await db.commit()
+    project = await project_service.create(db, "other-tenant", ProjectCreate(name="Theirs"))
+
+    response = await client.post("/api/features", json={"name": "F", "project_id": project.id})
+
+    assert response.status_code == 404
+
+
+async def test_patch_null_name_is_422(
+    client: AsyncClient, db: AsyncSession, user: User,
+) -> None:
+    feature_id = await _new_feature(client, db, user.tenant_id)
+
+    response = await client.patch(f"/api/features/{feature_id}", json={"name": None})
+
+    assert response.status_code == 422
+
+
+async def test_patch_null_description_clears_it(
+    client: AsyncClient, db: AsyncSession, user: User,
+) -> None:
+    feature_id = await _new_feature(client, db, user.tenant_id)
+
+    response = await client.patch(f"/api/features/{feature_id}", json={"description": None})
+
+    assert response.status_code == 200
+    assert response.json()["description"] is None
 ```
 
 ---
@@ -271,7 +426,9 @@ api_router.include_router(feature_router)
 - [ ] Model: `TenantMixin` + `TimestampMixin`, composite index, explicit `String(N)`
 - [ ] Schemas: Create, Update (partial), Response (`from_attributes`), ListResponse
 - [ ] Service: every query filtered by `tenant_id`, `NotFoundError` not `HTTPException`
-- [ ] Endpoints: `Depends(get_current_user)` on all five, no logic in the body
+- [ ] Service: the parent id from the body is read under the tenant before the insert
+- [ ] Update schema: an explicit null refused on every NOT NULL column
+- [ ] Endpoints: `CurrentUser` (`Depends(get_current_user)`) on all five, no logic in the body
 - [ ] Router registered in `api/router.py`
 - [ ] Migration generated **and read** before applying
 - [ ] Tests: happy path, 422, 404, cross-tenant isolation

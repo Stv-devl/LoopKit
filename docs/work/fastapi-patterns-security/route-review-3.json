@@ -1,0 +1,8 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {"id": "R3-T1", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2629, "problem": "the two new FA3 assertions pin one spelling and go red on equivalent code", "scenario": "the walk is written with getattr(route, \"methods\", None) or {\"ANY\"}, or a comment names APIRoute: FA3 fails on an unchanged check (run)", "regression": true, "status": "new", "closure": "the getattr form and a comment naming APIRoute both pass, while the APIRoute filter and dropped comparison mutants stay red"},
+    {"id": "R3-T2", "severity": "Minor", "dimension": "tests", "class": "test-quality", "path": ".claude/hooks/test-workflow-contracts.sh", "line": 2677, "problem": "the FA7 chat assertion goes red when the same call uses keyword arguments", "scenario": "get_by_id(db, tenant_id=tenant_id, project_id=project_id), still before any write, fails FA7 (run)", "regression": true, "status": "new", "closure": "positional and keyword spellings both pass, while the removed, moved and tenant-less reads stay red"}
+  ]
+}

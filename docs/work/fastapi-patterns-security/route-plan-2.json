@@ -1,0 +1,8 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F18", "severity": "Major", "claim": "mark_failed is reached only after the ingestion's own tenant check, so a database error on the first read leaves the document in processing", "p1_class": "b", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "Contract 6 says an exception raised at any point, the first read included, reaches both steps; only a detected tenant mismatch or a row not found returns without them; V10 gains a database error on the first read, then the database answers = error with a message", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F19", "severity": "Minor", "claim": "a delete interleaved with a successful ingestion raises nothing, so the vectors of a deleted document can stay", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": "the text names the window and what finds these points", "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

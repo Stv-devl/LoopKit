@@ -5,44 +5,156 @@ Layer rules live in `.claude/rules/07-backend.md`. This file is the shapes.
 ## Endpoint (`api/`)
 
 ```python
+# app/api/project.py
+from fastapi import APIRouter
+
+from app.api.deps import CurrentUser, DbSession
+from app.models.project import Project
+from app.schemas.project import ProjectCreate, ProjectResponse
+from app.services import project as project_service
+
+router = APIRouter(prefix="/projects", tags=["projects"])
+
+
 @router.post("", response_model=ProjectResponse, status_code=201)
-async def create_project(
-    data: ProjectCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> ProjectResponse:
+async def create_project(data: ProjectCreate, db: DbSession, current_user: CurrentUser) -> Project:
     return await project_service.create(db, current_user.tenant_id, data)
 ```
 
 One line of body. If an endpoint needs a second one that is not `return`, the
-logic belongs in the service.
+logic belongs in the service. The return type is what the function returns, the
+ORM row; `response_model` is what leaves the API.
 
 ## Service (`services/`)
 
 ```python
-async def create(
-    db: AsyncSession, tenant_id: str, data: ProjectCreate,
-) -> Project:
+# app/services/project.py
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import NotFoundError
+from app.models.project import Project
+from app.schemas.project import ProjectCreate, ProjectUpdate
+
+
+async def create(db: AsyncSession, tenant_id: str, data: ProjectCreate) -> Project:
     project = Project(tenant_id=tenant_id, name=data.name, phase=data.phase)
     db.add(project)
     await db.commit()
     await db.refresh(project)
     return project
+
+
+async def get_by_id(db: AsyncSession, tenant_id: str, project_id: str) -> Project:
+    stmt = select(Project).where(Project.tenant_id == tenant_id, Project.id == project_id)
+    project = (await db.execute(stmt)).scalar_one_or_none()
+    if project is None:
+        raise NotFoundError("Project", project_id)
+    return project
+
+
+async def list_all(
+    db: AsyncSession, tenant_id: str, offset: int = 0, limit: int = 50,
+) -> tuple[list[Project], int]:
+    base = select(Project).where(Project.tenant_id == tenant_id)
+    total = (await db.execute(
+        select(func.count()).select_from(base.subquery())
+    )).scalar() or 0
+    stmt = base.order_by(Project.created_at.desc()).offset(offset).limit(limit)
+    rows = (await db.execute(stmt)).scalars().all()
+    return list(rows), total
+
+
+async def update(
+    db: AsyncSession, tenant_id: str, project_id: str, data: ProjectUpdate,
+) -> Project:
+    project = await get_by_id(db, tenant_id, project_id)
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(project, field, value)
+    await db.commit()
+    await db.refresh(project)   # updated_at has an onupdate: expired by the UPDATE
+    return project
 ```
 
-No `fastapi` import. No status code. `tenant_id` is a parameter, never read from
-a global or a context var.
+A module of functions: callers write
+`from app.services import project as project_service`. No `fastapi` import. No
+status code. `tenant_id` is a parameter, never read from a global or a context
+var.
 
-## Model (`models/`)
+## Database (`core/database.py`, `models/base.py`)
 
 ```python
+# app/core/database.py
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+
+from app.core.config import settings
+
+
+def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """The one way a session is built, in the app and in the tests."""
+    return async_sessionmaker(engine, expire_on_commit=False)
+
+
+engine = create_async_engine(settings.database_url.get_secret_value())
+async_session = create_session_factory(engine)
+```
+
+Without `expire_on_commit=False`, a commit expires every loaded row, and the
+next attribute read raises `MissingGreenlet` under asyncio. Two cases it does
+not cover:
+
+- a column with an `onupdate` SQL expression is expired after an UPDATE:
+  `await db.refresh(row)` before reading it
+- `rollback()` expires every loaded row whatever the option: keep the ids you
+  need in local variables and read the row again
+
+```python
+# app/models/base.py
+import uuid
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def uuid4_str() -> str:
+    return str(uuid.uuid4())
+
+
 class TenantMixin:
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
 
 
 class TimestampMixin:
-    created_at: Mapped[datetime] = mapped_column(default=func.now())
-    updated_at: Mapped[datetime | None] = mapped_column(onupdate=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), onupdate=func.now(),
+    )
+```
+
+`Base` is imported from `app.models.base`, everywhere.
+
+Every package under `app/` and `tests/` has an `__init__.py`: without them mypy
+and pytest fail on two modules of the same name. `app/models/__init__.py` imports
+every model, or the first insert raises `NoReferencedTableError`.
+
+## Model (`models/`)
+
+```python
+# app/models/project.py
+from sqlalchemy import Index, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, TenantMixin, TimestampMixin, uuid4_str
 
 
 class Project(Base, TenantMixin, TimestampMixin):
@@ -60,6 +172,12 @@ class Project(Base, TenantMixin, TimestampMixin):
 ## Schema (`schemas/`)
 
 ```python
+# app/schemas/project.py
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     phase: str | None = Field(None, pattern="^(draft|active|archived)$")
@@ -69,6 +187,14 @@ class ProjectUpdate(BaseModel):
     """Partial update — every field optional, `exclude_unset` on apply."""
     name: str | None = Field(None, min_length=1, max_length=255)
     phase: str | None = Field(None, pattern="^(draft|active|archived)$")
+
+    @field_validator("name")
+    @classmethod
+    def required_column_is_not_null(cls, v: str | None) -> str | None:
+        """Omitted is fine; an explicit null would reach a NOT NULL column."""
+        if v is None:
+            raise ValueError("cannot be null")
+        return v
 
 
 class ProjectResponse(BaseModel):
@@ -87,35 +213,18 @@ runtime bug, not a typecheck one.
 
 ## Dependencies (`api/deps.py`)
 
-```python
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    async with async_session() as session:
-        yield session
-
-
-async def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    payload = decode_jwt(token)
-    user = await db.get(User, payload["sub"])
-    if user is None:
-        raise HTTPException(401, "User not found")
-    return user
-```
-
-This is the one place `HTTPException` is legitimate outside `api/` handlers:
-dependencies *are* the HTTP layer.
+`get_db`, `DbSession`, `get_current_user`, `CurrentUser`, `get_admin_user` and
+`AdminUser` are defined once, in `patterns/fastapi-auth.md`. Dependencies *are*
+the HTTP layer.
 
 `get_current_user` returns the **`User` ORM row**, everywhere, and routes read
-`current_user.tenant_id` off it. `patterns/fastapi-auth.md` owns the full
-version — token decoding, the `CurrentUser` alias, the role check — and returns
-that same type. One extra query per request buys a role and an `is_active` read
-from the database rather than from a claim frozen at login.
+`current_user.tenant_id` off it. One extra query per request buys a role and an
+`is_active` read from the database rather than from a claim frozen at login.
 
 ## Business exceptions (`core/exceptions.py`)
 
 ```python
+# app/core/exceptions.py
 class AppException(Exception):
     def __init__(self, message: str, code: str) -> None:
         self.message = message
@@ -148,6 +257,11 @@ class InvalidInputError(AppException):
 
     def __init__(self, message: str) -> None:
         super().__init__(message, "INVALID_INPUT")
+
+
+class RateLimitedError(AppException):
+    def __init__(self, message: str = "Too many attempts, retry later") -> None:
+        super().__init__(message, "RATE_LIMITED")
 ```
 
 **Not named `ValidationError`, deliberately.** Pydantic exports that name, every
@@ -161,14 +275,23 @@ the service raised a 422 in spirit and the client got a 500, with no error
 anywhere to explain it.
 
 ```python
-# main.py — one global handler, one error shape for the whole API
+# app/main.py
+# One global handler, one error shape for the whole API
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.core.exceptions import AppException
+
 STATUS_MAP = {
     "NOT_FOUND": 404,
     "FORBIDDEN": 403,
     "UNAUTHORIZED": 401,
     "CONFLICT": 409,
     "INVALID_INPUT": 422,
+    "RATE_LIMITED": 429,
 }
+
+app = FastAPI()   # the one built with `lifespan=`, patterns/config-settings.md
 
 
 @app.exception_handler(AppException)
@@ -210,54 +333,31 @@ tenant is re-checked right after.
 
 ## Pagination
 
-```python
-async def list_all(
-    self,
-    db: AsyncSession,
-    tenant_id: str,
-    offset: int = 0,
-    limit: int = 50,
-) -> tuple[list[Project], int]:
-    base = select(Project).where(Project.tenant_id == tenant_id)
-
-    total = (await db.execute(
-        select(func.count()).select_from(base.subquery())
-    )).scalar() or 0
-
-    stmt = base.order_by(Project.created_at.desc()).offset(offset).limit(limit)
-    rows = (await db.execute(stmt)).scalars().all()
-    return list(rows), total
-```
-
-A `list_*` without `.limit()` is an outage waiting for the table to grow.
+`list_all` in the service above is the shape: count the filtered query, then
+order, offset and limit it. A `list_*` without `.limit()` is an outage waiting
+for the table to grow.
 
 ## Background work
 
 ```python
-@router.post("/{project_id}/documents", status_code=202)
-async def upload(
-    project_id: str,
-    file: UploadFile,
-    background: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> DocumentResponse:
-    doc = await document_service.create_pending(db, current_user.tenant_id, project_id, file)
-    background.add_task(run_ingestion, doc.id, current_user.tenant_id)
-    return doc
+doc = await document_service.upload(db, current_user.tenant_id, project_id, file)
+background.add_task(run_ingestion, doc.id, current_user.tenant_id)
 ```
+
+The whole route is in `patterns/file-upload.md`.
 
 `BackgroundTasks` runs **in the same process, after the response**. It dies with
 the worker and it does not retry. Fine for a best-effort job; not fine for
 anything a user pays for — that wants a real queue. Say which one you chose in
 the plan, not in a comment.
 
-The task must open **its own** session: the request's `AsyncSession` is closed
-when the response is sent. Which is why it takes **ids, not objects** —
+The task must open **its own** session: it must not share the request's or hold
+its connection. (From FastAPI 0.118 that session is still open while the task
+runs; before, it was closed.) Which is why it takes **ids, not objects** —
 `run_ingestion(document_id, tenant_id)`, never `run_ingestion(db, document, …)`.
-A `Document` handed across that boundary belongs to a closed session and raises
-on the first lazy attribute; `patterns/rag-ingestion.md` shows the orchestrator
-opening its own and re-loading the row.
+A `Document` handed across that boundary may be stale;
+`patterns/rag-ingestion.md` shows the orchestrator opening its own session and
+re-loading the row.
 
 ## Registration
 

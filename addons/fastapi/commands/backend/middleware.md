@@ -86,6 +86,8 @@ several workers — that wants Redis), and it grows unbounded until something
 evicts idle keys. Ship it knowingly, or ship the Redis version.
 
 Rate limit on the **authenticated identity**, not the IP, in a multi-tenant app.
+Login is the exception: no identity exists yet. It has its own limit, per
+address and per email, in `.claude/skills/patterns/fastapi-auth.md`.
 
 ### Body size limit
 

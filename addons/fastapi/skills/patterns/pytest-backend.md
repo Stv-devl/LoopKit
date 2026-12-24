@@ -11,6 +11,9 @@ in the block below.
 [tool.pytest.ini_options]
 asyncio_mode = "auto"      # no @pytest.mark.asyncio on every test
 testpaths = ["tests"]
+# One loop for the whole run: a pooled Postgres connection belongs to the loop that opened it
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 # The console script `pytest` does NOT put the project root on sys.path; only
 # `python -m pytest` does. Measured: without this line, a tree laid out exactly
 # as this addon prescribes exits 2 on `No module named 'app'` — and the very
@@ -32,22 +35,60 @@ intended outcome — a configuration problem must not read as a RED phase.
 ## `conftest.py`
 
 ```python
+# tests/conftest.py
+import os
+
+# Before any `app` import: the settings object is built at import time
+os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
+os.environ["JWT_SECRET_KEY"] = "t" * 40
+os.environ["LLM_API_KEY"] = "test-key"
+os.environ["ENVIRONMENT"] = "local"
+
 from collections.abc import AsyncGenerator
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event
+from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.deps import get_current_user, get_db
-from app.core.database import Base
+from app.core.auth import hash_password
+from app.core.database import create_session_factory
+from app.core.rate_limit import login_limiter
 from app.main import app
+from app.models.base import Base
 from app.models.tenant import Tenant
 from app.models.user import User
 
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+PASSWORD = "correct horse battery staple"
+PASSWORD_HASH = hash_password(PASSWORD)   # a real hash, once: bcrypt is slow on purpose
 
-engine = create_async_engine(TEST_DATABASE_URL, echo=False)
-TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+engine = create_async_engine(os.environ["DATABASE_URL"])
+TestSession = create_session_factory(engine)   # the app's own session options
+
+
+def enforce_foreign_keys(connection: DBAPIConnection, record: object) -> None:
+    """SQLite ignores them unless asked, and a missing cascade would pass."""
+    cursor = connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
+if engine.dialect.name == "sqlite":
+    event.listen(engine.sync_engine, "connect", enforce_foreign_keys)
+
+
+@pytest.fixture(autouse=True)
+def reset_login_limiter() -> None:
+    login_limiter.reset()
+
+
+@pytest.fixture
+def session_factory() -> async_sessionmaker[AsyncSession]:
+    """For code that opens its own session: patch its `async_session` with this."""
+    return TestSession
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -80,9 +121,10 @@ async def user(db: AsyncSession, tenant: Tenant) -> User:
     u = User(
         id="user-test",
         email="test@test.com",
-        hashed_password="$2b$12$fake",
+        hashed_password=PASSWORD_HASH,
         tenant_id=tenant.id,
         role="admin",
+        is_active=True,
     )
     db.add(u)
     await db.commit()
@@ -176,6 +218,10 @@ TEST_DATABASE_URL = xdist_lib.worker_database_url(
 )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL  # before the settings object is built
 ```
+
+These lines replace the `DATABASE_URL` line of the conftest above, which keeps
+reading `os.environ["DATABASE_URL"]`. The imports that follow them then need
+`# noqa: E402`.
 
 `worker_database_url` adds `_<worker>` to the database name: `…/app_test` →
 `…/app_test_gw0` on Postgres, `./test.db` → `./test_gw0.db` on SQLite. An
@@ -347,19 +393,106 @@ the vector store hold afterwards. `05-testing.md` applies here in full: a test
 that only asserts a mock was called survives every refactor of the logic and
 fails on every refactor of the plumbing, which is exactly backwards.
 
+`run_ingestion` opens its own session, so the test patches the factory the
+pipeline reads, or it writes to another database than the one it asserts on.
+`tests/fixtures/report.pdf` is a small real file.
+
 ```python
-from unittest.mock import AsyncMock, patch
+# tests/services/ingestion/test_pipeline.py
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import settings
+from app.models.chunk import Chunk
+from app.models.document import Document
+from app.models.tenant import Tenant
+from app.schemas.project import ProjectCreate
+from app.services import project as project_service
+from app.services.document import storage_path
+from app.services.ingestion.pipeline import run_ingestion
 
 
-async def test_b4_ingestion_indexes_every_chunk(db: AsyncSession, tenant: Tenant) -> None:
-    embed = AsyncMock(return_value=[[0.1] * 1024, [0.2] * 1024])
+async def inline_parse[*Ts, R](func: Callable[[*Ts], R], *args: *Ts) -> R:
+    """Stands in for the process pool: same contract, no process."""
+    return func(*args)
 
-    with patch("app.services.ingestion.embedding.embed_texts", embed):
-        await run_ingestion(document.id, tenant.id)
+
+@pytest.fixture
+def vectors(
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+) -> AsyncMock:
+    store = AsyncMock()
+    pipeline = "app.services.ingestion.pipeline"
+    embedding = "app.services.ingestion.embedding"
+    embed = AsyncMock(side_effect=lambda texts: [[0.1] * 1024 for _ in texts])
+    classify = AsyncMock(return_value={"type": "report"})
+    monkeypatch.setattr(f"{pipeline}.async_session", session_factory)
+    monkeypatch.setattr(f"{pipeline}.run_in_parse_pool", inline_parse)
+    monkeypatch.setattr(f"{pipeline}.classify_document", classify)
+    monkeypatch.setattr(f"{embedding}.embed_texts", embed)
+    monkeypatch.setattr(f"{embedding}.vector_client", store)
+    monkeypatch.setattr(f"{embedding}.ensure_collection", AsyncMock())
+    monkeypatch.setattr(settings, "upload_dir", tmp_path)
+    return store
+
+
+@pytest_asyncio.fixture
+async def document(db: AsyncSession, tenant: Tenant, vectors: AsyncMock) -> Document:
+    project = await project_service.create(db, tenant.id, ProjectCreate(name="P"))
+    row = Document(
+        tenant_id=tenant.id, project_id=project.id,
+        filename="report.pdf", status="processing",
+    )
+    db.add(row)
+    await db.commit()
+    storage_path(row).parent.mkdir(parents=True)
+    shutil.copy(Path(__file__).parents[2] / "fixtures" / "report.pdf", storage_path(row))
+    return row
+
+
+async def test_b4_ingestion_indexes_every_chunk(
+    db: AsyncSession, document: Document, vectors: AsyncMock,
+) -> None:
+    await run_ingestion(document.id, document.tenant_id)
 
     await db.refresh(document)
+    rows = await db.scalar(select(func.count()).select_from(Chunk))
     assert document.status == "ready"          # ← the observable outcome
-    assert document.chunk_count == 2
+    assert document.chunk_count == rows
+    points = [p for call in vectors.upsert.call_args_list for p in call.kwargs["points"]]
+    assert {p.payload["tenant_id"] for p in points} == {document.tenant_id}
+
+
+async def test_b7_ingestion_records_a_provider_failure(
+    db: AsyncSession,
+    document: Document,
+    vectors: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.services.ingestion.embedding.embed_texts",
+        AsyncMock(side_effect=RuntimeError("provider down")),
+    )
+
+    await run_ingestion(document.id, document.tenant_id)
+
+    await db.refresh(document)
+    assert document.status == "error"
+    assert document.error_message == "RuntimeError: provider down"
+    vectors.delete.assert_awaited_once()       # the store is not run here: no other trace
+    must = vectors.delete.await_args.kwargs["points_selector"].filter.must
+    assert {c.key: c.match.value for c in must} == {
+        "tenant_id": document.tenant_id, "document_id": document.id,
+    }
 ```
 
 The exception `05-testing.md` allows — an effect with no return value and no
@@ -370,6 +503,8 @@ async def test_b5_search_scopes_query_to_the_calling_tenant(
     db: AsyncSession, tenant: Tenant
 ) -> None:
     """The document belongs to another tenant; the filter must carry the caller's."""
+    db.add(Tenant(id="other-tenant", name="Other", plan="pro"))
+    await db.commit()
     await document_service.create(db, "other-tenant", DocumentCreate(name="Theirs"))
     search = AsyncMock(return_value=[])
 
