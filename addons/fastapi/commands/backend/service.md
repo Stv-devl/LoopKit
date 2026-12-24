@@ -77,8 +77,8 @@ is the classic failure of this shape.
 - **Async** for every I/O; a sync call blocks the whole event loop
 - **Mockable**: external clients reached through `core/{client}.py`, never
   instantiated inline — otherwise no test can isolate them
-- Own session for background work: the request's `AsyncSession` is closed once
-  the response is sent
+- Own session for background work: it must not share the request's
+  `AsyncSession` nor hold its connection
 - No `Any`, explicit return types, docstring on the class and public methods
 
 ## Checklist

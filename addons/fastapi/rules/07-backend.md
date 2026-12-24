@@ -82,18 +82,18 @@ core/       → Config, auth, DB session, external clients, exceptions, middlewa
 app/
 ├── main.py               # FastAPI app, middlewares, exception handlers
 ├── api/
-│   ├── deps.py           # get_db, get_current_user, get_current_tenant
+│   ├── deps.py           # get_db, get_current_user, get_admin_user
 │   ├── router.py         # Root APIRouter — every sub-router registers here
 │   └── {domain}.py       # One file per domain
 ├── services/
 │   ├── {domain}.py       # Simple service
-│   └── {pipeline}/       # Multi-step pipeline: pipeline.py + one file per step
+│   └── {pipeline}/       # pipeline.py + one file per step (ingestion/parse_pool.py)
 ├── models/
 │   ├── base.py           # DeclarativeBase, TenantMixin, TimestampMixin, uuid4_str
 │   └── {entity}.py
 ├── schemas/{domain}.py
 └── core/
-    ├── config.py, database.py, auth.py, exceptions.py, middleware.py
+    ├── config.py, database.py, auth.py, exceptions.py, middleware.py, rate_limit.py
     └── {client}.py       # One module per external client (LLM, vector DB, storage)
 ```
 
@@ -222,6 +222,9 @@ Test-after is an ordering, not a discount. The gate is unchanged:
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# One loop for the whole run: a pooled Postgres connection belongs to its loop
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 # WITHOUT THIS LINE NOTHING RUNS: the console script does not put the project
 # root on sys.path, and tests/conftest.py imports `from app.main import app` on
 # its first line. Either this, or `pip install -e .`, or always `python -m
@@ -266,6 +269,9 @@ A `services/` module importing `fastapi` is a bug. A `models/` module importing
 a service is a cycle waiting to happen.
 
 ## Patterns (read IF creating)
+
+The path header and `#` notes in their snippets are for the reader: do not copy
+them, the comment hook refuses them.
 
 - Clean architecture, endpoint/service/model/schema shapes →
   `.claude/skills/patterns/fastapi-architecture.md`

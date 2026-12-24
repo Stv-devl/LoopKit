@@ -7,6 +7,7 @@ safe.** Everything below is that sentence applied.
 ## The shape (`core/config.py`)
 
 ```python
+# app/core/config.py
 from pathlib import Path
 from typing import Literal
 
@@ -18,6 +19,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",              # dev convenience; real envs use real env vars
         env_file_encoding="utf-8",
+        env_ignore_empty=True,        # a blank variable is a missing one
+        hide_input_in_errors=True,    # a refused secret is not printed at startup
         extra="forbid",               # a typo'd variable fails loudly instead of being ignored
     )
 
@@ -41,19 +44,34 @@ class Settings(BaseSettings):
     @classmethod
     def secret_must_be_real(cls, v: SecretStr) -> SecretStr:
         value = v.get_secret_value()
-        if len(value) < 32 or "change" in value.lower() or "secret" == value.lower():
-            raise ValueError("jwt_secret_key must be a real 32+ character secret")
+        if (
+            len(value) < 32
+            or "change" in value.lower()
+            or "#" in value                       # a comment read as the value
+            or any(c.isspace() for c in value)
+        ):
+            raise ValueError(
+                "jwt_secret_key must be a real secret: 32+ characters, no space, no '#'"
+            )
         return v
 
     @model_validator(mode="after")
     def production_is_locked_down(self) -> "Settings":
-        if self.environment == "production":
-            if not self.cors_origins or "*" in self.cors_origins:
-                raise ValueError("cors_origins must be an explicit list in production")
+        open_cors = not self.cors_origins or "*" in self.cors_origins
+        if self.environment == "production" and open_cors:
+            raise ValueError("cors_origins must be an explicit list in production")
         return self
 
 
 settings = Settings()   # import-time: a bad config kills the process here
+```
+
+For mypy, `Settings()` with no argument needs the pydantic plugin:
+
+```toml
+# pyproject.toml
+[tool.mypy]
+plugins = ["pydantic.mypy"]
 ```
 
 ## Why "no default" is the point
@@ -123,16 +141,32 @@ contains; everywhere else reads a typed attribute.
 `lifespan` is where configuration meets reality:
 
 ```python
+# app/main.py
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy import text
+
+from app.core.database import engine
+from app.core.vector import ensure_collection
+from app.services.ingestion.parse_pool import shutdown_parse_pool
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     async with engine.connect() as conn:
         await conn.execute(text("SELECT 1"))       # DB reachable
     await ensure_collection()                       # vector store reachable
     yield
+    shutdown_parse_pool()                           # only for projects that ingest files
     await engine.dispose()
+
+
+app = FastAPI(lifespan=lifespan)
 ```
 
-Fail here rather than on the first user request. A container that will not start
+Without a vector store or file ingestion, drop those imports and calls. Fail here rather than on the first user request. A container that will not start
 is an obvious incident; a container that starts and 500s on one endpoint is a
 three-hour investigation.
 
@@ -147,7 +181,8 @@ Every variable, no values, grouped like the class, with the required ones marked
 ```bash
 # Required — the app will not start without these
 DATABASE_URL=
-JWT_SECRET_KEY=          # 32+ chars: openssl rand -hex 32
+# 32+ characters: openssl rand -hex 32
+JWT_SECRET_KEY=
 LLM_API_KEY=
 
 # Optional — defaults in core/config.py
@@ -159,35 +194,72 @@ UPLOAD_DIR=uploads
 It is the only configuration documentation anyone reads. A variable added to
 `Settings` and not added here is a variable the next deploy forgets.
 
+**A comment goes on its own line, never after a key.** python-dotenv before
+1.2.4 reads `KEY=   # comment` with the comment as the value; 1.2.4 reads an
+empty string, and pydantic-settings still allows the older ones.
+
 ## Testing
 
-**These tests assume the `get_settings()` variant above**, not the module-level
-singleton: `settings = Settings()` runs at import, so a `monkeypatch.setenv`
-in a fixture arrives after the object it was meant to change. With the
-singleton, test the class instead — `Settings(_env_file=None, **overrides)` —
-and never the imported instance.
+Test the class, `Settings(_env_file=None)`, never the imported instance:
+`settings = Settings()` runs at import, so a `monkeypatch.setenv` arrives after
+that object was built. `_env_file=None` keeps your own `.env` out of the test.
 
 ```python
+# tests/core/test_config.py
+import pytest
+from pydantic import ValidationError
+
+from app.core.config import Settings
+
+
 @pytest.fixture(autouse=True)
-def test_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", "x" * 32)
-    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+def valid_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A valid configuration; each test breaks one thing."""
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://app:app@localhost/app")
+    monkeypatch.setenv("JWT_SECRET_KEY", "k" * 40)
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setenv("ENVIRONMENT", "local")
-    get_settings.cache_clear()
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
 
 
-def test_placeholder_secret_is_rejected(monkeypatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", "change-me-in-production-min-32-chars")
-    with pytest.raises(ValidationError):
-        Settings()
+def test_valid_configuration_is_accepted() -> None:
+    assert Settings(_env_file=None).environment == "local"
 
 
-def test_production_requires_explicit_cors(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "k" * 31,                        # too short
+        "change-me-" + "k" * 30,         # placeholder
+        "#" + "k" * 40,                  # a comment read as the value
+        "k" * 20 + " " + "k" * 20,       # whitespace
+    ],
+)
+def test_weak_secret_is_rejected(monkeypatch: pytest.MonkeyPatch, secret: str) -> None:
+    monkeypatch.setenv("JWT_SECRET_KEY", secret)
+    with pytest.raises(ValidationError, match="jwt_secret_key must be a real secret"):
+        Settings(_env_file=None)
+
+
+def test_refused_secret_is_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JWT_SECRET_KEY", "hunter2")
+    with pytest.raises(ValidationError, match="jwt_secret_key must be a real secret") as error:
+        Settings(_env_file=None)
+    assert "hunter2" not in str(error.value)
+
+
+def test_blank_required_variable_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "")
+    with pytest.raises(ValidationError, match="Field required"):
+        Settings(_env_file=None)
+
+
+def test_production_requires_explicit_cors(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("CORS_ORIGINS", '["*"]')
-    with pytest.raises(ValidationError):
-        Settings()
+    with pytest.raises(ValidationError, match="cors_origins must be an explicit list"):
+        Settings(_env_file=None)
 ```
 
-Those two tests are the ones that keep the file honest: they prove the guard
-rails still refuse the exact mistakes they exist for.
+These tests are the ones that keep the file honest: each breaks one thing and
+matches its guard's message, so it cannot pass because something else failed.

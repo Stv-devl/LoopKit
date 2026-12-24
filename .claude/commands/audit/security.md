@@ -9,8 +9,8 @@ Out of the loop, on the codebase **as it stands**. Not a diff review: the code
 nobody has touched in six months is exactly where this looks.
 
 > Not to be confused with `/loop:review`'s `security` dimension, which judges a diff
-> inside the loop, nor with `/backend:security` (FastAPI addon), which owns the
-> Python backend in depth.
+> inside the loop, nor with `/backend:security` (FastAPI addon), a backend-only
+> pass: the auditors here cover the Python backend too when that addon is installed.
 
 **One caller invokes this command on its own.** On a `critical` token profile,
 `/loop:ship` runs it before the commit, scoped to **one** surface chosen from what

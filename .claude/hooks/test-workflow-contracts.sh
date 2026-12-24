@@ -2579,4 +2579,164 @@ if sb_resolves utils/nowhere.ts inventedHelper; then echo 'SB12: an invented pat
 if sb_resolves utils/nowhere.ts handleOnce; then echo 'SB12: a listed symbol resolves on an invented path' >&2; PK_FAIL=1; fi
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'SB1-SB12: failing, see above' >&2; exit 1; }
 
+# FA1-FA12 (fastapi-patterns-security): the FastAPI skills refuse a weak secret and another tenant's
+# ids, and leave no document or chat stream without an end state. Every failing id is reported.
+fa_dir="$ROOT/addons/fastapi"
+fa_pat="$fa_dir/skills/patterns"
+fa_ep="$fa_dir/skills/templates/endpoint.md"
+fa_text() { tr -s ' \n' '  ' <"$1"; echo; }
+fa_raw_block() { # <file> <path>: the code block whose first line is "# <path>"
+    awk -v p="# $2" '/^```/ { if (on) exit; code = !code; first = code; next }
+        first { first = 0; on = ($0 == p) } on' "$1"
+}
+fa_block() { fa_raw_block "$@" | tr -s ' \n' '  '; } # the same, on one line
+fa_absent() { # <regex>: in no addon text, wrapped lines joined
+    local f
+    while IFS= read -r f; do
+        if grep -qiE -- "$1" <<<"$(fa_text "$f")"; then return 1; fi
+    done < <(find "$fa_dir" -name '*.md')
+}
+fa_count() { grep -oE -- "$2" <<<"$1" | wc -l; }
+fa_all() { find "$fa_dir" -name '*.md' -exec cat {} +; }
+fa_lacks_re() { ! grep -qE -- "$2" <<<"$1"; }
+
+# FA1 the documented env file cannot become the secret.
+fa_env="$(sed -n '/^## `\.env\.example`/,/^## Testing/p' "$fa_pat/config-settings.md")"
+fa_conf="$(fa_block "$fa_pat/config-settings.md" app/core/config.py)"
+pk 'FA1 key shown' grep -Eq '^JWT_SECRET_KEY=$' <<<"$fa_env"
+pk 'FA1 comment beside a key' fa_lacks_re "$fa_env" '^[A-Z_]+=.*#'
+for n in '"#" in value' 'isspace()' 'env_ignore_empty=True' 'hide_input_in_errors=True'; do pk "FA1 $n" has_in "$fa_conf" "$n"; done
+
+# FA2 each guard test can only fail on its guard.
+fa_tests="$(fa_block "$fa_pat/config-settings.md" tests/core/test_config.py)"
+for n in '"JWT_SECRET_KEY"' '"DATABASE_URL"' '"LLM_API_KEY"' 'Settings(_env_file=None)'; do pk "FA2 $n" has_in "$fa_tests" "$n"; done
+fa_matched() {
+    local n; n="$(fa_count "$fa_tests" 'pytest\.raises\(')"
+    [[ "$n" -ge 2 && "$n" -eq "$(fa_count "$fa_tests" 'pytest\.raises\(ValidationError, match=')" ]]
+}
+pk 'FA2 every refusal matches its message' fa_matched
+pk 'FA2 bare Settings() in a test' fa_lacks_re "$(sed -n '/^## Testing/,$p' "$fa_pat/config-settings.md" | sed -n '/^```/,/^```/p')" 'Settings\(\)'
+
+# FA3 one identity dependency, and a real check that every route has it.
+fa_deps="$(fa_block "$fa_pat/fastapi-auth.md" app/api/deps.py)"
+fa_one_user() { [[ "$(fa_count "$(fa_all)" 'def get_current_user\(')" -eq 1 ]]; }
+pk 'FA3 one get_current_user' fa_one_user
+pk 'FA3 order and is_active' in_order "$fa_deps" 'DbSession = ' 'async def get_current_user(' 'is_active' 'CurrentUser = ' 'async def get_admin_user('
+pk 'FA3 safe without CurrentUser' fa_absent 'no `?CurrentUser`?[^.]{0,60}no (database|db) session'
+fa_walk="$(fa_block "$fa_pat/fastapi-auth.md" tests/api/test_auth_coverage.py)"
+pk 'FA3 route walk' in_order "$fa_walk" 'PUBLIC_ROUTES' 'iter_route_contexts(app.routes)' 'd.call is get_current_user'
+pk 'FA3 walk completeness' has_in "$fa_walk" 'app.openapi()["paths"]'
+pk 'FA3 walk keeps every kind of route' fa_lacks_re "$fa_walk" '\bAPIRoute\b'
+pk 'FA3 public is method by method' grep -Eq 'methods or \{"ANY"\}\) *<= *PUBLIC_ROUTES' <<<"$fa_walk"
+pk 'FA3 get_current_tenant' fa_absent 'get_current_tenant'
+
+# FA4 tokens and passwords.
+for n in '\bJWTError' 'decode_jwt' 'settings\.jwt_secret_key,' 'silently truncates'; do pk "FA4 $n" fa_absent "$n"; done
+fa_core="$(fa_block "$fa_pat/fastapi-auth.md" app/core/auth.py)"
+for n in 'jwt.InvalidTokenError' 'jwt_secret_key.get_secret_value()' 'len(encoded) > MAX_PASSWORD_BYTES' 'DUMMY_HASH = hash_password('; do
+    pk "FA4 $n" has_in "$fa_core" "$n"
+done
+fa_hash="${fa_core#*def hash_password(}"; fa_hash="${fa_hash%%def verify_password(*}"
+pk 'FA4 hash_password counts bytes and refuses' in_order "$fa_hash" 'encoded = plain.encode("utf-8")' \
+    'if len(encoded) > MAX_PASSWORD_BYTES:' 'raise InvalidInputError(' 'bcrypt.hashpw(encoded,'
+fa_login="$(fa_block "$fa_pat/fastapi-auth.md" app/services/auth.py)"
+pk 'FA4 login checks the dummy hash' in_order "$fa_login" 'else DUMMY_HASH' 'verify_password, password, hashed' 'raise UnauthorizedError('
+fa_one_refusal() { [[ "$(fa_count "$fa_login" 'raise UnauthorizedError\(')" -eq 1 ]]; }
+pk 'FA4 login refuses in one place' fa_one_refusal
+
+# FA5 one database module, one Base, one session factory.
+fa_arch="$fa_pat/fastapi-architecture.md"
+fa_one_db() { [[ "$(fa_count "$(fa_all)" '^# app/core/database\.py$')" -eq 1 ]]; }
+pk 'FA5 database.py shown once' fa_one_db
+pk 'FA5 expire_on_commit' in_order "$(fa_block "$fa_arch" app/core/database.py)" 'def create_session_factory(' 'expire_on_commit=False' 'async_session = create_session_factory('
+pk 'FA5 Base' has_in "$(fa_block "$fa_arch" app/models/base.py)" 'class Base(DeclarativeBase)'
+pk 'FA5 Base from core.database' fa_absent 'core\.database import [A-Za-z_, ]*\bBase\b'
+fa_conftest="$(fa_block "$fa_pat/pytest-backend.md" tests/conftest.py)"
+pk 'FA5 conftest factory' in_order "$fa_conftest" 'os.environ' 'from app.' 'create_session_factory('
+pk 'FA5 conftest own options' lacks "$fa_pat/pytest-backend.md" 'async_sessionmaker('
+for n in "$fa_dir/rules/07-backend.md" "$fa_pat/pytest-backend.md"; do
+    for fa_scope in fixture test; do
+        pk "FA5 session $fa_scope loop (${n##*/})" grep -Eq "^asyncio_default_${fa_scope}_loop_scope *= *\"session\"" "$n"
+    done
+done
+
+# FA6 login attempts are limited, and the refusal is a 429.
+pk 'FA6 login route' in_order "$(fa_block "$fa_pat/fastapi-auth.md" app/api/auth.py)" 'login_limiter.check(f"ip:{address_key(client_ip)}")' 'login_limiter.check(f"email:' 'auth_service.login('
+fa_limit="$(fa_block "$fa_pat/fastapi-auth.md" app/core/rate_limit.py)"
+pk 'FA6 limiter' has_in "$fa_limit" 'class SlidingWindowLimiter'
+pk 'FA6 IPv6 keyed by /64' in_order "$fa_limit" 'def address_key(' 'ipv4_mapped' 'IPv6Network((int(address), 64)'
+pk 'FA6 status' has "$fa_arch" '"RATE_LIMITED": 429'
+pk 'FA6 absent notes' fa_absent 'middleware notes'
+
+# FA7 the parent is read under the caller's tenant before the row is built.
+pk 'FA7 parent read' in_order "$(fa_block "$fa_ep" app/services/feature.py)" 'project_service.get_by_id(db, tenant_id, data.project_id)' 'Feature( '
+fa_ftest="$(fa_block "$fa_ep" tests/services/test_feature.py)"
+pk 'FA7 cross-tenant test' in_order "$fa_ftest" 'other-tenant' 'pytest.raises(NotFoundError)' 'feature_service.create('
+pk 'FA7 project read shown' in_order "$(fa_block "$fa_arch" app/services/project.py)" 'async def get_by_id(' 'Project.tenant_id == tenant_id' 'NotFoundError('
+fa_turn="$(fa_block "$fa_pat/rag-chat.md" app/services/chat/stream.py)"
+pk 'FA7 chat turn reads the project before any write' in_order "${fa_turn#*async def _turn(}" \
+    'project_service.get_by_id(db, tenant_id, project_id)' 'create_conversation(' 'db.add('
+
+# FA8 null is refused where the column is required; a route is typed by what it returns.
+pk 'FA8 feature null' has_in "$(fa_block "$fa_ep" app/schemas/feature.py)" '@field_validator("name", "status")'
+pk 'FA8 project null' has_in "$(fa_block "$fa_arch" app/schemas/project.py)" '@field_validator("name")'
+pk 'FA8 schema as return type' fa_absent '\) -> (Feature|Project|Document)(Response|Read):'
+
+# FA9 the isolation keys reach the row, the payload and every delete.
+fa_emb="$(fa_block "$fa_pat/rag-ingestion.md" app/services/ingestion/embedding.py)"
+fa_pipe="$(fa_block "$fa_pat/rag-ingestion.md" app/services/ingestion/pipeline.py)"
+pk 'FA9 row' grep -Eq 'Document\( ?tenant_id=tenant_id' <<<"$(fa_block "$fa_pat/file-upload.md" app/services/document.py)"
+pk 'FA9 row without tenant' fa_absent 'Document\( ?project_id='
+pk 'FA9 index_chunks' in_order "$fa_pipe" 'await index_chunks(' 'project_id=document.project_id'
+pk 'FA9 delete filter' in_order "$fa_emb" 'async def delete_document_vectors(' 'key="tenant_id"' 'key="document_id"'
+pk 'FA9 delete call' fa_absent 'delete_document_vectors\(document_id'
+for n in '"tenant_id": str(tenant_id)' '"project_id": str(project_id)'; do pk "FA9 payload $n" has_in "$fa_emb" "$n"; done
+for n in 'pytest-backend.md tests/services/ingestion/test_pipeline.py document' 'file-upload.md tests/api/test_document.py user'; do
+    read -r fa_md fa_path fa_owner <<<"$n"
+    pk "FA9 shown test asserts the delete filter ($fa_md)" in_order "$(fa_block "$fa_pat/$fa_md" "$fa_path")" \
+        '{c.key: c.match.value for c in must} == {' "\"tenant_id\": $fa_owner.tenant_id" '"document_id": document.id'
+done
+
+# FA10 parsing leaves the event loop; a failure is written, then its vectors go, each on its own.
+fa_pool="$(fa_block "$fa_pat/rag-ingestion.md" app/services/ingestion/parse_pool.py)"
+for n in 'ProcessPoolExecutor(' 'get_context("spawn")' 'BrokenProcessPool'; do pk "FA10 $n" has_in "$fa_pool" "$n"; done
+pk 'FA10 slot before the timeout' in_order "$fa_pool" 'async with _slots:' '_submit(func, *args)' 'asyncio.wait_for(' 'except TimeoutError' '_kill(worker)'
+pk 'FA10 one process per slot' has_in "$fa_pool" 'max_workers=1,'
+pk 'FA10 kill' in_order "$fa_pool" 'def _kill(' 'process.kill()' 'shutdown(wait=False'
+pk 'FA10 parse in the pool' has_in "$fa_pipe" 'await run_in_parse_pool('
+pk 'FA10 parse on the loop' fa_absent '= (extract|clean_pages|chunk_document)\('
+pk 'FA10 pool shutdown' in_order "$(fa_text "$fa_pat/config-settings.md")" 'async def lifespan(' 'yield' 'shutdown_parse_pool()'
+pk 'FA10 failure path' in_order "$fa_pipe" 'async def run_ingestion(' 'except Exception' 'try:' 'await mark_failed(' 'except Exception' 'try:' 'await delete_document_vectors('
+fa_mark="${fa_pipe#*async def mark_failed(}"; fa_mark="${fa_mark%%async def _ingest(*}"
+pk 'FA10 mark_failed' in_order "$fa_mark" 'async with async_session()' 'tenant_id' '"error"' 'await db.commit()'
+pk 'FA10 _ingest' in_order "${fa_pipe#*async def _ingest(}" 'document.tenant_id != tenant_id' \
+    'document.status, document.chunk_count, document.error_message = "processing", 0, None' \
+    'delete(Chunk)' 'await db.commit()' 'await run_in_parse_pool(read_pages, file_path)' \
+    'await run_in_parse_pool(chunk_document' 'db.add(Chunk('
+pk 'FA10 one transaction' fa_absent 'same transaction boundary'
+
+# FA11 one error, one done, no orphan task.
+fa_chat="$(fa_block "$fa_pat/rag-chat.md" app/services/chat/stream.py)"
+pk 'FA11 order' in_order "$fa_chat" 'async def chat_stream(' 'aclosing(' 'except Exception' 'yield sse("error"' 'yield sse("done")'
+fa_one_done() { [[ "$(fa_count "$fa_chat" 'yield sse\("done"')" -eq 1 && "$(fa_count "$fa_chat" 'yield sse\("error"')" -eq 1 ]]; }
+pk 'FA11 one done, one error' fa_one_done
+pk 'FA11 side task' in_order "$fa_chat" 'finally:' 'table_task.cancel()'
+fa_chat_raw="$(fa_raw_block "$fa_pat/rag-chat.md" app/services/chat/stream.py)"
+fa_stream="$(awk '/^async def chat_stream\(/ { on = 1; print; next } on && /^(async def|def|class) / { exit } on' <<<"$fa_chat_raw")"
+pk 'FA11 done at the level of the body' grep -Eq '^    yield sse\("done"\)' <<<"$fa_stream"
+fa_cleanup="$(awk '{ sub(/#.*/, "") } /finally:/ { tail = ""; on = 1 } on { tail = tail $0 "\n" } END { printf "%s", tail }' <<<"$fa_chat_raw")"
+pk 'FA11 yield or await in a finally' fa_lacks_re "$fa_cleanup" '\b(yield|await)\b'
+# Stays: green before the change too.
+fa_sse="$(awk '/^```/ { code = !code; next } code' "$fa_dir/commands/backend/sse-stream.md")"
+pk 'FA11 finally in sse-stream code' lacks_in "$fa_sse" 'finally:'
+pk 'FA11 persist from a finally' fa_absent 'persist from a `finally`'
+
+# FA12 the ship audit covers the Python backend.
+fa_audit="$(section "$ROOT/.claude/agents/security-auditor.md" '## Backend surfaces' '## Severity' | tr -s ' \n' '  ' || true)"
+pk 'FA12 declined' lacks_in "$fa_audit" 'not yours'
+pk 'FA12 authz Configuration' grep -Eq '^\| *`authz` *\|.*\bConfiguration\b' "$ROOT/.claude/agents/security-auditor.md"
+for n in 'commands/backend/security.md' '07-backend.md' '06-database.md' 'without running'; do pk "FA12 $n" has_in "$fa_audit" "$n"; done
+pk 'FA12 audit command' lacks_in "$(tr -s ' \n>' '  ' <"$ROOT/.claude/commands/audit/security.md")" 'owns the Python backend'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'FA1-FA12: failing, see above' >&2; exit 1; }
+
 echo 'workflow contract fixtures: green.'

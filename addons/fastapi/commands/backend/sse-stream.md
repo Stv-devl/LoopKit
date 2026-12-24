@@ -63,21 +63,33 @@ async def stream(...) -> AsyncGenerator[str, None]:
     yield f"data: {json.dumps({'type': 'done'})}\n\n"
 ```
 
+Events of this shape, each `{"type": …}`, the envelope of `patterns/rag-chat.md`:
+
+| `type`    | Payload key | When                                   |
+| --------- | ----------- | -------------------------------------- |
+| `token`   | `content`   | during generation                      |
+| `sources` | `content`   | after the text                         |
+| `error`   | `content`   | where the stream failed                |
+| `done`    | —           | always last, on both normal paths      |
+
+`except Exception` does not catch a disconnect (`CancelledError`,
+`GeneratorExit`): it passes through, and no frame is owed to anyone.
+
 ### Never `yield` from a `finally`
 
 It is the obvious way to guarantee the terminator, and it breaks the one case it
-was written for. When the client hangs up, Starlette closes the generator:
-`GeneratorExit` is raised at the suspended `yield`, the `finally` runs, and a
+was written for. When the client hangs up, the generator can be closed with
+`GeneratorExit` raised at its suspended `yield`; the `finally` runs, and a
 `yield` there gets you
 
 ```
 RuntimeError: async generator ignored GeneratorExit
 ```
 
-— an exception in the server logs on every cancelled stream, for a frame nobody
-is listening to any more. Put the terminator on both normal paths instead, as
-above. A `finally` is still the right place for **cleanup that does not yield**:
-closing a session, releasing a lock, cancelling a side task.
+— an exception in the server logs, for a frame nobody is listening to any more.
+Put the terminator on both normal paths instead, as above. A `finally` is still
+the right place for **cleanup that neither yields nor awaits**: a plain
+`side_task.cancel()`. An `await` there is cancelled again on a disconnect.
 
 ## Progress variant
 
@@ -102,7 +114,7 @@ yield f"data: {json.dumps({'type': 'done', 'pct': 100})}\n\n"
   become a 4xx/5xx. Catch it and emit an `error` event
 - Persist after the stream completes, never per token
 - Parallel side work: `asyncio.create_task` **before** the stream loop, awaited
-  after — sequentially the user pays for both
+  after — sequentially the user pays for both — and cancelled in a `finally`
 - Never share the request `AsyncSession` across concurrent tasks: it is not
   concurrency-safe, and it fails under load, not in dev
 - Isolation filtering happens in the service, not in the route

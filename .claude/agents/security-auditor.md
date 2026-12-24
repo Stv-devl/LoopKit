@@ -145,9 +145,23 @@ named **surfaces** and cover each exhaustively, with separate report headings. Y
 
 ## Backend surfaces
 
-If the repo has a Python backend and the FastAPI addon is installed, the backend
-is **not yours**: `/backend:security` covers it in depth. Say so in one line and
-audit the front-end's use of it (what it sends, what it trusts coming back).
+A Python backend with the FastAPI addon (`commands/backend/security.md` exists
+under `.claude/`) is **in scope**: its Python files are audited under your
+assigned surfaces, on top of the front-end checks above. For each assigned
+surface, also read `.claude/rules/07-backend.md`, `.claude/rules/06-database.md`
+and the matching sections of that `commands/backend/security.md`, as a
+checklist, without running the command:
+
+| Surface | Sections |
+| --- | --- |
+| `authz` | Authorization, Isolation, Configuration |
+| `session` | Authentication |
+| `input-output` | Input, LLM-specific |
+| `secrets`, `data-exposure` | Configuration |
+| `supply-chain` | Dependencies |
+
+A Python backend without the addon is audited with the generic checks above, and
+the report says so.
 
 ## Severity
 

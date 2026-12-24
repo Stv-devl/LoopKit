@@ -16,6 +16,38 @@ services/search.py    # vector queries, merging, dedup, scoring
 ## The turn, end to end
 
 ```python
+# app/services/chat/stream.py
+import asyncio
+import json
+import logging
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.llm import CHAT_MODEL, llm_client
+from app.models.message import Message
+from app.services import project as project_service
+from app.services.chat.conversation import (
+    create_conversation,
+    get_conversation,
+    load_recent_messages,
+)
+from app.services.chat.extraction import extract_table
+from app.services.chat.prompts import build_messages
+from app.services.chat.query_rewrite import classify_scope, rewrite_query
+from app.services.search import build_context_and_sources, search_merged
+
+logger = logging.getLogger(__name__)
+
+HISTORY_WINDOW = 10
+
+
+def sse(event_type: str, **payload: object) -> str:
+    """One frame, one envelope."""
+    return f"data: {json.dumps({'type': event_type, **payload})}\n\n"
+
+
 async def chat_stream(
     db: AsyncSession,
     *,
@@ -25,9 +57,35 @@ async def chat_stream(
     question: str,
     conversation_id: str | None = None,
 ) -> AsyncGenerator[str, None]:
-    """1. resolve conversation  2. persist question  3. load history
+    """One turn, then exactly one `done`; a failure sends one `error` before it."""
+    turn = _turn(
+        db, tenant_id=tenant_id, project_id=project_id, user_id=user_id,
+        question=question, conversation_id=conversation_id,
+    )
+    try:
+        async with aclosing(turn) as frames:     # closing the stream closes the turn
+            async for frame in frames:
+                yield frame
+    except Exception:
+        logger.exception("Chat turn failed")
+        yield sse("error", content="<user-facing message>")
+    yield sse("done")          # both normal paths, never in a `finally`
+
+
+async def _turn(
+    db: AsyncSession,
+    *,
+    tenant_id: str,
+    project_id: str,
+    user_id: str,
+    question: str,
+    conversation_id: str | None,
+) -> AsyncGenerator[str, None]:
+    """1. check project, resolve conversation  2. persist question  3. load history
     4. rewrite + classify  5. retrieve  6. build context  7. stream  8. persist."""
 
+    # Before any write: the caller's tenant owns this project, or nothing happens
+    await project_service.get_by_id(db, tenant_id, project_id)
     conv = (
         await get_conversation(db, tenant_id, conversation_id)
         if conversation_id
@@ -38,9 +96,10 @@ async def chat_stream(
     await db.commit()
 
     # The client needs the id before the first token, to route the stream
-    yield f"data: {json.dumps({'type': 'conversation', 'id': conv.id})}\n\n"
+    yield sse("conversation", id=conv.id)
 
     history = await load_recent_messages(db, conv.id, limit=HISTORY_WINDOW)
+    await db.commit()  # returns the connection to the pool while the model answers
 
     # 4. Rewrite: resolves pronouns against history, returns intent flags
     search_query, related_queries, structured = await rewrite_query(question, history[:-1])
@@ -51,18 +110,12 @@ async def chat_stream(
     else:
         search_limit, context_max, score_threshold, max_sources = 20, 24_000, 0.40, 5
 
-    # 5. Retrieve — a failure here is a message, never a 500 mid-stream
-    try:
-        results = await search_merged(
-            tenant_id=tenant_id, project_id=project_id,
-            queries=[q for q in (search_query, question, *related_queries) if q],
-            limit=search_limit, score_threshold=score_threshold,
-        )
-    except Exception as exc:
-        logger.error("Search failed: %s", exc)
-        yield f"data: {json.dumps({'type': 'error', 'content': '<user-facing message>'})}\n\n"
-        yield f"data: {json.dumps({'type': 'done'})}\n\n"
-        return
+    # 5. Retrieve — like every failure here, one `error` frame from `chat_stream`
+    results = await search_merged(
+        tenant_id=tenant_id, project_id=project_id,
+        queries=[q for q in (search_query, question, *related_queries) if q],
+        limit=search_limit, score_threshold=score_threshold,
+    )
 
     # 6. Context under an explicit character budget + the sources that back it
     context_block, sources = build_context_and_sources(
@@ -80,32 +133,39 @@ async def chat_stream(
         if structured == "table" and context_block else None
     )
 
-    answer = ""
-    stream = await llm_client.chat.stream_async(
-        model=CHAT_MODEL, messages=messages, temperature=0.1,
-    )
-    async for event in stream:
-        token = event.data.choices[0].delta.content
-        if token:
-            answer += token
-            yield f"data: {json.dumps({'type': 'token', 'content': token})}\n\n"
+    try:
+        answer = ""
+        stream = await llm_client.chat.stream_async(
+            model=CHAT_MODEL, messages=messages, temperature=0.1,
+        )
+        async for event in stream:
+            token = event.data.choices[0].delta.content
+            if token:
+                answer += token
+                yield sse("token", content=token)
 
-    if table_task is not None:
-        table = await table_task
-        if table:
-            yield f"data: {json.dumps({'type': 'structured', 'content': table.model_dump()})}\n\n"
+        if table_task is not None:
+            try:
+                table = await table_task
+            except Exception:       # the answer is complete: keep it
+                logger.exception("Table extraction failed")
+            else:
+                if table:
+                    yield sse("structured", content=table.model_dump())
 
-    if sources:
-        yield f"data: {json.dumps({'type': 'sources', 'content': [s.model_dump(mode='json') for s in sources]})}\n\n"
+        if sources:
+            yield sse("sources", content=[s.model_dump(mode="json") for s in sources])
 
-    # 8. Persist only once the stream is complete
-    db.add(Message(
-        conversation_id=conv.id, role="assistant", content=answer,
-        sources_json=json.dumps([s.model_dump(mode="json") for s in sources]),
-    ))
-    await db.commit()
-
-    yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        # 8. Persist only once the stream is complete
+        db.add(Message(
+            conversation_id=conv.id, role="assistant", content=answer,
+            sources_json=json.dumps([s.model_dump(mode="json") for s in sources]),
+        ))
+        await db.commit()
+    finally:
+        # Also runs when the client hangs up: a plain cancel, nothing awaited or yielded
+        if table_task is not None:
+            table_task.cancel()
 ```
 
 ## Query rewriting
@@ -214,7 +274,12 @@ The route is `POST /{project_id}/chat`, depending on `get_db` and
 `get_current_user`, and returns `StreamingResponse(chat_stream(...,
 tenant_id=current_user.tenant_id, ...), media_type="text/event-stream")` with
 headers `Cache-Control: no-cache`, `Connection: keep-alive` and
-`X-Accel-Buffering: no` (nginx buffers SSE into uselessness without it).
+`X-Accel-Buffering: no` (nginx buffers SSE into uselessness without it). An
+unknown project is an `error` frame inside a 200: a route that wants a real 404
+reads it (`project_service.get_by_id`) before returning the `StreamingResponse`.
+
+`get_conversation` filters on the tenant only, so conversations are shared inside
+it: a private one also filters on `user_id`, and both kinds on `project_id`.
 
 Wire format — `data: {json}\n\n`, double newline mandatory. Event vocabulary,
 declared once and shared with the frontend:
@@ -230,15 +295,18 @@ forever and one of them rots.
 | `token`        | `content`         | during generation          |
 | `structured`   | `content`         | after the text             |
 | `sources`      | `content`         | after the text             |
-| `error`        | `content`         | instead of the rest        |
+| `error`        | `content`         | where the turn failed      |
 | `done`         | —                 | always last, on every path |
 
 Traps:
 
 - **`done` on the error path too.** A client waiting for a terminator that
-  never comes shows a spinner forever.
+  never comes shows a spinner forever. Tokens may already be on screen when the
+  `error` arrives: the client keeps or drops them.
 - **Errors inside the generator cannot become HTTP status codes** — the 200 was
-  sent with the first byte. Catch, emit an `error` event, terminate.
+  sent with the first byte. Catch, emit an `error` event, terminate. One `try`
+  around the whole turn decides `error` and `done`: a step allowed to fail alone,
+  like the side extraction, logs and goes on, and sends neither.
 - **Persist after the stream, not during.** A commit per token is a commit per
   token.
 - **Run side extraction with `asyncio.create_task` before the stream loop**, and
@@ -246,13 +314,17 @@ Traps:
 - **Never share the request's `AsyncSession` across `asyncio.gather`.** An
   `AsyncSession` is not concurrency-safe; parallel queries on one session raise
   `InterfaceError` under load and pass in dev.
-- **A client that hangs up kills the generator where it stands.** Starlette
-  closes it, `GeneratorExit` is raised at the current `yield`, and everything
-  after — the `sources` frame, the assistant message, the token accounting —
-  never runs. The user sees a half answer that was never saved. If the turn must
-  survive the disconnect, persist from a `finally` that only *writes* (never
-  `yield`s — see `/backend:sse-stream`), or hand the persistence to a task that
-  does not live on the stream.
+- **A client that hangs up stops the generator where it stands.** It gets
+  `CancelledError` at the current `await`, or is closed later with
+  `GeneratorExit` at its `yield`. Neither is caught by `except Exception`, and
+  everything after — the `sources` frame, the assistant message, the token
+  accounting — never runs. Cleanup goes in a `finally` with no `yield` and no
+  `await` (see `/backend:sse-stream`). If the turn must survive the disconnect,
+  hand the generation and its persistence to a task that does not live on the
+  stream.
+- **The request's session outlives the stream from FastAPI 0.118 only.** Before
+  that it is closed before the first frame: the generator opens its own with
+  `async_session()`.
 
 ## Prompts
 
@@ -276,5 +348,5 @@ and it is the only way a prompt change shows up as a prompt change in git.
 - `search_merged` with a mocked vector client: assert `tenant_id` is in the
   filter, assert dedup keeps the newest, assert the low-threshold retry fires
 - `chat_stream` with both mocked: collect the yielded strings and assert the
-  event sequence, including a `done` frame on the error path
+  event sequence; when the model fails mid-stream, one `error` then one `done`
 - Never call a real provider in the suite
