@@ -646,7 +646,8 @@ group_clear() {
     RUN_OUT="$(printf '{"source":"clear"}' | CLAUDE_PROJECT_DIR="$other" python3 "$hook" 2>/dev/null)"
     check clear "N1 other root names the feature" "got [$RUN_OUT]" grep -Fq 'Next feature (topmost READY): feature x' <<<"$RUN_OUT"
 
-    for slug in "docs/specs/small/a.md=small-a" "docs/specs/x.md=x" "docs/stories/inbox/1.2.md=inbox-1.2"; do
+    for slug in "docs/specs/small/a.md=small-a" "docs/specs/x.md=x" "docs/stories/inbox/1.2.md=inbox-1.2" \
+        "docs/work/login-loop/debug.md=login-loop" "docs/work/login-loop/plan.md=login-loop"; do
         RUN_OUT="$(python3 -I - "$hook" "${slug%%=*}" <<'PY' 2>/dev/null
 import importlib.util
 import sys

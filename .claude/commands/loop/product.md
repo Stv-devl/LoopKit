@@ -322,7 +322,8 @@ cause. It uses the same six states and the same transitions as `light`/`full`;
 **Four of the six states have a twin in the story's `Status`** — `READY` ↔
 `Approved`, `IN LOOP` ↔ `InProgress`/`Review`, `SHIPPED` ↔ `Done`, `DROPPED` ↔
 `Dropped`. The first three are written together, by `/loop:orchestrate` Phase 0 or by
-`/bmad:dev`; the fourth is written by whoever drops the line — `/stories:review`
+`/bmad:dev` (a forked story's `Status` lives in the track until the merge: the main tree then
+shows `IN LOOP` beside `Approved`, and nobody repairs it); the fourth is written by whoever drops the line — `/stories:review`
 step 4, `/loop:product` step 4, `/loop:ship` step 6 — and **both halves or neither**: the
 board row is what `/loop:ship` reads, `Status` is what `/loop:tracks` reads, and a story
 dropped in one place only comes back through the other. The other two have none, for opposite reasons. `DRAFT` has no story file to carry a `Status` at all

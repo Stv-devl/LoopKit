@@ -1,0 +1,8 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {"id": "F1", "severity": "Major", "claim": "Contract 5's post-fork commit cannot run on a kit-local project whose loop docs are git-ignored: the contract is always missing from the base and git add refuses an ignored path", "p1_class": "c", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "Contract 5 skips write, add, commit and delete when the contract is git-ignored; Contract 4 prints no commit line then; a KT case on the default fixture proves it", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F2", "severity": "Major", "claim": "a story modified in the main tree before the fork blocks the closing sync, against the criterion on second copies", "p1_class": "a", "kind": "interpretation", "status": "new", "in_rewritten_section": false, "closure": "Contract 5 leaves the main tree's story unmodified on a fork, with a case in the test plan", "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

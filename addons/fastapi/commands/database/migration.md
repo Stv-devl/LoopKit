@@ -1,6 +1,7 @@
 ---
 description: Creates Alembic migrations (revision, upgrade/downgrade, indexes) — the only way schema changes enter the repo
 context: fork
+model: opus
 argument-hint: [migration description]
 ---
 

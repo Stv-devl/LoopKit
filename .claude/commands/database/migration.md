@@ -16,7 +16,7 @@ version of this command.
 
 ## Core rules
 
-- **READ-ONLY**: never execute writes, only propose files
+- **Never run a write on a database**: you write migration files, the user applies them
 - **Inspection**: read the existing migrations in `<migrations folder>/` + a
   read-only schema dump before writing anything
 - **Files**: create in `<migrations folder>/` only
@@ -33,22 +33,28 @@ version of this command.
 -- Impact: perf, storage, compatibility
 -- Risks: locks, duration, dependencies
 
--- UP
 BEGIN;
 -- DDL (use IF NOT EXISTS)
 COMMIT;
 
--- DOWN
-BEGIN;
--- Rollback
-COMMIT;
+-- Rollback (manual — DO NOT uncomment in this file):
+-- BEGIN;
+--   ...
+-- COMMIT;
 ```
+
+The rollback is **commented out, line by line**: most runners execute the whole file, and a
+live one would undo the change right after making it. Write it live only when the
+`migrations` slot names goose or dbmate, with both of the runner's markers
+(`-- +goose Up` and `-- +goose Down`, or `-- migrate:up` and `-- migrate:down`) and
+without `BEGIN`/`COMMIT`, since the runner wraps the file. Any other runner gets the
+commented form, and a bare `-- DOWN` is never written.
 
 ## Safety rules
 
 - Destructive changes → multi-step migrations (add, backfill, switch, drop)
 - Large tables → create indexes concurrently, outside a transaction
-- Always include the DOWN section
+- Always include the rollback, as real SQL statements: the PR body marks a migration without one
 - **Redefining an existing object** (`CREATE OR REPLACE` on a function, a view, a
   policy): source the body from the **latest** migration that defines it, never
   from the one the spec cites. Stacked redefinitions are how an improvement gets

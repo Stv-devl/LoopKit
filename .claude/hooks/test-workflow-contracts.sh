@@ -2739,4 +2739,108 @@ for n in 'commands/backend/security.md' '07-backend.md' '06-database.md' 'withou
 pk 'FA12 audit command' lacks_in "$(tr -s ' \n>' '  ' <"$ROOT/.claude/commands/audit/security.md")" 'owns the Python backend'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'FA1-FA12: failing, see above' >&2; exit 1; }
 
+# LC1-LC9 (docs/work/loop-commands-fixes/plan.md): the loop's own commands give the right result.
+lc_cmd="$ROOT/.claude/commands"
+lc_flat() { tr -s ' \n' '  ' <"$1"; echo; }
+lc_part() { section "$@" | tr -s ' \n' '  ' || true; }
+
+# LC1 a runner that executes the whole file never runs the rollback.
+lc_core="$lc_cmd/database/migration.md"
+lc_sql="$(awk '/^```sql$/ { on = 1; next } /^```$/ { if (on) exit } on' "$lc_core")"
+lc_after="$(awk 'on; /^-- Rollback/ { on = 1 }' <<<"$lc_sql")"
+pk 'LC1 rollback shown' test -n "$lc_after"
+lc_all_commented() { ! grep -qvE '^(--.*)?$' <<<"$1"; }
+pk 'LC1 rollback commented' lc_all_commented "$lc_after"
+pk 'LC1 no live down' fa_lacks_re "$lc_sql" '^-- DOWN'
+pk 'LC1 runner marker' has_in "$(lc_flat "$lc_core")" 'migrate:down'
+pk 'LC1 always' lacks "$lc_core" 'Always include the DOWN section'
+pk 'LC1 live runners only' has_in "$(lc_flat "$lc_core")" 'Write it live only when the `migrations` slot names goose or dbmate'
+pk 'LC1 up markers' has_in "$(lc_flat "$lc_core")" '(`-- +goose Up` and `-- +goose Down`, or `-- migrate:up` and `-- migrate:down`)'
+pk 'LC1 runner transaction' has_in "$(lc_flat "$lc_core")" 'without `BEGIN`/`COMMIT`, since the runner wraps the file'
+pk 'LC1 other runners' has_in "$(lc_flat "$lc_core")" 'Any other runner gets the commented form'
+lc_files="$(grep -A1 -F -- '- **Files**' "$ROOT/addons/supabase/commands/database/migration.md" | tr -s ' \n' '  ')"
+pk 'LC2 declarative files' has_in "$lc_files" '`supabase/schemas/`'
+
+# LC2 the three migration commands run on the same model and never contradict themselves.
+for f in "$lc_core" "$ROOT/addons/supabase/commands/database/migration.md" "$ROOT/addons/fastapi/commands/database/migration.md"; do
+    pk "LC2 model ${f#"$ROOT"/}" grep -Fxq 'model: opus' "$f"
+    pk "LC2 propose ${f#"$ROOT"/}" lacks "$f" 'only propose files'
+done
+
+# LC3 a bug keeps its slug, and is resumed after /clear.
+pk 'LC3 slug rule' has "$RESEARCH" '- entry `docs/work/<slug>/<file>` → slug = `<slug>`'
+pk 'LC3 vigilance' lacks_in "$(lc_flat "$RESEARCH")" 'receives it verbatim'
+mkdir -p "$NX/docs/work/login-loop"
+printf '| Feature / story | Entry artifact | Pipeline | State | Shipped |\n| --- | --- | --- | --- | --- |\n| c | docs/specs/c.md | light | READY | — |\n| login loop | docs/work/login-loop/debug.md | BUG | IN LOOP | — |\n' > "$NX/docs/product/backlog.md"
+printf -- '---\nphase: execute\n---\n' > "$NX/docs/work/login-loop/handoff.md"
+pk 'LC3 bug resumed' has_in "$(next_ctx clear)" '/loop:orchestrate docs/work/login-loop/handoff.md'
+
+# LC4 one rule for what may be dirty at the fork, and where the contract and the story's Status go.
+lc_orch_fork="$(lc_part "$ORCH" '## Phase 0.5' '## Phase 1')"
+lc_step3="$(lc_part "$ORCH" '3. **FEATURE READY check**' '4. **Take the entry**')"
+lc_step4="$(lc_part "$ORCH" '4. **Take the entry**' '5. Announce each')"
+for n in "$lc_orch_fork" "$(lc_flat "$TRACKS")" "$(lc_flat "$WORKTREES")"; do
+    pk 'LC4 tolerated paths' has_in "$n" "except the board, this pass's story \`Status\` and this pass's own contract"
+done
+pk 'LC4 order' in_order "$lc_orch_fork" 'git worktree add' 'git check-ignore -q <contract>' 'git -C <tree> add <contract>' \
+    'git -C <tree> commit -m "docs: contract <slug>"' 'git -C <tree> show HEAD:<contract>' 'delete the untracked main copy'
+pk 'LC4 hash check' in_order "$lc_orch_fork" 'git -C <tree> commit -m "docs: contract <slug>"' 'git -C <main tree> hash-object <contract>' \
+    'git -C <tree> rev-parse HEAD:<contract>' 'Different or unreadable → keep the main copy, stop and show both' \
+    'Equal → delete the untracked main copy, `<main tree>/<contract>`, by that absolute path'
+pk 'LC4 main tree named' has_in "$lc_orch_fork" '`<main tree>` the absolute path of the main tree (the first line of `git worktree list`)'
+pk 'LC4 guide bug stays' has_in "$(lc_flat "$WORKTREES")" 'a bug whose `debug.md` is not in the base does not fork'
+pk 'LC4 bug stays' has_in "$lc_orch_fork" 'a bug entry whose `debug.md` is not in `<base>` does not fork and stays in the main tree'
+pk 'LC4 bug commit' lacks_in "$lc_orch_fork" 'commits its `debug.md`'
+pk 'LC4 tracks commits nothing' has_in "$(lc_flat "$TRACKS")" 'does not merge, and it commits nothing'
+pk 'LC4 tracks no exception' lacks_in "$(lc_flat "$TRACKS")" 'commits nothing but'
+pk 'LC4 tracks missing story' has_in "$(lc_flat "$TRACKS")" 'A story missing from the base always stops the fork'
+pk 'LC4 tracks rule count' lacks_in "$(lc_flat "$TRACKS")" 'two-line rule'
+for f in "$WORKTREES" "$ROOT/docs/Claude_Workflows.md"; do
+    pk "LC4 sibling base $(basename "$f")" lacks "$f" '-b feat/<slug>` |'
+done
+pk 'LC4 status in the track' has_in "$lc_step4" "in the track's copy"
+pk 'LC4 status always' lacks_in "$lc_step4" '`InProgress`, always'
+pk 'LC4 board snapshot' has_in "$lc_step3" 'In a worktree the board is a snapshot'
+pk 'LC4 tracks in flight' has_in "$(lc_flat "$TRACKS")" 'whose `.claude/worktrees/<track-slug>` is in `git worktree list`'
+pk 'LC4 tracks only place' lacks_in "$(lc_flat "$TRACKS")" 'is the only place that fact is written down'
+pk 'LC4 tracks commit' lacks_in "$(lc_flat "$TRACKS")" 'does not merge, and does not commit'
+pk 'LC4 shared documents' has_in "$(lc_flat "$TRACKS")" '`docs/<feature>` branch'
+for f in "$lc_cmd/loop/product.md" "$ROOT/.claude/guides/orchestrate.md"; do
+    pk "LC4 status $(basename "$f")" has_in "$(lc_flat "$f")" "a forked story's \`Status\` lives in the track"
+done
+
+# LC5 `name` creates another worktree: an existing track is entered with `path`.
+lc_scanned=0
+while IFS= read -r f; do
+    lc_scanned=$((lc_scanned + 1))
+    pk "LC5 ${f#"$ROOT"/}" fa_lacks_re "$(lc_flat "$f")" 'EnterWorktree`[^.|]{0,20}`name:'
+done < <(find "$ROOT/.claude" "$ROOT/docs/Claude_Workflows.md" -name '*.md' -not -path "$ROOT/.claude/worktrees/*")
+pk 'LC5 scanned' test "$lc_scanned" -gt 0
+
+# LC6 a bug fix waits for the critic and the user's go on the completed plan.
+lc_fix="$(lc_part "$DEBUG" '## 5.' '## Required close')"
+pk 'LC6 order' in_order "$lc_fix" 'root cause' '`/loop:plan` steps 6 and 7' 'No fix is written before that go' '/loop:orchestrate'
+pk 'LC6 plain question' has_in "$(lc_part "$DEBUG" '## 2.' '## 3.')" 'not the `Plan gate`'
+
+# LC7 a full mutation run ignores the earlier one.
+lc_mut="$lc_cmd/audit/mutation.md"
+pk 'LC7 force' grep -Eq '^pnpm exec stryker run --force( |$)' "$lc_mut"
+lc_force_mutate() { ! grep -Eq -- 'stryker run.*(--force.*--mutate|--mutate.*--force)' "$1"; }
+pk 'LC7 force and mutate' lc_force_mutate "$lc_mut"
+pk 'LC7 tsx' has "$lc_mut" '"src/**/*.{utils,mapper,repository,services}.tsx"'
+pk 'LC7 bare tsx' has "$lc_mut" '"src/**/{utils,mapper,repository,services}.tsx"'
+pk 'LC7 shared' lacks "$lc_mut" '"shared/**/*.{utils,mapper,repository,services}.tsx"'
+
+# LC8 the part audit.
+lc_partmd="$lc_cmd/audit/part.md"
+pk 'LC8 sweep' lacks_in "$(lc_flat "$lc_partmd")" 'A+B merged into one `verifier`'
+pk 'LC8 reviewer' has_in "$(lc_flat "$lc_partmd")" 'B+C merged into one `reviewer`'
+pk 'LC8 ledger' lacks_in "$(lc_flat "$lc_partmd")" 'external facts into `01-stack.md`'
+pk 'LC8 settled' has_in "$(lc_flat "$lc_partmd")" 'external facts into `docs/research-cache/settled.md`'
+pk 'LC8 path' lacks "$lc_partmd" '`commands/ship.md`'
+
+# LC9 a finished pass is not run again.
+pk 'LC9 shipped' has_in "$(lc_part "$ORCH" "read its frontmatter" '3. **FEATURE READY check**')" '`shipped` → say the pass is closed and **stop**'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'LC1-LC9: failing, see above' >&2; exit 1; }
+
 echo 'workflow contract fixtures: green.'

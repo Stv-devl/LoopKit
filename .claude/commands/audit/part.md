@@ -35,7 +35,7 @@ and delete a row this repo does not have.
 | `forms` | RHF + Zod, validation, error copy | `patterns/forms.md`, `shared/schemas/**`, `src/**/components/**Form*` |
 | `architecture` | layer arrow, imports, composition root, thresholds | `rules/02-architecture.md`, `hooks/enforce-architecture.py`, `templates/feature.md`, `src/features/**/services/**` |
 | `testing` | TDD apparatus, freeze, coverage floor, fixtures, MSW | `rules/05-testing.md`, `hooks/tdd-*.sh`, `patterns/tests.md`, `patterns/msw.md`, `templates/fixtures.md`, `templates/tooling-config.md` |
-| `ci-cd` | the six gate roles, the workflows, the deploy | `templates/ci.md`, `.github/workflows/*.yml`, `rules/00-project.md` (scripts), `commands/ship.md`, `package.json` |
+| `ci-cd` | the six gate roles, the workflows, the deploy | `templates/ci.md`, `.github/workflows/*.yml`, `rules/00-project.md` (scripts), `commands/loop/ship.md`, `package.json` |
 | `guardrails` | the hooks, and what they do **not** catch | `.claude/hooks/**`, `.claude/settings.json`, `rules/00-project.md` |
 | `feedback-ui` | loading/error/empty, a11y, semantic HTML, design system | `patterns/feedback.md`, `patterns/a11y.md`, `templates/page.md`, `templates/component.md`, `rules/08-feedback.md`, `rules/03-conventions.md` |
 | `database` | schema, migrations, authorization barrier | `rules/06-database.md`, `commands/database/migration.md`, `supabase/migrations/**` |
@@ -90,8 +90,9 @@ a finding unless the absence produces a defect.
 | **D — external** | `doc-researcher` | vendor documentation | Only claims `docs/research-cache/settled.md` does not already answer. Version-pinned behaviour only. Returns a `Promote to the ledger` block; never edits a rule |
 
 Arity (`11-token-budget.md`) — the **lane** is the unit, never the file count:
-- **economy**: A+B merged into one `verifier`, plus C. D only if a finding rests
-  on an unsettled version-pinned claim.
+- **economy**: B+C merged into one `reviewer`, plus one `verifier` for A when the
+  register has entries to check (a `verifier` refutes, it never sweeps). D only if a
+  finding rests on an unsettled version-pinned claim.
 - **standard**: the four lanes.
 - **critical**: the four, plus a second B at an opposite angle (one lane reads
   the code assuming the comments lie, the other reads the comments assuming the
@@ -117,8 +118,8 @@ nobody had opened the source for. An agent's report is evidence, not a verdict.
 Then:
 1. Update `docs/audits/<part>.md` — verdict (`open` / `fixed` / `refuted` /
    `partial`), evidence, date, run. Append; never delete.
-2. Promote settled external facts into `01-stack.md` — the main thread writes
-   that table, never the agent.
+2. Promote settled external facts into `docs/research-cache/settled.md` — the main
+   thread writes that ledger, never the agent.
 3. Report a **diff**: new, dead, still open, and how much of the register changed
    verdict. A run that changes nothing is a good run; say so plainly.
 

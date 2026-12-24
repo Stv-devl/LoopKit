@@ -19,6 +19,7 @@ read. Nothing here is written from memory: every claim carries evidence
 entry artifact's path, so anyone holding that path gets the same answer:
 
 - entry `docs/specs/small/<name>.md` → slug = `small-<name>`
+- entry `docs/work/<slug>/<file>` → slug = `<slug>` (a bug's `debug.md`, a plan, a handoff)
 - entry `docs/specs/<x>.md` → slug = `<x>` (where `<x>` is one path segment)
 - entry `docs/stories/<feature>/<epic>.<story>.md` → slug = `<feature>-<epic>.<story>`
   (e.g. `docs/stories/inbox/1.2.md` → `inbox-1.2`)
@@ -223,7 +224,8 @@ answered, not as a note.>
 - Do not implement, do not design, do not decide the plan. Map only. Classing a
   view gap `majeur` or `mineur` is mapping, not deciding: the user and the arbiter
   decide what it changes.
-- The **Traps** section is not decoration: `/loop:review` receives it verbatim.
+- The **Traps** section is not decoration: `/loop:plan` restates it as the plan's
+  `Vigilance`, which `/loop:review` checks.
 - The **Open questions** section is not decoration either: `/loop:plan` must clear it
   at its gate, and anything left there becomes an assumption frozen into a test.
   An empty list is a fine answer; an unanswerable one is a fact the user needs.

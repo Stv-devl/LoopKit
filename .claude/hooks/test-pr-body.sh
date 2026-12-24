@@ -306,5 +306,101 @@ run --base -p
 [[ "$RC" -eq 2 ]] || fail PB16 "exit $RC, want 2 (stderr: $ERR)"
 [[ -z "$OUT" ]] || fail PB16 "stdout not empty: [$OUT]"
 
+# migration_rows <id> <path> <content> <want>: one new file, then the Database rows.
+migration_rows() {
+    repo
+    feat
+    put "$2" "$3"
+    commit migration
+    run --base main
+    if ok_or_fail "$1"; then
+        [[ "$(db_rows)" == "$4" ]] || fail "$1" "rows were [$(db_rows)], want [$4]"
+    fi
+}
+
+# PB17: a rollback written as the Supabase template writes it counts.
+migration_rows PB17 supabase/migrations/20261224100000_notes.sql 'BEGIN;
+CREATE TABLE notes (id uuid);
+COMMIT;
+
+-- Rollback (manual — DO NOT uncomment in this file):
+-- BEGIN;
+--   DROP TABLE IF EXISTS notes;
+-- COMMIT;
+' '| notes | create | id | — | ✔ |'
+
+# PB17 (more): a statement on several commented lines, and a DO block whose body has its own BEGIN.
+for body in '--   ALTER TABLE notes\n--     DROP COLUMN title;' "-- DO \$\$\n-- BEGIN\n--   PERFORM cron.unschedule('x');\n-- END \$\$;" \
+    '-- CREATE OR REPLACE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $function$\n-- BEGIN\n--   NEW.a = 1;\n--   RETURN NEW;\n-- END;\n-- $function$;' \
+    "-- DO \$body\$\n-- BEGIN\n--   PERFORM cron.unschedule('x');\n-- END \$body\$;" \
+    '--   UPDATE `notes` SET a = 1;' '--   UPDATE "user-notes" SET a = 1;' '--   DROP ROUTINE f();'; do
+    migration_rows "PB17 $body" db/migrations/20261224100000_notes.sql \
+        "CREATE TABLE notes (id uuid);\n-- Rollback (manual):\n-- BEGIN;\n$body\n-- COMMIT;\n" '| notes | create | id | — | ✔ |'
+done
+
+# PB18: a migration written from the core template, as the command ships it.
+CORE_SQL="$(awk '/^```sql$/ { on = 1; next } /^```$/ { if (on) exit } on' "$HOOKS_DIR/../commands/database/migration.md" \
+    | sed -e 's/^-- DDL.*/CREATE TABLE notes (id uuid);/' -e 's/^--   \.\.\.$/--   DROP TABLE notes;/')"
+migration_rows PB18 db/migrations/20261224100000_notes.sql "$CORE_SQL" '| notes | create | id | — | ✔ |'
+
+# PB19: the down markers of runners that skip the section.
+for marker in '-- +goose Down' '-- migrate:down' '-- migrate:down transaction:false'; do
+    migration_rows "PB19 $marker" db/migrations/20261224100000_notes.sql "CREATE TABLE notes (id uuid);
+$marker
+DROP TABLE notes;
+" '| notes | create | id | — | ✔ |'
+done
+
+# PB20: an Alembic revision gives one row, read without importing it.
+ALEMBIC_HEAD='"""add lots"""\n\nraise SystemExit("imported")\n\n\ndef upgrade() -> None:\n    op.create_table("lots")\n\n\n'
+ALEMBIC=backend/alembic/versions/a1b2_lots.py
+migration_rows PB20 "$ALEMBIC" "${ALEMBIC_HEAD}def downgrade() -> None:\n    op.drop_table(\"lots\")\n" \
+    "| — | other | $ALEMBIC: Alembic revision | — | ✔ |"
+
+# PB21: a rollback comment that holds no SQL statement is not a rollback.
+for body in '-- BEGIN;\n--   ...\n-- COMMIT;' '-- Drop it by hand' '-- restore the backup;' \
+    '-- BEGIN;\n--   Drop it by hand\n-- COMMIT;' '-- Drop the column by hand; data is lost'; do
+    migration_rows "PB21 $body" db/migrations/20261224100000_notes.sql \
+        "CREATE TABLE notes (id uuid);\n-- Rollback (manual):\n$body\n" '| notes | create | id | — | ✘ |'
+done
+
+# PB22: live SQL after a commented rollback is still a change.
+migration_rows PB22 db/migrations/20261224100000_notes.sql 'CREATE TABLE notes (id uuid);
+-- Rollback (manual):
+--   DROP TABLE notes;
+
+DROP TABLE legacy;
+' '| notes | create | id | — | ✔ |
+| legacy | drop | — | — | ✔ |'
+
+# PB23: an Alembic revision that cannot be undone.
+for body in 'def downgrade() -> None:\n    pass\n' 'def downgrade() -> None:\n    """No way back."""\n' \
+    'def downgrade() -> None:\n    raise NotImplementedError\n' 'def downgrade( -> None:\n' '' \
+    'def downgrade() -> None:\n    return\n' 'def downgrade() -> None:\n    return None\n'; do
+    migration_rows "PB23 $body" "$ALEMBIC" "$ALEMBIC_HEAD$body" "| — | other | $ALEMBIC: Alembic revision | — | ✘ |"
+done
+repo
+put "$ALEMBIC" 'def downgrade():\n    pass\n'
+commit base
+feat
+git -C "$REPO" rm -q "$ALEMBIC"
+commit removed
+run --base main
+if ok_or_fail 'PB23 deleted'; then
+    [[ "$(db_rows)" == "| — | other | $ALEMBIC: deleted | — | — |" ]] || fail 'PB23 deleted' "rows were [$(db_rows)]"
+fi
+
+# PB24: other Python files are not migrations.
+repo
+feat
+put backend/alembic/env.py 'def downgrade():\n    pass\n'
+put backend/alembic/versions/__init__.py ''
+put src/versions/a1b2_lots.py 'def downgrade():\n    pass\n'
+commit python
+run --base main
+if ok_or_fail PB24; then
+    lacks PB24 '### Database'
+fi
+
 printf 'kit-pr-body: %d cases, %d failures\n' "$CASES" "$FAILURES"
 [[ "$FAILURES" -eq 0 ]]

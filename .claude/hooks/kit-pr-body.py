@@ -10,6 +10,7 @@ English reason on stderr and nothing on stdout when git cannot diff.
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import subprocess
 import sys
@@ -133,9 +134,16 @@ def render_tree(items: list[Change]) -> list[str]:
     return lines
 
 
+def is_alembic(path: str) -> bool:
+    pure = PurePosixPath(path)
+    folders = pure.parts[:-1]
+    return (pure.suffix == ".py" and pure.name != "__init__.py" and folders[-1:] == ("versions",)
+            and bool({"alembic", "migrations"} & set(folders)))
+
+
 def is_migration(path: str) -> bool:
     pure = PurePosixPath(path)
-    return pure.suffix == ".sql" and "migrations" in pure.parts[:-1]
+    return is_alembic(path) or (pure.suffix == ".sql" and "migrations" in pure.parts[:-1])
 
 
 def statements(text: str) -> list[str]:
@@ -173,12 +181,89 @@ def statements(text: str) -> list[str]:
     return [s for s in cleaned if s and s.upper() not in IGNORED]
 
 
+DOWN_RE = re.compile(r"--\s*(?:down|\+goose\s+down|migrate:down(?:\s.*)?)", re.I)
+ROLLBACK_RE = re.compile(r"--\s*rollback\b.*", re.I)
+SQL_NAME = r'[\w."`]+(?:-[\w."`]+)*'
+SQL_STATEMENT_RE = re.compile(
+    rf"""(?:
+      (?:DROP|ALTER|CREATE)\s+
+        (?:(?:OR\s+REPLACE|UNIQUE|MATERIALIZED|TEMP|TEMPORARY|UNLOGGED|GLOBAL|LOCAL|FOREIGN|EVENT|CONSTRAINT|DEFAULT)\s+)*
+        (?:TABLE|INDEX|VIEW|POLICY|FUNCTION|PROCEDURE|TRIGGER|TYPE|SCHEMA|EXTENSION|SEQUENCE|DOMAIN|ROLE|USER
+          |DATABASE|PUBLICATION|SUBSCRIPTION|AGGREGATE|CAST|COLLATION|OPERATOR|SERVER|LANGUAGE|RULE|STATISTICS
+          |GROUP|PRIVILEGES|ROUTINE)\b
+    | DELETE\s+FROM\b
+    | INSERT\s+INTO\b
+    | UPDATE\s+(?:ONLY\s+)?{SQL_NAME}(?:\s+(?:AS\s+)?\w+)?\s+SET\b
+    | COMMENT\s+ON\b
+    | GRANT\b.+\bTO\b
+    | REVOKE\b.+\bFROM\b
+    | TRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?{SQL_NAME}(?:\s*,\s*{SQL_NAME})*
+        (?:\s+(?:RESTART|CONTINUE)\s+IDENTITY)?(?:\s+(?:CASCADE|RESTRICT))?\s*;
+    | SELECT\b.*(?:{SQL_NAME}\(|\bFROM\b)
+    | DO\s+(?:LANGUAGE\s+\w+\s+)?\$\w*\$
+    | CALL\s+{SQL_NAME}\s*\(
+    )""", re.I | re.X)
+TRANSACTION_RE = re.compile(r"(?:BEGIN|COMMIT)(?:\s+TRANSACTION)?\s*;", re.I)
+
+
 def split_up_down(text: str) -> tuple[str, str | None]:
     lines = text.split("\n")
     for index, line in enumerate(lines):
-        if line.strip().lower() == "-- down":
+        if DOWN_RE.fullmatch(line.strip()):
             return "\n".join(lines[:index]), "\n".join(lines[index + 1:])
     return text, None
+
+
+def statement_from(body: list[str]) -> str | None:
+    """`body` joined up to its first `;`; None when it has none before a transaction line."""
+    joined = ""
+    for line in body:
+        if TRANSACTION_RE.fullmatch(line):
+            return None
+        joined = f"{joined} {line}".strip()
+        if ";" in joined:
+            return joined[:joined.index(";") + 1]
+    return None
+
+
+def commented_sql(lines: list[str]) -> bool:
+    """The comment lines `lines` opens with hold an SQL statement, closed by its `;`."""
+    body: list[str] = []
+    for line in lines:
+        if not line.strip().startswith("--"):
+            break
+        body.append(line.strip()[2:].strip())
+    return any(SQL_STATEMENT_RE.match(statement_from(body[index:]) or "") for index in range(len(body)))
+
+
+def has_rollback(text: str) -> bool:
+    """A live DOWN section, or a rollback written in comments under its header or the down marker."""
+    _, down = split_up_down(text)
+    if down is not None and (statements(down) or commented_sql(down.lstrip().split("\n"))):
+        return True
+    lines = text.split("\n")
+    return any(ROLLBACK_RE.fullmatch(line.strip()) and commented_sql(lines[index + 1:])
+               for index, line in enumerate(lines))
+
+
+def has_downgrade(source: str) -> bool:
+    """An Alembic revision's `downgrade` does something. Parsed, never imported."""
+    try:
+        module = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return False
+    for node in module.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "downgrade":
+            return not all(does_nothing(stmt) for stmt in node.body)
+    return False
+
+
+def does_nothing(stmt: ast.stmt) -> bool:
+    if isinstance(stmt, ast.Return):
+        return stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None)
+    if isinstance(stmt, ast.Expr):
+        return isinstance(stmt.value, ast.Constant)
+    return isinstance(stmt, (ast.Pass, ast.Raise))
 
 
 def name(raw: str) -> str:
@@ -303,8 +388,14 @@ def render_database(items: list[Change]) -> list[str]:
         if change.status == "D":
             order.append(("d", change.path))
             continue
-        up, down = split_up_down(git("show", f"HEAD:{change.path}"))
-        has_down[change.path] = down is not None and bool(statements(down))
+        text = git("show", f"HEAD:{change.path}")
+        if is_alembic(change.path):
+            order.append(("o", change.path))
+            others[change.path] = ["Alembic revision"]
+            has_down[change.path] = has_downgrade(text)
+            continue
+        up, _ = split_up_down(text)
+        has_down[change.path] = has_rollback(text)
         for stmt in statements(up):
             if apply(stmt, rows, order, change.path):
                 continue
