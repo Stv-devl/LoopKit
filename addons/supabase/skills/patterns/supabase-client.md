@@ -155,7 +155,7 @@ Supabase errors carry a `code`. The two worth branching on:
 | Code | Means |
 | --- | --- |
 | `PGRST116` | No row returned where one was expected (`.single()`) |
-| `42501` | `insufficient_privilege` — an RLS policy refused the write |
+| `42501` | `insufficient_privilege`: a missing grant (`rls.md`), or an RLS policy refused the write |
 
 An empty array where you expected rows is usually **not** an error: it is RLS
 returning nothing, or a missing SELECT policy. Silent by design — check
@@ -175,7 +175,7 @@ The auth gateway is thin raw I/O, the only layer that sees the client:
 `auth.onAuthStateChange`, payload untouched, returns an unsubscribe function),
 `signOut()` and `removeAllChannels()`. The last one lives here because it is a
 client call: anywhere above the data layer `enforce-architecture.py` denies it
-(`realtime.md`, "What goes wrong").
+(`realtime.md`, "Cleanup").
 
 ```typescript
 // features/auth/services/auth.repository.ts — validates, maps, hides the transport
@@ -189,7 +189,9 @@ import type { AuthSession } from '../types/types';
 /** The stored session, or `null` when nobody is signed in. It verifies nothing. */
 export async function getSession(): Promise<Result<AuthSession | null>> {
   const { data, error } = await gateway.fetchSession();
-  if (error) return err(serviceError('network_error', 'Session read failed', error));
+  // `serviceError` logs its third argument: a label, never the provider's object.
+  if (error)
+    return err(serviceError('network_error', 'Session read failed', error.code ?? error.name));
   if (data.session === null) return ok(null);
   const parsed = authSessionSchema.safeParse(data.session);
   if (!parsed.success) {
@@ -372,12 +374,12 @@ export async function signIn({ email, password }: Credentials): Promise<Result<v
   // `console.error` here, and it returns a code; the French string is picked
   // from that code at the UI layer (`patterns/feedback.md`).
   if (error?.code === 'invalid_credentials')
-    return err(authError('invalid_credentials', 'Sign-in refused', error));
+    return err(authError('invalid_credentials', 'Sign-in refused', error.code));
   // No usable answer: auth-js raises this on a lost connection or a gateway status.
   if (error?.name === 'AuthRetryableFetchError')
-    return err(serviceError('network_error', 'Sign-in failed', error));
+    return err(serviceError('network_error', 'Sign-in failed', error.name));
   // Any other answer (unconfirmed e-mail, rate limit, ban): do not blame the connection.
-  if (error) return err(serviceError('unknown_error', 'Sign-in failed', error));
+  if (error) return err(serviceError('unknown_error', 'Sign-in failed', error.code ?? error.name));
   return ok(undefined);
 }
 
@@ -386,7 +388,7 @@ export async function signIn({ email, password }: Credentials): Promise<Result<v
  *
  * The channel teardown lives HERE and nowhere else: `removeAllChannels()` is a
  * client call, so `enforce-architecture.py` denies it in a hook or a component
- * (`realtime.md`, "What goes wrong"). Sign-out is the one moment the whole set
+ * (`realtime.md`, "Cleanup"). Sign-out is the one moment the whole set
  * has to go — a channel left open keeps the previous user's JWT.
  */
 export async function signOut(): Promise<Result<void>> {
@@ -397,10 +399,11 @@ export async function signOut(): Promise<Result<void>> {
   // `gateway.signOut()` entirely — the user believes they are out while the
   // token stays valid. A dead socket also stalls it until the realtime timeout.
   await gateway.removeAllChannels().catch((error: unknown) => {
-    console.error('[auth] channel teardown failed', error);
+    console.error('[auth] channel teardown failed', error instanceof Error ? error.name : 'unknown');
   });
   const { error } = await gateway.signOut();
-  if (error) return err(serviceError('network_error', 'Sign-out failed', error));
+  if (error)
+    return err(serviceError('network_error', 'Sign-out failed', error.code ?? error.name));
   return ok(undefined);
 }
 ```

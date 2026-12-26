@@ -62,14 +62,21 @@ one param per filter (`?id=eq.1`). That is what makes a handler able to prove th
 query the gateway actually built:
 
 ```typescript
+let query = new URLSearchParams();
 server.use(
   http.get("*/rest/v1/items*", ({ request }) => {
-    const url = new URL(request.url);
-    expect(url.searchParams.get("user_id")).toBe("eq.u1");   // the real filter
+    query = new URL(request.url).searchParams;
     return HttpResponse.json([ROW]);
   }),
 );
+
+await fetchItemsOf("u1");
+expect(query.get("user_id")).toBe("eq.u1");   // the real filter
 ```
+
+Record in the handler, assert after the call. An `expect` that fails inside a handler is
+caught by MSW and answered as a 500: the test then fails on another line, or passes if it
+only looks at the error branch.
 
 ## Three shapes to get right
 

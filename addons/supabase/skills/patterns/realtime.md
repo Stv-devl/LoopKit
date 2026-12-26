@@ -2,7 +2,7 @@
 
 > Note: table and channel names are placeholders, use this repo's names when applying. What
 > must not change: the subscription lives in the data layer, it is always cleaned up, and
-> RLS applies to it.
+> what a client may receive is decided by policies, except on DELETE.
 
 > `04-state.md` routes real-time to the data layer: the subscription is created
 > in `*.gateway.ts` / `services.ts`, never in a component. What it feeds is the
@@ -18,11 +18,18 @@ nothing — no error, no warning, just silence.
 ALTER PUBLICATION supabase_realtime ADD TABLE public.items;
 ```
 
-**RLS applies to realtime.** A client only receives changes to rows its SELECT
-policy would return. A table with RLS on and no SELECT policy is silent for
-everyone. If UPDATE/DELETE payloads arrive with only the primary key, the table
-needs `REPLICA IDENTITY FULL` — at a real cost in WAL volume, so only where the
-old row genuinely matters.
+**RLS applies to INSERT and UPDATE events.** A client only receives the rows its
+SELECT policy would return; with RLS on and no SELECT policy, it receives none.
+
+**RLS is not applied to `DELETE` events.** The row is gone, Postgres cannot check it:
+every subscriber of the table learns the primary key of every deleted row, another
+tenant's included. So the key must reveal nothing (a UUID, never an e-mail or a
+number that counts), and a table where even that is too much stays out of the
+publication: send a private broadcast instead (below).
+
+`payload.old` holds the primary key only. `REPLICA IDENTITY FULL` gives the whole old
+row on an UPDATE, at a real cost in WAL volume; with RLS on, a DELETE still carries
+the primary key alone.
 
 ## The subscription — in the data layer
 
@@ -75,7 +82,7 @@ export function subscribeToItemPayloads(
 }
 ```
 
-> **No `as` here, and that is the point.** `payload.new as ItemRow` is the cast
+> **No `as` here, and that is the point.** `payload.new as Item` is the cast
 > the core pattern names explicitly as the one never to write
 > (`patterns/react-query.md`): a realtime payload is untrusted input arriving over
 > a socket, and `Database['public']['Tables']['items']['Row']` describes what the
@@ -189,12 +196,40 @@ client call, and `enforce-architecture.py` denies it outside the data layer.
 ## Presence & broadcast
 
 For ephemeral state that never needs to be a row (who is on this page, who is
-typing), use presence/broadcast instead of a table — no WAL, no policy, no
-migration.
+typing), use presence/broadcast instead of a table: no row, no WAL.
+
+A channel is **public** by default: anyone holding the publishable key and guessing
+its name reads and writes it. Make it private, and turn "Allow public access" off in
+the project's Realtime settings, which is what enforces it. Policies on
+`realtime.messages` then decide, per topic:
+
+```sql
+-- via /database:migration. The topic is `room:<team id>`; my_team_ids: `rls.md`.
+CREATE POLICY "room_receive"
+  ON realtime.messages FOR SELECT
+  TO authenticated
+  USING (
+    extension IN ('broadcast', 'presence')
+    AND realtime.topic() IN (SELECT 'room:' || team_id FROM private.my_team_ids() AS team_id)
+  );
+
+CREATE POLICY "room_send"
+  ON realtime.messages FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    extension IN ('broadcast', 'presence')
+    AND realtime.topic() IN (SELECT 'room:' || team_id FROM private.my_team_ids() AS team_id)
+  );
+```
+
+Build the allowed topics and compare; never cut the topic to cast a piece of it. A
+topic of another feature would make the cast fail, and these policies are read for
+every private channel.
 
 ```typescript
-const channel = supabase.channel('room:42', {
-  config: { presence: { key: userId } },
+await supabase.realtime.setAuth();   // the policies read the user's token
+const channel = supabase.channel(`room:${teamId}`, {
+  config: { private: true, presence: { key: userId } },
 });
 
 channel
@@ -208,14 +243,42 @@ channel
   });
 ```
 
-Broadcast payloads are **not** covered by RLS — anything sent on a channel is
-readable by every subscriber. Do not put data there that a policy would have
-withheld.
+**The setting applies to the whole project.** With public access off, the server refuses every channel
+without `private: true`, table changes included: the `items-changes` subscription above would never
+open. Before turning it off, each channel of the app needs:
+
+- `private: true` in its `config`;
+- `await supabase.realtime.setAuth()` before `subscribe()`;
+- a `SELECT` policy on `realtime.messages` that admits its topic (a suffixed name is another topic).
+
+```sql
+-- via /database:migration. Join only: no INSERT policy, so no client can broadcast on this topic.
+CREATE POLICY "items_changes_join"
+  ON realtime.messages FOR SELECT
+  TO authenticated
+  USING (extension = 'broadcast' AND realtime.topic() = 'items-changes');
+```
+
+The table's own SELECT policy still decides which rows arrive
+(https://supabase.com/docs/guides/realtime/settings).
+
+Until every channel is converted, leave the setting on. Private channels are then not enforced: a
+client can still open `room:<team id>` without `private: true`, on the public channel of that name,
+which no policy checks.
+
+The policies are read when the client joins and kept for the connection, until a new
+token arrives: a member removed from the team keeps receiving until then. They decide
+who joins the topic, not what is sent: never put in a message what one of its members
+may not read.
 
 ## Checklist
 
 - [ ] Table added to the `supabase_realtime` publication, via a migration
-- [ ] SELECT policy exists (no policy = no events)
+- [ ] SELECT policy exists (no policy = no INSERT or UPDATE event)
+- [ ] The primary key reveals nothing: every subscriber sees it on a DELETE
+- [ ] Presence and broadcast channels are `private: true`, with their two policies
+- [ ] "Allow public access" turned off only once **every** channel, table changes included, is private,
+      calls `setAuth()` and has its `SELECT` policy; until then private channels are not enforced
 - [ ] Subscription created in the data layer, not in a component
 - [ ] Gateway emits the payload raw — no `as ItemRow`, no `as eventType`
 - [ ] Repository validates it before mapping; the hook imports the repository,

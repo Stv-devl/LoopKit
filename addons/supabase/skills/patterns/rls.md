@@ -25,6 +25,12 @@ Being *exposed* is a separate switch from RLS: depending on the project's Data
 API settings a new table may not be reachable until `anon`/`authenticated` are
 granted access. Grant and enable RLS in the same migration, never one alone.
 
+**A grant is per role and per verb, and it comes before the policy.** Without it the
+query fails with `42501`, whatever the policy says. `authenticated` gets the verbs its
+policies cover, `service_role` the ones the backend uses (it bypasses RLS, not
+privileges), `anon` nothing unless the page is public. `templates/migration.md` shows
+the block, and the query that lists what each role holds.
+
 ## Policy shape
 
 ```sql
@@ -50,8 +56,10 @@ CREATE POLICY "items_update_own"
   WITH CHECK ((select auth.uid()) = user_id);   -- what they may look like after
 ```
 
-Without `WITH CHECK`, a user can **reassign `user_id` to someone else** — the
-row passes `USING` on the way in and lands in another user's account.
+With no `WITH CHECK`, Postgres applies `USING` to the new row too, so this very policy
+would hold. Write it anyway: the two questions part as soon as `USING` is wider than
+ownership. With `USING (user_id = me OR shared)` alone, a user can take over any
+shared row by putting their own `user_id` on it.
 
 ### INSERT has only `WITH CHECK`
 
@@ -80,8 +88,10 @@ Same migration as the policy. Not a follow-up.
 
 ## Multi-tenant / team access
 
-Do not inline a join in the policy — wrap it in a `SECURITY DEFINER` function so
-the lookup is one indexed call instead of a per-row subquery.
+Do not inline a join in the policy: wrap it in a `SECURITY DEFINER` function, which
+reads `team_members` without going through that table's own policies. It takes a
+column, so it runs once per row, wrapped in a `select` or not: index
+`team_members (team_id, user_id)`. For a table read in bulk, see `my_team_ids` below.
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS private;   -- not exposed by the Data API
@@ -107,7 +117,29 @@ GRANT  EXECUTE ON FUNCTION private.is_team_member(uuid) TO authenticated;
 CREATE POLICY "items_select_team"
   ON public.items FOR SELECT
   TO authenticated
-  USING ((select private.is_team_member(team_id)));
+  USING (private.is_team_member(team_id));
+```
+
+On a table read in bulk, return the caller's teams instead. This subquery takes no
+column of `items`, so it runs once per statement:
+
+```sql
+CREATE OR REPLACE FUNCTION private.my_team_ids()
+RETURNS SETOF uuid
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT team_id FROM public.team_members WHERE user_id = (select auth.uid());
+$$;
+REVOKE EXECUTE ON FUNCTION private.my_team_ids() FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION private.my_team_ids() TO authenticated;
+
+-- It searches by user_id: the (team_id, user_id) index does not serve this function.
+CREATE INDEX IF NOT EXISTS idx_team_members_user_team ON public.team_members (user_id, team_id);
+
+-- in the policy, instead of is_team_member
+--   USING (team_id IN (SELECT private.my_team_ids()))
 ```
 
 ### The grant is not optional
@@ -202,6 +234,7 @@ supabase db advisors            # CLI v2.81.3+, else MCP get_advisors
 ## Checklist
 
 - [ ] RLS enabled on every table in an exposed schema
+- [ ] Grants per role and per verb, `service_role` included, nothing to `anon` by default
 - [ ] At least one policy per operation the client actually performs
 - [ ] `TO authenticated` (or the right role) on every policy
 - [ ] `auth.uid()` wrapped in `(select …)`

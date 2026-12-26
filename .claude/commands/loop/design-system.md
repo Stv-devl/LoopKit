@@ -154,7 +154,8 @@ positioning call made against a rendered page, and the agents have no eyes.
 6. **Materialise the winner**, in this order:
    - `docs/design-system.md` — the contract (template below)
    - the tokens, as real code: append the `@theme` block to the project's global
-     stylesheet declared in `.claude/rules/01-stack.md`. If the app is not
+     stylesheet, the CSS file that holds `@import "tailwindcss"` (search for that line;
+     several files have it → ask which one). If the app is not
      scaffolded yet, leave them at `docs/design-system/tokens.css` and say so in
      one line — the first story moves them.
    - the preview cards → `docs/design-system/cards/` (see below)

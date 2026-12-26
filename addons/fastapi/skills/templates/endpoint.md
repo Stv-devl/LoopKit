@@ -53,13 +53,16 @@ class Feature(Base, TenantMixin, TimestampMixin):
     __tablename__ = "features"
     __table_args__ = (
         Index("ix_features_tenant_project", "tenant_id", "project_id"),
+        Index("ix_features_project", "project_id"),     # deleting a project looks here
     )
 
-    id: Mapped[str] = mapped_column(primary_key=True, default=uuid4_str)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4_str)
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(String(1000))
     status: Mapped[str] = mapped_column(String(20), default="active")
-    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    project_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="CASCADE"),
+    )
 
     project: Mapped["Project"] = relationship(back_populates="features")
 ```
@@ -85,7 +88,7 @@ class Project(Base, TenantMixin, TimestampMixin):
         Index("ix_projects_tenant_status", "tenant_id", "status"),
     )
 
-    id: Mapped[str] = mapped_column(primary_key=True, default=uuid4_str)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4_str)
     name: Mapped[str] = mapped_column(String(255))
     phase: Mapped[str | None] = mapped_column(String(10))
     status: Mapped[str] = mapped_column(String(20), default="active")

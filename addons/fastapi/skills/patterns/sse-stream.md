@@ -78,11 +78,19 @@ the right place for **cleanup that neither yields nor awaits**: a plain
 ## Progress variant
 
 ```python
-for i, step in enumerate(STEPS):
-    yield f"data: {json.dumps({'type': 'progress', 'step': step, 'pct': i / len(STEPS) * 100})}\n\n"
-    await run_step(step, ...)
-yield f"data: {json.dumps({'type': 'done', 'pct': 100})}\n\n"
+try:
+    for i, step in enumerate(STEPS):
+        pct = i / len(STEPS) * 100
+        yield f"data: {json.dumps({'type': 'progress', 'step': step, 'pct': pct})}\n\n"
+        await run_step(step, ...)
+except Exception:
+    logger.exception("Job failed")
+    yield f"data: {json.dumps({'type': 'error', 'content': '<user message>'})}\n\n"
+yield f"data: {json.dumps({'type': 'done'})}\n\n"
 ```
+
+`done` means "nothing more will come", not "it worked": the client shows a success only
+if no `error` came before it.
 
 ## Rules
 

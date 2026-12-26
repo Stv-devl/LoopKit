@@ -11,6 +11,7 @@ sources:
   - https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
   - https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks
   - https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries
+  - https://docs.github.com/en/webhooks/webhook-events-and-payloads
 ---
 
 The Stripe docs page was served in French; Stripe statements below are translations, not English quotes.
@@ -49,6 +50,9 @@ The Stripe docs page was served in French; Stripe statements below are translati
 - "GitHub does not automatically redeliver failed deliveries." Redeliver manually or by script via the REST API.
 - Respond 2XX within 10 seconds, otherwise the delivery is a failure; queue the processing.
 - `X-GitHub-Delivery`: unique delivery id, recommended against replay; a redelivery keeps the same value.
+
+## GitHub: payload size cap (checked 2026-12-26)
+- "Payloads are capped at 25 MB. If an event generates a larger payload, GitHub will not deliver a payload for that webhook event." (webhook-events-and-payloads)
 
 ## Not found
 - Stripe: no numeric delivery timeout for ordinary webhooks on the webhooks page or the "Timed out" support article (the 2 s / 3 s Issuing and 10 s Checkout redirect figures seen in search snippets are specific flows, not read in a fetched page).

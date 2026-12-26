@@ -60,9 +60,9 @@ dimensions read.
   table without it is readable by anyone holding the publishable key. A table
   with RLS on and **zero policies** is invisible to everyone — and neither case
   raises an error.
-- **Being exposed is separate from RLS.** Depending on the project's Data API
-  settings, a new table may not be reachable at all until `anon`/`authenticated`
-  are granted access. Grant + enable RLS together, never one without the other.
+- **Grants come before policies**, per role and per verb, in the same migration as
+  RLS: without them every query answers `42501`, for `service_role` too. Nothing to
+  `anon` by default.
 - **The secret / `service_role` key bypasses RLS entirely.** It belongs in edge
   functions and server-side jobs only, never in anything the browser loads.
 - **Never authorize on `user_metadata`** — it is user-editable. Authorization
@@ -83,7 +83,7 @@ supabase status                         # Local URLs and keys
 supabase db dump --schema public        # Current schema
 supabase migration list                 # Migration state (local vs remote)
 supabase db diff --linked               # Drift between remote and migrations
-supabase db pull <name> --yes           # Capture drift into a new migration
+supabase db pull <name>                 # Capture drift; also writes the remote history, the user confirms
 supabase gen types --linked > src/types/database.types.ts   # Generated DB types
 # The redirect needs ["supabase","gen","types"] in .claude/project.json codegen_commands (/kit:init proposes it), else the shell guard denies it.
 

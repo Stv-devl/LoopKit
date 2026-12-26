@@ -38,7 +38,8 @@ Load these before proposing anything:
 
 1. **The `frontend-design` skill** — invoke it first. It is your craft reference:
    it exists to keep proposals from collapsing into generic default-framework
-   aesthetics. Load `dataviz` too if your design shows any chart or metric tile.
+   aesthetics. It is not shipped with the kit: when it is not installed, say so in the proposal and
+   work from `docs/design-system.md` and the two real screens below. Load `dataviz` too if your design shows any chart or metric tile.
    Then load the `impeccable` skill when it is installed (it reads root
    `PRODUCT.md` / `DESIGN.md`, pointers to the brief and the design system): it
    sharpens hierarchy, spacing, type and anti-slop checks. Absent, say so in the

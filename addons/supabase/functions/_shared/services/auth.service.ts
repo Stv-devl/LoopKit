@@ -4,8 +4,13 @@
  * `authenticateRequest` asks Supabase to validate the token — it does not
  * decode it locally. That round-trip is the point: a decoded JWT proves
  * nothing on a function deployed with `--no-verify-jwt`.
+ *
+ * `error` is a fixed text, safe to return: the provider's own message goes to
+ * the log only.
  */
 import { createClient, type User } from "npm:@supabase/supabase-js@2";
+
+import { secureLogger } from "../utils/secure-logger.ts";
 
 export type AuthErrorCode =
   | "INVALID_TOKEN"
@@ -64,7 +69,8 @@ export class AuthService {
           : message.includes("session")
           ? "INVALID_SESSION"
           : "INVALID_TOKEN";
-        return { success: false, error: error.message, code };
+        secureLogger.warn("Token refused", { operation: "auth", code, error });
+        return { success: false, error: "Token refused", code };
       }
 
       if (!data.user) {
@@ -73,11 +79,8 @@ export class AuthService {
 
       return { success: true, user: data.user, userId: data.user.id };
     } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown auth error",
-        code: "AUTH_ERROR",
-      };
+      secureLogger.error("Auth check failed", { operation: "auth", error });
+      return { success: false, error: "Auth check failed", code: "AUTH_ERROR" };
     }
   }
 }

@@ -66,6 +66,7 @@ pnpm add -D vitest @vitejs/plugin-react vite-tsconfig-paths jsdom \
 ```
 
 ```ts
+import { fileURLToPath } from "node:url";
 import { defineConfig, coverageConfigDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tsconfigPaths from "vite-tsconfig-paths";
@@ -74,6 +75,14 @@ const TEST_FIRST = '{utils,mapper,repository,services}';
 
 export default defineConfig({
   plugins: [tsconfigPaths(), react()],
+  resolve: {
+    alias: [
+      {
+        find: /^server-only$/,
+        replacement: fileURLToPath(new URL("./src/test/server-only.ts", import.meta.url)),
+      },
+    ],
+  },
   test: {
     /* the block below */
   },
@@ -84,6 +93,11 @@ export default defineConfig({
   `tsconfig.json` `paths`; Vitest does not read it on its own. Without the
   plugin every `@/lib/...` import fails as "cannot resolve" in a file nobody
   touched.
+- **`server-only` is replaced by an empty module, in tests only.** `src/lib/client.ts`
+  starts with that import; Next resolves it itself, Vitest does not find it, or finds
+  the package that throws on purpose. `src/test/server-only.ts` holds one line,
+  `export {};`. Never in `tsconfig.json` `paths`: Next reads that file too, and the
+  build would no longer refuse a Client Component that reaches the data client.
 - **`defineConfig` comes from `vitest/config`**: it types the `test` key.
 - **No compiler in tests.** `plugin-react` here only transforms JSX; the React
   Compiler runs in `next build`. The lint (`react-hooks` rules) reports many of

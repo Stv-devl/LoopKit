@@ -72,10 +72,12 @@ Infra helpers reused everywhere:
 > });
 > ```
 >
-> Key names differ between the legacy (`SUPABASE_ANON_KEY` /
-> `SUPABASE_SERVICE_ROLE_KEY`) and the current (`SUPABASE_PUBLISHABLE_KEYS` /
-> `SUPABASE_SECRET_KEYS`, JSON objects keyed by key name) systems. Read what the
-> project actually has — see `.claude/rules/01-stack.md`.
+> **Key names.** A deployed function gets the legacy `SUPABASE_ANON_KEY` /
+> `SUPABASE_SERVICE_ROLE_KEY` and, on the new key system,
+> `SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_SECRET_KEYS`: a **JSON object keyed by
+> key name**, not a plain string. Locally the CLI injects the singular
+> `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY`. Read the ones this project
+> actually has (`supabase status`) rather than assuming.
 
 ## Style A — plain `Deno.serve` (default)
 

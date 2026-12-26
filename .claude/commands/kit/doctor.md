@@ -57,7 +57,7 @@ Exit 0 = no divergence. Exit 1 = at least one.
 | `shared-dirs` | `02-architecture.md`'s **Forbidden** list, plus `CLAUDE.md` | `data_client.shared_dirs` in `.claude/project.json`. One line per copy; the reviewer checklist reads the project.json list and restates neither it nor its count; the "Allowed from anywhere" list of `02-architecture.md` stays manual |
 | `coverage-floor` | `05-testing.md`, lines/functions/branches | `thresholds` in `templates/tooling-config.md` |
 | `coverage-holes` | `05-testing.md`, "three wiring files and only three" | the coverage `exclude` array in `tooling-config.md` |
-| `token-thresholds` | `11-token-budget.md`, the three markers | the `used >=` blocks in `token-statusline.py` |
+| `token-thresholds` | `11-token-budget.md`, the context markers | the `used >=` blocks in `token-statusline.py` |
 | `tdd-layers` | — | `tdd_layers` in `.claude/project.json`, `TEST_FIRST`, the `mutate` globs of `/audit:mutation` |
 | `gate-allowlist` | the `pnpm` calls in `/loop:ship`'s gate fence | `permissions.allow` in `settings.json` |
 | `ci-scripts` | `00-project.md`, the command fence | the `run:` lines of `.github/workflows/ci.yml` |
@@ -66,6 +66,9 @@ Exit 0 = no divergence. Exit 1 = at least one.
 | `audit-flags` | the `pnpm audit` line of `/loop:ship`'s gate fence | the same line in `00-project.md` and `ci.yml`, all `--prod --audit-level=high` (dev CVEs are reported apart) |
 | `workflow-names` | `ci.yml`'s `name:` | the `workflow_run` trigger and `--workflow=` of `deploy.yml` |
 | `agent-models` | `11-token-budget.md`, the model-tier table | the `model:` line of every `.claude/agents/*.md` |
+| `agent-efforts` | `11-token-budget.md`, the Effort column | the `effort:` line of every `.claude/agents/*.md`; a gate carries none, its effort is set at the call |
+| `env-suffixes` | the `Read(!.env.<suffix>)` entries of `settings.json` | the env template suffixes of `.claude/project.json`, which the hooks let through |
+| `test-command` | `00-project.md`, the command fence | the run-once test command of `.claude/project.json`; a difference is `INFO`, a project may run one file with another command |
 | `settled-ledger` | `01-stack.md` names `docs/research-cache/settled.md` | that no rule file, core or addon, grew a dated table back |
 
 `gate-allowlist` is the only twin whose divergence is **not** silent — it
@@ -128,11 +131,11 @@ agent does when it has never met it.
 
 **Wiring** — `hook-wiring`: every script in `.claude/hooks/` is registered in
 `settings.json`, every registered path exists, every registered `.sh` is
-executable. The standalone scripts (`hook-lib.sh` and `tdd_py_lib.py`, the two
-shared libraries; `hook-guarded.sh`; `shell_targets.py`;
-`hook-timings-report.sh`; `kit-doctor.py`) are known and not reported. A shell
+executable. The scripts that are not hooks (libraries, `kit-*.py` tools, test suites)
+are listed in `NON_HOOKS`, in `kit-doctor.py`, and not reported. A shell
 hook without `+x` **fails open**: the guardrail does not run and the write goes
-through. `github-protection` prints `INFO` when `gh` is authenticated and the
+through. `hook-prerequisites` is `MISSING` when `jq` is not on `PATH`: every guardrail
+hook reads its input with it, and refuses everything without it. `github-protection` prints `INFO` when `gh` is authenticated and the
 default branch `gh repo view` names has neither a ruleset nor classic protection
 (or the latter is unreadable, HTTP 403), or has a ruleset lacking one of
 `pull_request`, `non_fast_forward`, `deletion` (named; the loop record's server
@@ -147,7 +150,8 @@ re-run `install.sh`.
 
 **Links** — `shipped-paths`, `command-refs`, `agent-refs`: every `.claude/**`
 path, every backticked slash-command and every `` `x` agent `` named by a doc has a
-file behind it. A glob (`patterns/edge-function*.md`) is satisfied by one match.
+file behind it. `command-refs-plain` does the same for a command name written without
+backticks, in a title, a diagram or a shell example. A glob (`patterns/edge-function*.md`) is satisfied by one match.
 Paths under `docs/work|product|prd|stories|architecture|specs` are **not**
 checked — `CLAUDE.md` declares them produced by the loop, so absent is their
 normal state. Nor are `.claude/overlays/**` and `.claude/recipes/**`: the project
@@ -167,6 +171,9 @@ scans `CLAUDE.md`, the rules and the overlays: counted, never a failure. The scr
 which mode it is in, and that changes what the count means: in the kit source
 they are the overlay templates' own notes, in an installed project they are an
 unfinished adaptation.
+
+**History** — `health` sums up `.claude/.kit-health.jsonl`: gate passes and failures, what
+the hooks refused or asked, review findings confirmed or refuted. Never a failure.
 
 ## Reading the output
 
@@ -203,7 +210,7 @@ decision each one needs, and nothing else — a clean run is one line.
 - **Prose that contradicts prose.** Two rules disagreeing in words is a
   `/loop:review` matter, not a parser's.
 - **The addon wiring beyond file presence** — `fastapi.external_clients`, the backend
-  gates in `commands/ship.md`, `07-backend.md` in the reviewer's dimensions. The
+  gates in the `extra-gates` section of `.claude/overlays/commands/loop/ship.md`, `07-backend.md` in the reviewer's dimensions. The
   addon README lists them; they are prose edits inside larger files, and a false
   positive there would cost more than the check is worth.
 - **`package.json` scripts against `00-project.md`.** Worth adding the day this

@@ -141,7 +141,7 @@ Deno.test("GET /example-api/nonexistent returns 404", async () => {
 ```
 
 > The `basePath('/example-api')` is part of the path: `app.request("/example-api/...")`.
-> The root route is `/example-api`, without a trailing slash: Hono answers 404 to the other one.
+> The root route is `GET /example-api`, without a trailing slash: Hono answers 404 to the other one.
 
 ---
 
@@ -150,7 +150,7 @@ Deno.test("GET /example-api/nonexistent returns 404", async () => {
 `AuthService.authenticateRequest` calls Supabase: a made-up token is refused, so a test that expects
 200 must **stub** it. Leave it real in the 401 case, which needs no network without a header.
 
-These cases need **your project's own routes**; `/items` stands for one of them.
+These cases need **your project's own routes**; `GET /items` stands for one of them.
 
 ```typescript
 // example-api/tests/items.test.ts

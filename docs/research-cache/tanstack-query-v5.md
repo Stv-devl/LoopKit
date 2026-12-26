@@ -23,6 +23,7 @@ sources:
   - https://tanstack.com/query/v5/docs/framework/react/reference/useQuery
   - https://raw.githubusercontent.com/TanStack/query/main/packages/react-query/src/useMutationState.ts
   - https://raw.githubusercontent.com/TanStack/query/main/packages/query-core/src/removable.ts
+  - https://cdn.jsdelivr.net/npm/@tanstack/query-core@5/+esm
 ---
 
 Scope: version-specific traps behind `patterns/react-query.md`,
@@ -85,6 +86,30 @@ against the docs and `query-core` source linked above.
 - **Default `error` type is `Error`.** Project-wide override:
   `declare module '@tanstack/react-query' { interface Register { defaultError:
   ServiceError } }`, declared once (`src/lib/queryClient.ts` or a `*.d.ts`).
+
+## How long do a mutation's `variables` stay in the cache? `gcTime: 0`, `reset()`, `resetQueries()`, `clear()`
+
+Read 2026-12-26 in the published `@tanstack/query-core` 5.108.10 bundle
+(minified; jsdelivr `+esm`).
+
+- `updateGcTime`: `gcTime = Math.max(this.gcTime || 0, t ?? (isServer ? Infinity
+  : 300000))`. Default in the browser: 5 minutes.
+- `addObserver` clears the GC timer. `optionalRemove` removes the mutation only
+  when it has no observer (a pending one is rescheduled instead).
+- So with `useMutation` mounted, the entry and its `variables` stay in the cache
+  even with `gcTime: 0`.
+- `removeObserver` calls `scheduleGc()`. Observer removal happens on
+  `mutation.reset()` and on unsubscribe (unmount).
+- `reset()` does not remove the entry itself: it detaches the observer. With
+  `gcTime: 0` the entry goes on the next timer tick; with the default it stays
+  5 more minutes.
+- `queryClient.clear()` clears the query cache **and** the mutation cache
+  (identified through minified private fields). `MutationCache.clear()` destroys
+  and drops every entry.
+- `resetQueries()` and `removeQueries()` act on the query cache only.
+- Inferred, not executed: an observer still mounted when the entry is removed or
+  cleared keeps its own reference and result (with `variables`) until `reset()`
+  or unmount.
 
 ## Not verified
 

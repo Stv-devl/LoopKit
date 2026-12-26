@@ -134,7 +134,29 @@ export function FormError({ error }: { error: Error | null }): React.ReactElemen
 refused login: catch it, or the rejection is unhandled. The mutation keeps the error.
 
 ```tsx
-// in the login page; `login` is the feature's login mutation
+// src/features/auth/hooks/hooks.ts
+/** Signs in. `AuthProvider` hears the event and the guards redirect. */
+export function useLogin(): UseMutationResult<void, Error, Credentials> {
+  return useMutation({
+    mutationFn: async (credentials: Credentials) =>
+      unwrap(await authRepository.signIn(credentials)),
+    gcTime: 0,
+  });
+}
+```
+
+> **`gcTime: 0` is there for the password.** A mutation keeps its variables: without it
+> the password stays in the mutation cache for 5 minutes after the login page is gone,
+> readable by any code that holds the client, and by the devtools. A sign-in from a
+> guest calls `resetQueries()`, and `resetQueries()` never empties it. Same line on
+> every mutation that carries a secret: sign-up, password change, reset.
+>
+> The line acts only once the component is unmounted or the mutation is reset. On a form
+> that stays on screen (a password change), call the mutation's `reset()` and
+> `form.reset()` on success, never on error: there it would clear the error shown.
+
+```tsx
+// in the login page: `const login = useLogin();`
 <LoginForm onSubmit={(data) => login.mutateAsync(data).catch(() => undefined)} />
 <FormError error={login.error} />
 ```

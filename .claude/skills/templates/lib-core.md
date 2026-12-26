@@ -211,8 +211,8 @@ export const queryClient = new QueryClient({
       // One retry on a transport incident, then the error surfaces.
       // `failureCount` is **0** on the first call — React Query increments it
       // AFTER the predicate returns — so `< 1` is one retry, two requests total.
-      // `< 2` would be two retries and three requests (`01-stack.md`, "Settled
-      // external facts").
+      // `< 2` would be two retries and three requests
+      // (`docs/research-cache/settled.md`).
       retry: (failureCount, error) =>
         failureCount < 1 && !isNonRetryable(toServiceError(error).code),
     },
@@ -275,8 +275,8 @@ describe("unwrap", () => {
     expect(() => unwrap(failure)).toThrow(ServiceFailure);
 
     // The caught error is read OUTSIDE the catch: `vitest/no-conditional-expect`
-    // is an error in this repo's lint gate (`01-stack.md`, "The lint on the
-    // tests"), and an `expect()` inside a `catch` asserts nothing on the run
+    // is an error in this repo's lint gate (`05-testing.md`, "Suite integrity
+    // and coverage"), and an `expect()` inside a `catch` asserts nothing on the run
     // where nothing was thrown.
     let caught: unknown;
     try {

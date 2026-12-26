@@ -443,6 +443,13 @@ critères d'acceptation qui supposaient qu'on voie l'écran ressortent en « non
 observés ». Un contraste illisible, un débordement à 1280px et un état vide cassé
 passent tous les autres gates sans faire un bruit.
 
+### `frontend-design` (UI uniquement)
+
+L'agent `designer` l'utilise comme référence de métier pour ses propositions. Le
+kit ne le fournit pas (*not shipped*). S'il n'est pas installé, `designer` le dit
+dans sa proposition et travaille à partir de `docs/design-system.md` et de deux
+écrans réels du produit.
+
 ### Impeccable (optionnel, UI uniquement)
 
 L'étage 0 et l'agent `designer` utilisent [Impeccable](https://github.com/pbakaus/impeccable)

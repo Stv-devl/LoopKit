@@ -11,17 +11,15 @@ The layers are the same as everywhere: handler → repository → gateway.
 ```ts
 // src/app/api/projects/route.ts
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { listProjects } from "@/features/projects/projects.repository";
+import { listProjects } from "@/features/projects/services/projects.repository";
+import { projectQuerySchema } from "@/features/projects/types/schemas"; // z.object({ q: z.string().max(80).default("") })
 import { getSessionUser } from "@/lib/session";
-
-const query = z.object({ q: z.string().max(80).default("") });
 
 export async function GET(request: Request): Promise<NextResponse> {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const url = new URL(request.url);
-  const parsed = query.safeParse({ q: url.searchParams.get("q") ?? undefined });
+  const parsed = projectQuerySchema.safeParse({ q: url.searchParams.get("q") ?? undefined });
   if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
   const result = await listProjects(user.id, { query: parsed.data.q });
   if (!result.success) return NextResponse.json({ error: result.error.code }, { status: 500 });

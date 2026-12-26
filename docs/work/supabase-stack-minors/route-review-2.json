@@ -1,0 +1,58 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "R2-1",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": "addons/fastapi/skills/patterns/fastapi-auth.md",
+      "line": 550,
+      "problem": "no shown test reaches the reset limiter, and the login one hits both counters together",
+      "scenario": "a project loses both reset_limiter.check lines and its copied tests stay green",
+      "regression": false,
+      "status": "new",
+      "closure": "one shown case per counter and one 429 on /forgot-password"
+    },
+    {
+      "id": "R2-2",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "correctness",
+      "path": "addons/fastapi/skills/patterns/fastapi-auth.md",
+      "line": 415,
+      "problem": "the limiter key is lowercased while the account lookup compares the e-mail as typed",
+      "scenario": "VICTIM@X.COM uses up the counter of victim@x.com although it finds no account",
+      "regression": false,
+      "status": "new",
+      "closure": "the key and the lookup use the same normalised e-mail"
+    },
+    {
+      "id": "R2-3",
+      "severity": "Minor",
+      "dimension": "db",
+      "class": "correctness",
+      "path": "addons/fastapi/commands/database/migration.md",
+      "line": 99,
+      "problem": "the shown lots table has no updated_at and a nullable created_at, unlike TimestampMixin",
+      "scenario": "a model with both mixins on that table fails on its first select",
+      "regression": false,
+      "status": "new",
+      "closure": "the example carries both columns as the mixin declares them"
+    },
+    {
+      "id": "R2-4",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 3700,
+      "problem": "the grant cases read line by line and miss GRANT ALL ON ALL TABLES IN SCHEMA public",
+      "scenario": "such a line gives service_role DELETE back and the suite stays green",
+      "regression": false,
+      "status": "new",
+      "closure": "a case refuses a schema-wide grant in the addon"
+    }
+  ]
+}

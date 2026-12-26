@@ -196,8 +196,47 @@ it. `AppProviders` hands this function to the provider.
 
 **Never `persist` a user-scoped store.** The reset runs on a user change seen by the
 page, and a full reload that comes back as another user sends none, so the previous
-user's selection would show. A store that must persist saves its owner's `userId` and
-drops the state when the session's user differs.
+user's selection would show. A store that must persist saves its owner's `userId`, and
+its one reading hook drops the state when the session's user differs:
+
+```typescript
+// src/features/catalog/stores/selection.ts
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { useAuth } from '@/providers/AuthProvider';
+
+interface SelectionState {
+  ownerId: string | null;
+  selectedId: string | null;
+  /** Saves the selection with the user it belongs to. */
+  select: (ownerId: string, selectedId: string) => void;
+  reset: () => void;
+}
+
+/** Read it through `useSavedSelection` only: the raw state may be another user's. */
+export const useSelectionStore = create<SelectionState>()(
+  persist(
+    (set) => ({
+      ownerId: null,
+      selectedId: null,
+      select: (ownerId, selectedId) => set({ ownerId, selectedId }),
+      reset: () => set({ ownerId: null, selectedId: null }),
+    }),
+    { name: 'catalog-selection' },
+  ),
+);
+
+/** The saved selection, or `null` when it belongs to somebody else. */
+export function useSavedSelection(): string | null {
+  const { userId } = useAuth();
+  return useSelectionStore((s) =>
+    s.ownerId !== null && s.ownerId === userId ? s.selectedId : null,
+  );
+}
+```
+
+The other user's value stays in `localStorage` until the next write or reset: save an
+id there, never content.
 
 ```typescript
 // src/providers/resetUserStores.ts

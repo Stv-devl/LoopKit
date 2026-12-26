@@ -12,15 +12,11 @@ nobody has touched in six months is exactly where this looks.
 > inside the loop, nor with `/backend:security` (FastAPI addon), a backend-only
 > pass: the auditors here cover the Python backend too when that addon is installed.
 
-**One caller invokes this command on its own.** On a `critical` token profile,
-`/loop:ship` runs it before the commit, scoped to **one** surface chosen from what
-made the feature `critical` (step 1bis there; the trigger list is
-`11-token-budget.md`'s and is the only copy). Nothing changes for you: same
-single-auditor path as any single-surface request, same read-only contract, same
-whole-repository scope — **not** diff-scoped, which is the point, since the code
-the diff never touched is where this looks. What changes is downstream: a
-Critical you return there stops the ship, so a finding you cannot give an
-exploitation path to belongs in Minor, as always.
+**Only a person starts this command.** On a `critical` token profile `/loop:ship`
+audits before the commit, but it never runs this command: it launches one
+`security-auditor` itself, on the surfaces the diff touches (step 1bis there). What it
+takes from here is the definition of each surface, in the table below: keep that table
+readable alone.
 
 You write **nothing** to the codebase here. The output is a report; fixes go
 through the normal loop, with their tests.

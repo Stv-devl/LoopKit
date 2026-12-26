@@ -124,7 +124,15 @@ export async function deleteAvatar(path: string): Promise<void> {
 ```
 
 The empty list means "refused by the policies" or "already gone", and the API does not say which.
-Do not delete the row on it: the path would be lost.
+Do not delete the row on it: the path would be lost. Look the object up in the SQL editor, which the
+policies do not limit:
+
+```sql
+SELECT 1 FROM storage.objects WHERE bucket_id = 'avatars' AND name = '<path>';
+```
+
+No row: the object is already gone, delete your row. One row: a policy refused, fix it and retry.
+Never the same query from the browser: there the SELECT policy hides what it refuses.
 
 Delete the object first, then the row: the reverse order loses the path on
 failure and orphans the file for good. For a hard guarantee, a trigger on the

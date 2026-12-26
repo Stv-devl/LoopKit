@@ -77,7 +77,8 @@ section « The board's state machine » — tout le reste la cite :
 `/loop:spec` et `/bmad:pm` posent la question fermée (paiement, autorisation,
 destruction de données) et écrivent `Token profile:` en tête de leur artefact,
 `/bmad:sm` le recopie sur chaque story, `/loop:orchestrate` l'hérite au lieu de
-retomber sur `economy`, et `/loop:ship` arme son `/audit:security` dessus. C'est le
+retomber sur `economy`, et `/loop:ship` lance sur `critical` un `security-auditor` sur
+les surfaces que le diff touche (jamais `/audit:security`). C'est le
 seul moment où l'information est connue.
 
 **Le board et le `Status` de story disent la même chose, à deux endroits** :
@@ -506,7 +507,7 @@ boucle, jamais en gate.
 | Commande              | Quand                                                             |
 | --------------------- | ----------------------------------------------------------------- |
 | `/database:migration` | Toute migration SQL — jamais de SQL écrit à la main               |
-| `/audit:security`     | Ce qui est exposé **aujourd'hui**, sur tout le dépôt — pas sur un diff. Armé aussi par `/loop:ship` sur profil `critical` : un `security-auditor` sur les surfaces que le diff touche (aucun sinon) |
+| `/audit:security`     | Ce qui est exposé **aujourd'hui**, sur tout le dépôt — pas sur un diff. `/loop:ship` ne la lance jamais : sur profil `critical`, il lance un seul `security-auditor` sur les surfaces que le diff touche (aucun sinon) |
 | `/audit:mutation`     | Est-ce que les tests gelés **contraignent** le code, ou se contentent-ils de l'exécuter ? |
 | `/audit:part <nom>`   | Est-ce que **cette partie-là** (react-query, zustand, ci-cd, testing, forms, guardrails…) est cohérente, vraie et réellement appliquée ? Fan-out sur des fichiers disjoints, **réfutation obligatoire** de chaque constat, registre dans `docs/audits/<partie>.md`. Le premier passage est un échantillon ; tous les suivants sont un diff |
 | `/refactor:split`     | Un fichier TypeScript ou Python dépasse son seuil (`02-architecture.md`, `07-backend.md`) |

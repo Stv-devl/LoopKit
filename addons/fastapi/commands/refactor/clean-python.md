@@ -13,10 +13,11 @@ Removes dead code from the Python codebase.
 
 ```bash
 ruff check app/ --select F401,F811,F841 --output-format=full   # unused imports, redefinitions, dead vars
-ruff check app/ --select F401,F811,F841 --fix                  # autofix the safe ones
 vulture app/ --min-confidence 80                               # never-called functions/classes
-ruff format app/
 ```
+
+These two only read. What rewrites files comes after step 3: `--fix` deletes a
+side-effect import as readily as a dead one.
 
 > **`app/`, never `.` — and that is not a scoping preference.** `ruff format .`
 > and `ruff check . --fix` REWRITE files from the shell, so no PreToolUse hook
@@ -43,8 +44,10 @@ ruff format app/
    - `F401` unused import → remove
    - `F811` redefinition → decide which one survives
    - `F841` assigned, never read → remove
-3. **Check the exceptions below** before deleting anything
-4. **Delete**, completely — never comment out
+3. **Check the exceptions below** before deleting anything, and give each kept import
+   its `# noqa: F401` with a reason
+4. **Delete**, completely — never comment out. By hand, or, once step 3 is done,
+   `ruff check app/ --select F401,F811,F841 --fix`; read the diff afterwards
 5. **Test**: `python -m pytest -x` after each significant removal
 6. **Format**: `ruff format app/`
 

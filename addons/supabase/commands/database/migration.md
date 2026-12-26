@@ -63,6 +63,10 @@ COMMIT;
   RLS off is readable by anyone holding the publishable key, and a table with
   RLS on and zero policies is invisible to everyone — neither raises an error.
   Policy shape and traps: `.claude/skills/patterns/rls.md`.
+- **New table → grants per role and per verb, in the same migration.** A new table has
+  none: every query answers `42501` until then, `service_role` included. One verb per
+  policy for `authenticated`, nothing for `anon` unless the spec says public. The
+  template's last checks list what each role holds.
 - **Index every column a policy predicate touches**, in the same migration.
 - **`CREATE INDEX CONCURRENTLY` cannot run in a migration.** It cannot run
   inside a transaction block, and the CLI (v2.92.1+) wraps each migration in a
@@ -95,10 +99,12 @@ COMMIT;
 ## Drift
 
 If `supabase db diff --linked` reports changes nobody wrote, the remote schema
-moved without a migration. Capture it instead of overwriting it:
+moved without a migration. Capture it instead of overwriting it. The user runs this:
+besides the local file, it writes to the remote migration history, and it asks to
+confirm that. Never add `--yes`, which answers in their place:
 
 ```bash
-supabase db pull <descriptive_name> --yes    # writes the drift into a new migration
+supabase db pull <descriptive_name>          # writes the drift into a new migration
 supabase migration list                       # verify histories now agree
 ```
 

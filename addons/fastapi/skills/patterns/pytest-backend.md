@@ -56,7 +56,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.api.deps import get_current_user, get_db
 from app.core.auth import hash_password
 from app.core.database import create_session_factory
-from app.core.rate_limit import login_limiter
+from app.core.rate_limit import login_limiter, reset_limiter
 from app.main import app
 from app.models.base import Base
 from app.models.tenant import Tenant
@@ -83,6 +83,7 @@ if engine.dialect.name == "sqlite":
 @pytest.fixture(autouse=True)
 def reset_login_limiter() -> None:
     login_limiter.reset()
+    reset_limiter.reset()
 
 
 @pytest.fixture
@@ -286,7 +287,7 @@ def pytest_collection_modifyitems(config, items):
 
 ```toml
 # pyproject.toml
-[project.optional-dependencies]   # or your tool's dev group
+[dependency-groups]   # a group, not an extra: `uv audit --no-dev` leaves out the first only
 dev = ["pytest-xdist>=3.9", "psycopg[binary]>=3.2"]   # psycopg: Postgres admin connection only
 
 [tool.pytest.ini_options]
@@ -416,7 +417,7 @@ from app.models.tenant import Tenant
 from app.schemas.project import ProjectCreate
 from app.services import project as project_service
 from app.services.document import storage_path
-from app.services.ingestion.pipeline import run_ingestion
+from app.services.ingestion.pipeline import mark_failed, run_ingestion
 
 
 async def inline_parse[*Ts, R](func: Callable[[*Ts], R], *args: *Ts) -> R:
@@ -487,12 +488,28 @@ async def test_b7_ingestion_records_a_provider_failure(
 
     await db.refresh(document)
     assert document.status == "error"
-    assert document.error_message == "RuntimeError: provider down"
+    assert document.chunk_count == 0
+    assert document.error_message == "RuntimeError"      # the text stays in the log
     vectors.delete.assert_awaited_once()       # the store is not run here: no other trace
     must = vectors.delete.await_args.kwargs["points_selector"].filter.must
     assert {c.key: c.match.value for c in must} == {
         "tenant_id": document.tenant_id, "document_id": document.id,
     }
+
+
+async def test_b8_a_failed_document_keeps_no_chunk(
+    db: AsyncSession, document: Document, vectors: AsyncMock,
+) -> None:
+    # An earlier run left a chunk. `_ingest` deletes chunks itself: only a direct call proves this
+    db.add(Chunk(document_id=document.id, vector_point_id="p", text="old", page=1, position=0))
+    document.chunk_count = 1
+    await db.commit()
+
+    await mark_failed(document.id, document.tenant_id, RuntimeError("store down"))
+
+    await db.refresh(document)
+    assert (document.status, document.chunk_count) == ("error", 0)
+    assert await db.scalar(select(func.count()).select_from(Chunk)) == 0
 ```
 
 The exception `05-testing.md` allows — an effect with no return value and no

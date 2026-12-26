@@ -851,4 +851,25 @@ selweb
 surfaces A99 '["input-output"]'
 reason_is A99 input-output '`dangerouslySetInnerHTML` at packages/ui/Html.tsx:2'
 
+# A100 the session provider, the per-user query client and the store reset are the session surface; another provider is not.
+for a100_line in 'const client = getBrowserQueryClient(userId);' '<QueryClientProvider key={userId ?? "guest"} client={client}>' \
+    '<AuthProvider onUserChange={handleUserChange}>' 'export function resetUserStores(): void {' \
+    'authRepository.subscribeToAuthState(onChange);' '    gcTime: 0,' 'export function useSignUp() {' \
+    'await authRepository.updatePassword(next);' 'await authRepository.resetPassword(email);' \
+    'await supabase.auth.signUp(credentials);' 'def sign_up(data):' 'export function useUpdatePassword() {' 'def update_password(data):' \
+    'export function useResetPassword() {' 'def reset_password(data):' 'await repo.changePassword(next);' \
+    'export function useChangePassword() {' 'def change_password(data):' 'await repo.forgotPassword(email);' \
+    'export function ForgotPasswordPage() {' 'async def forgot_password(data):' 'await supabase.auth.updateUser({ data });'; do
+    new_repo
+    add src/app.tsx "$a100_line"
+    sel
+    surfaces "A100 $a100_line" '["session"]'
+done
+for a100_line in '<ThemeProvider value={theme}>' '    gcTime: 60 * 60 * 1000,'; do
+    new_repo
+    add src/app.tsx "$a100_line"
+    sel
+    surfaces "A100 $a100_line" '[]'
+done
+
 echo 'audit-surface fixtures: green.'

@@ -15,6 +15,7 @@ sources:
   - https://docs.python.org/3/library/asyncio-task.html
   - https://raw.githubusercontent.com/qdrant/qdrant-client/master/qdrant_client/async_qdrant_client.py (first 100k characters only)
   - https://api.github.com/repos/qdrant/qdrant-client/releases?per_page=12
+  - https://alembic.sqlalchemy.org/en/latest/offline.html
 ---
 
 Versions are stated per section. Lines marked "inferred" are deductions from what
@@ -126,6 +127,16 @@ except asyncio.CancelledError:
 - `await client.delete(collection_name=..., points_selector=..., wait=...)`; also
   takes `ordering`, `shard_key_selector`, `timeout`; returns `UpdateResult`.
 
+## 7. Alembic offline mode: `upgrade <from>:<to> --sql` vs `upgrade head --sql` (latest docs, 2026-12-26)
+
+- The script goes to stdout, logging to stderr.
+- Without a start revision, offline mode starts from base (no database to read
+  `alembic_version` from), so the script creates `alembic_version` itself and
+  holds every migration up to the target, wrapped in `BEGIN;` / `COMMIT;`.
+- `<from>:<to>` supplies the starting revision; the syntax is allowed only in
+  offline mode. Also works with `downgrade`.
+- Migrations used offline must not rely on reading the database.
+
 ## Not found
 - No PyMuPDF statement on confining all calls to one dedicated thread, nor on
   `ProcessPoolExecutor` or the `spawn` start method.
@@ -136,3 +147,5 @@ except asyncio.CancelledError:
   related methods are deprecated there, which conflicts with their removal in
   1.16.0; not reconciled.
 - The `points_selector` type `models.FilterSelector` was not verified in source.
+- The Alembic offline page does not describe the exact statements a `<from>:<to>`
+  script emits for `alembic_version`.

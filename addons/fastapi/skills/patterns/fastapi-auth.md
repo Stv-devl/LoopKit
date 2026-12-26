@@ -34,8 +34,19 @@ class TokenClaims(BaseModel):
     exp: datetime
 
 
+def _is_encodable(plain: str) -> bool:
+    """False for a lone surrogate: JSON can carry one, UTF-8 cannot."""
+    try:
+        plain.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def hash_password(plain: str) -> str:
     """Hash a plain-text password with bcrypt."""
+    if not _is_encodable(plain):
+        raise InvalidInputError("Password holds characters that cannot be encoded")
     encoded = plain.encode("utf-8")
     if len(encoded) > MAX_PASSWORD_BYTES:
         raise InvalidInputError(f"Password too long (max {MAX_PASSWORD_BYTES} bytes)")
@@ -43,13 +54,12 @@ def hash_password(plain: str) -> str:
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    """Verify a plain-text password against its bcrypt hash."""
-    encoded = plain.encode("utf-8")
-    if len(encoded) > MAX_PASSWORD_BYTES:
-        # Refused, but after one real check: it takes as long as a wrong password
-        bcrypt.checkpw(encoded[:MAX_PASSWORD_BYTES], hashed.encode())
-        return False
-    return bcrypt.checkpw(encoded, hashed.encode())
+    """Verify a plain-text password against its bcrypt hash. Never raises on the password."""
+    encoded = plain.encode("utf-8", errors="replace")
+    acceptable = _is_encodable(plain) and len(encoded) <= MAX_PASSWORD_BYTES
+    # One real check on every path: a refused password takes as long as a wrong one
+    matches = bcrypt.checkpw(encoded[:MAX_PASSWORD_BYTES], hashed.encode())
+    return acceptable and matches
 
 
 # What login checks against when the email is unknown
@@ -103,7 +113,8 @@ problem.
 
 bcrypt reads **72 bytes** and no more: bytes, not characters. Version 4 drops
 the rest without saying so, version 5 raises. `hash_password` refuses a longer
-password (422) and `verify_password` returns False. A user whose old hash was
+password (422) and `verify_password` returns False; same thing for text that UTF-8
+cannot carry, which would otherwise answer 500. A user whose old hash was
 built from a truncated password can no longer log in with the long one: send
 them through the reset flow.
 
@@ -241,6 +252,14 @@ Older FastAPI versions have no `iter_route_contexts`: there `app.routes` is
 already flat, walk it directly, and read `getattr(route, "methods", None)`: a
 websocket or a mount has no such attribute.
 
+Two things this test does not judge:
+
+- **`app.frontend()`** (static build served by the app) appears nowhere in the walk:
+  what it serves is public, and no line of the test says so. Serve nothing private there.
+- **a websocket's own dependency**: one that authenticates without `get_current_user`
+  reads as unprotected. List the path in `PUBLIC_ROUTES` as `{"ANY"}`, with a comment
+  naming that dependency, and give it its own refusal test.
+
 ### Never put a bypass in this function
 
 ```python
@@ -304,18 +323,38 @@ one query that runs before an identity exists.
 
 ```python
 # app/api/auth.py
+from typing import Annotated
+
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from app.api.deps import DbSession
+from app.core.exceptions import InvalidInputError
 from app.core.rate_limit import address_key, login_limiter
 from app.services import auth as auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _storable(value: object) -> object:
+    """JSON can carry a lone surrogate, which UTF-8 cannot, and a NUL, which PostgreSQL refuses."""
+    if isinstance(value, str):
+        if "\x00" in value:
+            raise InvalidInputError("Email holds characters that cannot be stored")
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            # Raised before pydantic's own check, and not a ValueError: FastAPI's 422
+            # repeats the input, fails to encode it and answers 500
+            raise InvalidInputError("Email holds characters that cannot be stored") from exc
+    return value
+
+
+Email = Annotated[str, Field(max_length=254), BeforeValidator(_storable)]
+
+
 class LoginRequest(BaseModel):
-    email: str = Field(max_length=254)
+    email: Email
     password: str                        # no max_length: `verify_password` decides
 
 
@@ -336,16 +375,49 @@ async def login(data: LoginRequest, request: Request, db: DbSession) -> TokenPai
 
 ### Password reset
 
+The two blocks below extend the login files: their imports go to the top of each file.
+`create_reset_token` and `send_reset_email` are yours to write, the kit shows no mailer.
+
 ```python
-async def request_reset(db: AsyncSession, email: str) -> None:
+# app/services/auth.py, with the login above
+from fastapi import BackgroundTasks
+
+from app.core.mail import create_reset_token, send_reset_email
+
+
+async def request_reset(db: AsyncSession, background: BackgroundTasks, email: str) -> None:
+    """Returns the same way, and as fast, whether the account exists or not."""
     user = await get_user_by_email(db, email)
-    if user is not None:
+    if user is not None and user.is_active:
         token = create_reset_token(user.id)       # short-lived, type="reset"
-        await send_reset_email(user.email, token)
-    # Always return the same response, user or not
+        background.add_task(send_reset_email, user.email, token)
 ```
 
-- Same response whether the account exists or not
+```python
+# app/api/auth.py, with the login above
+# These two lines replace their counterparts at the top of the file
+from fastapi import APIRouter, BackgroundTasks, Request
+from app.core.rate_limit import address_key, login_limiter, reset_limiter
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: Email
+
+
+@router.post("/forgot-password", status_code=202)
+async def forgot_password(
+    data: ForgotPasswordRequest, request: Request, background: BackgroundTasks, db: DbSession,
+) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    reset_limiter.check(f"ip:{address_key(client_ip)}")
+    reset_limiter.check(f"email:{data.email.lower()}")
+    await auth_service.request_reset(db, background, data.email)
+```
+
+- Same response whether the account exists or not, **and the same delay**: the mail
+  leaves in a background task. Awaited in the request, it makes an existing account
+  answer hundreds of milliseconds later
+- The route is public: add it to `PUBLIC_ROUTES` in the route walk above
 - A reset token carries no `tenant_id`, so `decode_token` refuses it. Give it its
   own decoder: the same `jwt.decode` call, requiring `exp`, `type` and `user_id`,
   then checking `type == "reset"`
@@ -415,7 +487,11 @@ class SlidingWindowLimiter:
 
 
 login_limiter = SlidingWindowLimiter(limit=5, window_seconds=60, max_keys=10_000)
+reset_limiter = SlidingWindowLimiter(limit=3, window_seconds=3600, max_keys=10_000)
 ```
+
+`reset_limiter` is apart and slower because each accepted call can send a mail: at login's rate,
+anyone could send one address thousands of mails a day.
 
 Its limits, stated:
 
@@ -425,7 +501,8 @@ Its limits, stated:
 - **Successful logins count too**, and an office behind one address shares the
   per-address limit.
 - **Anyone can lock an email out** by failing on it, and renew the lock window
-  after window.
+  after window. For a reset, three calls an hour are enough, and behind a proxy that is not
+  trusted those three calls block it for everybody.
 - **A full table refuses new keys.** Someone holding many addresses or many /64
   can fill it, and blocks new logins for as long as they continue; dropping old
   counters instead would let the attacker reset their own.
@@ -455,6 +532,73 @@ async def test_login_wrong_password_is_indistinguishable(
     assert unknown.json() == wrong.json()
 
 
+async def test_login_refuses_an_inactive_user(
+    client_no_auth: AsyncClient, db: AsyncSession, user: User,
+) -> None:
+    user.is_active = False
+    await db.commit()
+
+    response = await client_no_auth.post(
+        "/api/auth/login", json={"email": user.email, "password": PASSWORD},
+    )
+
+    assert response.status_code == 401
+
+
+async def test_login_attempts_are_limited(client_no_auth: AsyncClient, user: User) -> None:
+    attempt = {"email": user.email, "password": "x"}
+
+    statuses = [
+        (await client_no_auth.post("/api/auth/login", json=attempt)).status_code
+        for _ in range(6)
+    ]
+
+    assert statuses == [401, 401, 401, 401, 401, 429]
+
+
+async def test_login_checks_one_hash_for_an_unknown_email(
+    client_no_auth: AsyncClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checked: list[str] = []
+
+    def spy(plain: str, hashed: str) -> bool:
+        checked.append(hashed)
+        return verify_password(plain, hashed)
+
+    monkeypatch.setattr("app.services.auth.verify_password", spy)
+
+    await client_no_auth.post(
+        "/api/auth/login", json={"email": "nope@x.com", "password": "x"},
+    )
+
+    assert checked == [DUMMY_HASH]      # no hash check at all would say "unknown email"
+
+
+async def test_login_refuses_a_password_utf8_cannot_carry(
+    client_no_auth: AsyncClient, user: User,
+) -> None:
+    body = json.dumps({"email": user.email, "password": "\ud800"})   # ASCII: "\\ud800"
+
+    response = await client_no_auth.post(
+        "/api/auth/login", content=body, headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("email", ["\ud800@x.com", "a\x00@x.com"])
+async def test_login_refuses_an_email_utf8_cannot_carry(
+    client_no_auth: AsyncClient, email: str,
+) -> None:
+    body = json.dumps({"email": email, "password": "x"})   # ASCII: "\\ud800", "\\u0000"
+
+    for path in ("/api/auth/login", "/api/auth/forgot-password"):
+        response = await client_no_auth.post(
+            path, content=body, headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 422
+
+
 async def test_refresh_token_rejected_as_access_token(client_no_auth: AsyncClient) -> None:
     _, refresh = await login(...)
 
@@ -469,7 +613,8 @@ async def test_route_without_token_is_401(client_no_auth: AsyncClient) -> None:
     assert (await client_no_auth.get("/api/projects")).status_code == 401
 ```
 
-The last two need a client fixture that does **not** override
+`PASSWORD` is the conftest's, `DUMMY_HASH` and `verify_password` come from
+`app.core.auth`. The last two need a client fixture that does **not** override
 `get_current_user`. The usual `client` fixture overrides it, so it can never
 prove a route is protected or a token refused — and a route that lost its
 dependency stays green forever. Keep both fixtures.

@@ -32,10 +32,10 @@ main_tree="$(small_main_tree)"
 cd "$main_tree"
 
 # A kit-local project (it ignores .claude/ and tracks no kit) cannot take the bare `git worktree add`:
-# refused here, before the go, with the fork that does work.
+# refused here, before the go. kit-track.py forks such a project, but nothing below can use that fork.
 if git check-ignore -q .claude/hooks/probe 2>/dev/null \
     && [[ -z "$(git ls-tree -r --name-only HEAD -- .claude/hooks 2>/dev/null)" ]]; then
-    refuse "kit-local project: a bare worktree would hold no kit; fork with python3 .claude/scripts/kit-track.py fork small-$name alone from the project root"
+    refuse "kit-local project: a bare worktree would hold no kit, so /loop:small is not available here; go through /loop:spec"
 fi
 
 in_loop_slugs() {

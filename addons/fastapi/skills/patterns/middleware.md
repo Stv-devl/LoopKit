@@ -18,8 +18,9 @@ app.add_middleware(
 )
 ```
 
-`allow_origins=["*"]` with `allow_credentials=True` is rejected by browsers —
-and the error surfaces as a generic CORS failure that looks like a server bug.
+`allow_origins=["*"]` with `allow_credentials=True` does not fail, it opens everything:
+Starlette echoes the caller's origin instead of `*`, the browser accepts it, and any
+site can then call the API with the user's cookies and read the answer.
 
 ### Request logging
 
@@ -84,7 +85,9 @@ if (length := request.headers.get("content-length")) and int(length) > MAX_BODY_
 ```
 
 `content-length` is client-supplied. It stops honest large uploads; it does not
-stop a chunked-encoding attacker. The real ceiling belongs to the reverse proxy.
+stop a chunked-encoding attacker. Prefer `FastAPI(max_body_size=…)`, small, with a larger
+`max_body_size` on the upload route alone (`patterns/file-upload.md`): both count the
+bytes received. Add a ceiling at the reverse proxy.
 
 ## Registration order
 

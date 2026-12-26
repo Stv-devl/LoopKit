@@ -85,9 +85,12 @@ overlaps, and dependency cycles are part of every review batch.
    The two escalated classes above **are** in it, at their original severity: step 4
    deliberately did not touch them, so nothing else carries them into the verdict.
 6. Branch on the verdict of 5bis, and on nothing else:
-   - **PASS or CONCERNS** — no Critical survived: mark each story **you did not
-     drop at step 4** `Approved`, put **one `READY` line per surviving story** and
-     **one `DROPPED` line per story you dropped** on `docs/product/backlog.md`
+   - **PASS or CONCERNS** — no Critical survived: mark each `Draft` story **you did not
+     drop at step 4** `Approved`, put **one `READY` line per story you just approved**
+     and **one `DROPPED` line per story you dropped in this run, whatever its status
+     was**, on `docs/product/backlog.md`. A story already `Approved`, `InProgress`,
+     `Done` or `Dropped` keeps its status and its line: this gate runs again on a set
+     that is partly built, and a shipped story put back to `READY` is built twice
      (that board is the FEATURE READY gate — skip in one line if the file doesn't
      exist), list the residual Minor in your report, and suggest
      `/bmad:architect docs/prd/<slug>.md`. A Minor is reported, it does not hold
@@ -117,8 +120,8 @@ overlaps, and dependency cycles are part of every review batch.
      > answer. Marking the
      > stories `Approved` and listing the finding among the residual Minor is how a
      > product boundary gets crossed with everyone's signature on it.
-   - **FAIL** — a Critical survived the fix pass: name it, leave every story
-     `Draft`, and stop. That is the one state that must block the architecture.
+   - **FAIL** — a Critical survived the fix pass: name it, change no status (what was
+     `Draft` stays `Draft`), and stop. That is the one state that must block the architecture.
      A `Product invariant` contradicted is always in this branch: step 4 may not
      fix it, so it always survives.
 
