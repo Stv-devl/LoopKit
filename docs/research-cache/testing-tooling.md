@@ -71,6 +71,8 @@ Checked 2026-08-19 (R1) and 2026-08-20 (R2). Most rows are also in `settled.md`.
   `x`-prefixed names and bare `pending()`; `.todo()` is never flagged (rule
   source). `expect-expect` flags a test whose only assertion is `expectTypeOf`
   unless `settings: { vitest: { typecheck: true } }` (exact key, boolean).
+  Corrected 2026-12-24 by a run on 1.6.28: that setting makes `valid-title` crash
+  without typed linting. Name it in the rule's `assertFunctionNames` instead.
 - **Flat config cascade**: an object with no `files`/`ignores` applies only to
   files matched by another object in the array (ESLint docs, no `**/*.{js,mjs,cjs}`
   fallback for this case).

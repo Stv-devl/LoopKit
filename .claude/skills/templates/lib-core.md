@@ -11,6 +11,9 @@ do not, until someone writes them. **Scaffold them first, in a new repo, before
 the first feature** — otherwise each feature invents its own error shape and the
 `Result<T>` boundary stops meaning anything.
 
+> Keep the JSDoc and drop the snippet comments when you copy a block: they explain
+> the template, and `03-conventions.md` allows no implementation comment.
+
 `queryClient.ts` is here rather than in `patterns/react-query.md` for one
 reason: it is the only file that turns a `ServiceError` **code** into a
 transport decision, so it belongs with the spine it reads, not with the hooks
@@ -31,6 +34,7 @@ export type ServiceErrorCode =
   | "validation_failed"
   | "conflict"
   | "db_error"
+  | "invalid_response"
   | "network_error"
   | "unknown_error";
 
@@ -73,7 +77,8 @@ export function formatServiceError(error: ServiceError): string {
 
 /**
  * Narrows an unknown value to a `ServiceError`.
- * Used in React Query `onError`, where the callback receives `unknown`.
+ * Used by `toServiceError`, which takes whatever a `catch` or a React Query
+ * `onError` hands over.
  */
 export function isServiceError(value: unknown): value is ServiceError {
   return (
@@ -169,22 +174,19 @@ import { QueryClient } from "@tanstack/react-query";
 import { toServiceError } from "./result";
 
 /**
- * Codes that describe a decision, not an incident. Retrying one of them cannot
- * change the answer — it only postpones the error state the UI has to show.
+ * Codes a retry cannot change: it only postpones the error state the UI shows.
+ * `invalid_response` is one of them, since a retry reads the same row again.
  *
- * **A feature code that describes a decision belongs here too.** Every
- * `{name}.errors.ts` declares its own codes (`templates/feature.md`), and this
- * set cannot see them: a `feature_not_found` retried is exactly the failure the
- * predicate exists to prevent. The `*_not_found` shape is covered by
- * `isNonRetryable` below; anything else — `quota_exceeded`, `already_imported`
- * — gets a line here, the same way it gets one in `src/lib/userMessages.ts`
- * (`patterns/feedback.md`, which documents the same extension trap).
+ * A feature code that describes a decision (`quota_exceeded`) gets a line here,
+ * as it does in `src/lib/userMessages.ts`. `*_not_found` is already covered by
+ * `isNonRetryable` below.
  */
 const NON_RETRYABLE: ReadonlySet<string> = new Set([
   "unauthorized",
   "not_found",
   "validation_failed",
   "conflict",
+  "invalid_response",
 ]);
 
 /** A decision the server already made: a canonical code, or any `*_not_found`. */

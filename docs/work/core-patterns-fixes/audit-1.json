@@ -1,0 +1,11 @@
+{
+  "findings": [
+    {
+      "surface": "session",
+      "severity": "Minor",
+      "path": ".claude/skills/patterns/context.md",
+      "line": 232,
+      "problem": "the router keeps loader data across a user change: no text says loaders only warm the query cache and pages never read user rows from useLoaderData (react-query.md:430 too)"
+    }
+  ]
+}

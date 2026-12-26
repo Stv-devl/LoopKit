@@ -710,8 +710,10 @@ ensure_gitignore() {
         for line in .claude/.restart-ready .claude/.token-delegate 'docs/work/*/handoff.md' handoff-codex.md \
             .claude/.kit-health.jsonl .claude/settings.local.json __pycache__/ .ruff_cache/ \
             '*.pem' '*.key' 'credentials.*' .pr-shots/ 'docs/work/*/pr-body.md' .claude/kit-backup/ .claude/.loop-record.json .claude/.loop-record.lock \
-            'docs/work/*/codex-last-message.txt'; do
+            'docs/work/*/codex-last-message.txt' '**/e2e/.auth/' '**/playwright-report/' '**/test-results/'; do
             if ! grep -qxF "$line" "$gi"; then
+                # An unterminated last line would swallow the first one appended.
+                [[ -s "$gi" && -n "$(tail -c 1 "$gi")" ]] && printf '\n' >> "$gi"
                 printf '%s\n' "$line" >> "$gi"
                 GITIGNORE_FILLED=$((GITIGNORE_FILLED + 1))
             fi
@@ -752,6 +754,10 @@ handoff-codex.md
 docs/work/*/codex-last-message.txt
 # Captures d'écran de PR (e2e-tester) : publiées sur la branche pr-assets, jamais ici.
 .pr-shots/
+# Session enregistrée et rapports de Playwright : des cookies et des traces, jamais versionnés.
+**/e2e/.auth/
+**/playwright-report/
+**/test-results/
 # Le corps de PR de /loop:ship : écrit une fois, périmé après la PR, et non suivi il bloque `git worktree remove`.
 docs/work/*/pr-body.md
 # Clés et identifiants : protect-files.sh refuse de les lire, git add les refuse
@@ -898,6 +904,9 @@ copy_file "$KIT_DIR/docs/measuring-the-loop.md" "$TARGET/docs/measuring-the-loop
 # aucune session ne le paie. Sans cette copie, 01-stack.md pointe dans le vide
 # et /kit:doctor (settled-ledger) le signale des la premiere execution.
 copy_file "$KIT_DIR/docs/research-cache/settled.md" "$TARGET/docs/research-cache/settled.md"
+# patterns/motion.md et patterns/gsap.md renvoient à ces deux caches pour les versions et les licences.
+copy_file "$KIT_DIR/docs/research-cache/motion.md" "$TARGET/docs/research-cache/motion.md"
+copy_file "$KIT_DIR/docs/research-cache/gsap.md" "$TARGET/docs/research-cache/gsap.md"
 
 # Le miroir serveur des gates. ci.yml est livre tel quel : il ne depend que des
 # six scripts declares par 00-project.md, jamais de la forme du code.
@@ -1047,7 +1056,7 @@ if [[ ${#SKIPPED[@]} -gt 0 ]]; then
 fi
 
 if [[ "$GITIGNORE_TOUCHED" -eq 1 ]]; then
-    echo "  .gitignore : bloc « état de session » ajouté (26 chemins : état écrit par les hooks, clés et identifiants)."
+    echo "  .gitignore : bloc « état de session » ajouté (29 chemins : état écrit par les hooks, clés et identifiants, session et rapports de test)."
     echo
 elif [[ "$GITIGNORE_FILLED" -gt 0 ]]; then
     echo "  .gitignore : $GITIGNORE_FILLED chemins ajoutés au bloc existant."
@@ -1132,10 +1141,11 @@ Addon installé ? Son câblage n'est PAS automatique :
   .claude/skills/patterns/NEXTJS-ADDON.md    (les règles 01, 02, 04 et composition_roots
   sont câblés automatiquement sur une install neuve ; restent à faire :
   create-next-app --src-dir, src/lib/client.ts avec server-only, les commandes de
-  00-project.md ; si une région Query : src/lib/getQueryClient.ts (export getQueryClient)
-  remplace src/lib/queryClient.ts et porte désormais ses defaultOptions (staleTime,
-  gcTime, retry, mutations.retry) ; les hooks (passe 2) et la CI (passe 3) ne couvrent
-  pas encore Next)
+  00-project.md ; si une région Query : src/lib/getQueryClient.ts remplace
+  src/lib/queryClient.ts et porte désormais ses defaultOptions (staleTime, gcTime,
+  retry, mutations.retry) : getBrowserQueryClient(userId) pour Providers,
+  getQueryClient pour les Server Components seulement ; les hooks (passe 2) et la CI
+  (passe 3) ne couvrent pas encore Next)
   .claude/skills/patterns/FASTAPI-ADDON.md   (les hooks, @07-backend.md et
   protected_dirs sont câblés automatiquement sur une install neuve ; restent à
   faire : 01-stack.md, 00-project.md, 02-architecture.md, EXTERNAL_CLIENTS,

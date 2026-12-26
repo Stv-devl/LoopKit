@@ -152,8 +152,8 @@ copies of the same block is how one of them ends up wrong.
 
 Three things about that block are worth naming explicitly:
 
-- React Query hands `onError` an **`unknown`**, because what `unwrap` threw
-  crossed a boundary that erases the type. Narrow it with `toServiceError` —
+- React Query types the `onError` argument as `Error` by default, which hides the
+  `ServiceError` that `unwrap` put inside. Get it with `toServiceError` —
   never with an `as` cast, which asserts a shape nobody checked.
 - `console.error` takes the **formatted** error, the toast takes the **code**.
   Same object, two audiences, and they never swap.
@@ -164,7 +164,8 @@ Three things about that block are worth naming explicitly:
 English string for logs. There is deliberately **no** `userMessage` field: the
 user-facing copy is picked at the UI layer from `code`, so it stays in one place
 and stays translatable. Canonical codes: `unauthorized`, `not_found`,
-`validation_failed`, `conflict`, `db_error`, `network_error`, `unknown_error`.
+`validation_failed`, `conflict`, `db_error`, `invalid_response`,
+`network_error`, `unknown_error`.
 
 > The exact shapes live in `.claude/skills/templates/lib-core.md` — that file is
 > the source of truth, this page only consumes it.
@@ -173,13 +174,13 @@ The one place user copy is mapped, so a code never leaks to the screen:
 
 ```typescript
 // src/lib/userMessages.ts
-// THE SEVEN CANONICAL CODES ALL GET A LINE. `lib/errors.ts` declares exactly
-// seven (`templates/lib-core.md`); a missing one is not a smaller table, it is a
+// THE EIGHT CANONICAL CODES ALL GET A LINE. `lib/errors.ts` declares exactly
+// eight (`templates/lib-core.md`); a missing one is not a smaller table, it is a
 // code that silently renders the fallback. `db_error` is the one that gets
 // forgotten, and it is the most frequent of the lot — the simple `services.ts`
 // variant (`templates/feature.md`) returns it on nearly every operation.
 const MESSAGES: Record<string, string> = {
-  // canonical codes (lib/errors.ts) — all seven, no exception
+  // canonical codes (lib/errors.ts) — all eight, no exception
   unauthorized: 'Vous n’avez pas accès à cette ressource.',
   not_found: 'Élément introuvable.',
   validation_failed: 'Certaines informations sont invalides.',
@@ -189,11 +190,15 @@ const MESSAGES: Record<string, string> = {
   // "L’enregistrement a échoué" on a failed list read tells the user something
   // was saved badly when nothing was written at all.
   db_error: 'L’opération a échoué. Réessayez.',
+  // Reload, never retry: after a create or an update the write already happened.
+  invalid_response: 'La réponse du serveur est illisible. Rechargez la page.',
   network_error: 'Connexion impossible. Réessayez.',
   unknown_error: 'Une erreur inattendue est survenue.',
   // feature codes ({name}.errors.ts) — same lower snake_case, one line each.
   // A feature code with no line here silently shows the generic fallback.
   feature_not_found: 'Cet élément n’existe plus.',
+  // Refused credentials, not a failed call (that one is `network_error`).
+  invalid_credentials: 'Email ou mot de passe incorrect.',
 };
 
 /**

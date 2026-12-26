@@ -146,11 +146,16 @@ gèlent, les deux orthographes de chaque mot de couche (`x.utils.ts` **et**
 `utils.ts` nu). Un fichier gelé hors du plancher est le pire des deux mondes.
 
 **Les dépendances sans lesquelles aucun test ne démarre**, avant tout le reste —
-les trois premières pour lancer la suite, la quatrième pour le plancher :
+toutes pour lancer la suite, la dernière pour le plancher :
 
 ```bash
-pnpm add -D vitest jsdom @testing-library/jest-dom @vitest/coverage-v8
+pnpm add -D vitest jsdom @testing-library/react @testing-library/dom \
+            @testing-library/user-event @testing-library/jest-dom @vitest/coverage-v8
 ```
+
+`@testing-library/react` et `@testing-library/user-event` portent le rendu et les
+gestes utilisateur de `patterns/tests.md` (`@testing-library/dom` est le pair du
+premier).
 
 `jsdom` est l'`environment` de la clef `test` de `vite.config.ts` — sans lui, le premier
 `render()` meurt sur `document is not defined`, et le message ne ressemble pas à
@@ -166,8 +171,8 @@ Ajoute `jest-axe` (`pnpm add -D jest-axe @types/jest-axe`) si tu veux les tests
 d'accessibilité de `patterns/a11y.md` — optionnel, contrairement aux trois
 ci-dessus.
 
-**Le gate lint, et il ne démarre pas tout seul non plus.** `pnpm lint
---max-warnings=0` est un gate de `/loop:ship` : sur ESLint 10 le parser par défaut
+**Le gate lint, et il ne démarre pas tout seul non plus.** `pnpm lint` est un
+gate de `/loop:ship` : sur ESLint 10 le parser par défaut
 (espree) ne lit pas une annotation de type, donc sans `typescript-eslint` ce
 n'est pas une dégradation, c'est un `Parsing error` qui fait tomber le gate au
 premier `.ts`.
@@ -177,6 +182,13 @@ pnpm add -D eslint typescript-eslint @eslint/js   # le PARSER — sans lui, pas 
 pnpm add -D eslint-plugin-react-hooks   # les diagnostics du compilateur React
 pnpm add -D @vitest/eslint-plugin       # pas `eslint-plugin-vitest`, c'est l'ancien
 pnpm add -D eslint-plugin-jsx-a11y      # l'a11y devient un échec de build, pas un commentaire de review
+```
+
+Le script `lint` de `package.json` porte le drapeau, donc un seul avertissement
+fait échouer le gate ; `/loop:ship`, le CI et les hooks gardent `pnpm lint` nu :
+
+```json
+{ "scripts": { "lint": "eslint . --max-warnings=0" } }
 ```
 
 Le bloc `eslint.config.js` est dans

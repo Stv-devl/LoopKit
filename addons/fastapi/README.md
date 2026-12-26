@@ -60,6 +60,10 @@ plain REST over `fetch`, so `.claude/skills/patterns/msw.md` applies as written 
 no addon-specific handler shapes, no SDK interception surprise. Match your own
 route paths and you are done.
 
+One thing to write in that client: FastAPI answers 404 for a missing item. It turns a
+404 on a single-row read into `{ data: null, error: null }` (`templates/feature.md`),
+or the screen says the operation failed instead of « Élément introuvable. ».
+
 ### 2. `.claude/rules/00-project.md` → the commands
 
 Add the backend half of the **six** gate roles: `python -m pytest` (run-once, no

@@ -12,7 +12,7 @@ schemas live in `shared/schemas` when present.
 
 | File | Responsibility |
 | --- | --- |
-| `*.gateway.ts` | raw DB/API calls and row types |
+| `*.gateway.ts` | raw DB/API calls; row schemas live in `types/schemas.ts` |
 | `*.mapper.ts` | typed raw row ↔ domain, pure, no casts |
 | `*.repository.ts` | gateway + mapper, returns `Result<T>` |
 | `*.errors.ts` | feature codes extending shared `ServiceError` |

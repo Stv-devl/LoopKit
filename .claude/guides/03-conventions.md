@@ -43,3 +43,4 @@ exists to prevent, and it is self-reinforcing: the hand-written version hides
 whichever component the compiler actually skipped, so the real bail-out never
 gets found. The measurable signal is `pnpm lint` naming the bail-out — a
 `useMemo` written around it removes the symptom and keeps the cause.
+Some bail-outs are silent: a clean lint does not prove a component was compiled.

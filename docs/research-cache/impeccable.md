@@ -36,7 +36,7 @@ All via `/impeccable <command> [target]`. Foundation: init, craft, shape, docume
 - Flags: `--json` (stdout), `--no-config`, `--no-inline-ignores`.
 - Exit codes: 0 = no primary findings; 1 = a target could not be scanned; 2 = primary findings.
 - CI/non-interactive: yes. README example: `npx impeccable detect --json . > findings.json`.
-- Note: this repo's Node floor (20.19+ / 22.12+ in 01-stack.md) is below the package's `>=22.18.0`.
+- Note: this repo's Node floor (22.13+ in 01-stack.md) is below the package's `>=22.18.0`.
 
 ## 4. init / PRODUCT.md / DESIGN.md
 - PRODUCT.md written by `/impeccable init` (agent interview + exploration, asks only for material gaps). Path: `PROJECT_ROOT/PRODUCT.md`, resolved by `impeccable context`; child apps in a monorepo ask shared vs app-specific scope.

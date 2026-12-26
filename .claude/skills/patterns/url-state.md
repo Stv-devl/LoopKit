@@ -32,20 +32,22 @@ gives the parsing, the defaults and the rejection of garbage in one place.
 // src/routes/app/items.tsx
 import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
+import { ItemsPage } from '@/features/items/pages/ItemsPage';
 
-// `.catch()` on each field, not `.optional()`: a hand-edited URL is untrusted
-// input like any other, and a bad `page=abc` should fall back to page 1 rather
-// than throw the user onto an error boundary.
-const itemsSearchSchema = z.object({
+// `.default(x).catch(x)` on each field, not `.optional()`. `.default` keeps the
+// key optional on every `Link` to this route (`.catch` alone makes it required).
+// `.catch` handles a hand-edited URL: a bad `page=abc` falls back to page 1
+// rather than throwing the user onto an error boundary.
+export const itemsSearchSchema = z.object({
   // NOT `z.coerce.string()`: coercion runs String(input) first, so an ABSENT
-  // `q` becomes the literal "undefined" — a valid string, so `.catch('')` never
+  // `q` becomes the literal "undefined" — a valid string, so the fallback never
   // fires and the list filters on garbage. Widen the input instead: Router
   // parses each value with JSON.parse, so `?q=2024` from a shared or hand-typed
   // link arrives as the NUMBER 2024, which plain `z.string()` would reject and
   // `.catch('')` would then swallow into the unfiltered list.
-  q: z.union([z.string(), z.number().transform(String)]).catch(''),
-  sort: z.enum(['name', 'recent']).catch('name'),
-  page: z.number().int().min(1).catch(1),
+  q: z.union([z.string(), z.number().transform(String)]).default('').catch(''),
+  sort: z.enum(['name', 'recent']).default('name').catch('name'),
+  page: z.number().int().min(1).default(1).catch(1),
 });
 
 export type ItemsSearch = z.infer<typeof itemsSearchSchema>;
@@ -63,49 +65,67 @@ complete object and the component reads `search.q` without a guard.
 
 ## Reading and writing
 
+A text input writes to the URL once the typing pauses:
+
 ```tsx
+import { useEffect, useState } from 'react';
 import { Route } from '@/routes/app/items';
 
-function ItemsToolbar(): React.ReactElement {
-  const { q, sort } = Route.useSearch();
+interface Draft {
+  url: string;
+  text: string;
+  sent: string | null;
+}
+
+export function ItemsToolbar(): React.ReactElement {
+  const { q } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [draft, setDraft] = useState<Draft>({ url: q, text: q, sent: null });
+
+  // The URL changed: adjust during render. Our own write coming back keeps the
+  // text (the user may be ahead of it); back, forward or a link replaces it.
+  if (draft.url !== q) {
+    setDraft({ url: q, text: draft.sent === q ? draft.text : q, sent: null });
+  }
+
+  useEffect(() => {
+    if (draft.text === draft.url) return;
+    const timer = setTimeout(() => {
+      setDraft((current) => ({ ...current, sent: draft.text }));
+      void navigate({
+        // The updater form receives the current search — it merges instead
+        // of replacing, so changing `q` does not silently reset `sort`.
+        search: (prev) => ({ ...prev, q: draft.text, page: 1 }),
+        replace: true,
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [draft.text, draft.url, navigate]);
 
   return (
     <search>
       <label htmlFor="q">Rechercher</label>
       <input
         id="q"
-        value={q}
-        onChange={(e) =>
-          navigate({
-            // The updater form receives the current search — it merges instead
-            // of replacing, so changing `q` does not silently reset `sort`.
-            search: (prev) => ({ ...prev, q: e.target.value, page: 1 }),
-            replace: true,
-          })
-        }
+        value={draft.text}
+        onChange={(e) => setDraft({ ...draft, text: e.target.value })}
       />
     </search>
   );
 }
 ```
 
-> **Navigating on every keystroke is one request and one history entry per
-> character.** `q` is part of the query key, so typing "chaussures" mounts ten
-> queries against the list endpoint — and `placeholderData` hides the flicker,
-> which is exactly what lets it ship unnoticed until a rate limit or an invoice
-> says otherwise. Keep the raw input in `useState`, push it to the URL on a
-> debounced effect (~300 ms) with `replace: true`, and the URL still owns the
-> state without owning every keystroke. The two are not in tension: what must
-> survive a refresh is the *settled* query, not the half-typed one.
+> **Why the local copy.** `q` is part of the query key, so navigating on every
+> keystroke sends one request per character, and `placeholderData` hides it. The
+> URL still owns the state: what must survive a refresh is the settled query, not
+> the half-typed one. A `select` needs none of this: it navigates on change.
 
 Two things in that call are the whole pattern:
 
 - **`search: (prev) => …`**, never a literal object. Passing `{ q }` drops every
   other param, and the bug reads as "changing the search resets my sort".
-- **`replace: true` while typing.** Every keystroke is a history entry
-  otherwise, and the back button becomes unusable — thirty presses to leave the
-  page. Use `replace` for continuous input, and a normal push for a discrete
+- **`replace: true` while typing.** Every pause in the typing is a history entry
+  otherwise, and the back button becomes unusable. Use `replace` for continuous input, and a normal push for a discrete
   action the user would expect to undo (changing page, switching tab).
 
 Resetting `page: 1` when the filter changes is not incidental: page 7 of a
@@ -196,15 +216,16 @@ Zustand filter throws away.
 | Anti-pattern | Why it hurts |
 | --- | --- |
 | **The filter in a store *and* in the URL** | Two sources for one question, and they desynchronise on the first back button. Pick the URL; read it with `useSearch()` wherever the store was read. |
-| **`useEffect` syncing search params into `useState`** | The classic mirroring defect (`04-state.md`), with an extra render showing the stale value. `useSearch()` already re-renders on change. |
-| **`z.object({ q: z.string().optional() })`** (or `z.coerce.string()`, which turns an absent value into `"undefined"`) | Makes "absent" and "empty" distinct for no reason, and pushes a guard into every consumer. Use the union + `.catch()` shown in the schema above — and note it widens **numbers** only: `?q=true` or `?q=null` still arrive as `boolean`/`null` through `JSON.parse` and fall back to `''`. Widen the union the day a field can legitimately receive one. |
+| **`useEffect` syncing search params into `useState`** | The classic mirroring defect (`04-state.md`), with an extra render showing the stale value. `useSearch()` already re-renders on change. The one local copy is the half-typed text above, adjusted during render. |
+| **`z.object({ q: z.string().optional() })`** (or `z.coerce.string()`, which turns an absent value into `"undefined"`) | Makes "absent" and "empty" distinct for no reason, and pushes a guard into every consumer. Use the union + `.default().catch()` shown in the schema above — and note it widens **numbers** only: `?q=true` or `?q=null` still arrive as `boolean`/`null` through `JSON.parse` and fall back to `''`. Widen the union the day a field can legitimately receive one. |
 | **A whole entity in the URL** | The URL carries the **id**; the entity comes from the cache. A serialised object in a query string breaks on the first apostrophe and shows up in logs. |
 | **`navigate({ search: { q } })`** | Drops every other param. Always the updater form. |
 
 ## Testing
 
 The schema is pure logic and worth testing directly — it is the part that faces
-hand-edited URLs:
+hand-edited URLs. Name the file `src/routes/app/-items.test.ts`: without the
+leading `-`, the route generator warns about it on every build and test run.
 
 ```typescript
 import { describe, it, expect } from 'vitest';

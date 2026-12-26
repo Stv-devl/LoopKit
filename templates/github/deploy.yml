@@ -165,6 +165,7 @@ jobs:
           ref: ${{ steps.run.outputs.sha }}
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      # Même plancher que ci.yml : Node 22.13+ (`.claude/rules/01-stack.md`).
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'

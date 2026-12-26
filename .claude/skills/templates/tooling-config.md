@@ -13,17 +13,29 @@ the kind of mistake that costs an afternoon.
 
 ## `vite.config.ts` — the compiler, the aliases, the test runtime
 
-The compiler is a **Babel** plugin, so it goes through `@vitejs/plugin-react`
-(not `@vitejs/plugin-react-oxc`, still `0.4.x` and without compiler support —
-see `01-stack.md`).
+The compiler is a **Babel** plugin. `@vitejs/plugin-react` 6 no longer runs
+Babel itself (its `babel` option is gone), so the compiler goes through
+`@rolldown/plugin-babel` with the preset that `plugin-react` exports.
+
+```bash
+pnpm add -D @rolldown/plugin-babel @babel/core@^7.29.0 babel-plugin-react-compiler @types/babel__core @tanstack/router-plugin
+```
+
+Keep the `@babel/core` range: unpinned, it installs Babel 8, which needs a
+higher Node floor (22.18+) than `01-stack.md` declares.
+
+`tanstackRouter` generates `src/routeTree.gen.ts`, which `main.tsx` imports
+(`patterns/guards.md`); it must come before the React plugin.
 
 ```ts
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitest/config"; // NOT "vite" — see below
-import react from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 
 export default defineConfig({
-  plugins: [react({ babel: { plugins: ["babel-plugin-react-compiler"] } })],
+  plugins: [tanstackRouter({ target: "react" }), react(), babel({ presets: [reactCompilerPreset()] })],
   resolve: {
     // The aliases `00-project.md` declares. Nothing else configures them, and
     // every example in this kit imports `@/lib/...` — without this block none
@@ -58,6 +70,13 @@ On React 19 there is **no runtime package to install**: the compiler emits
 `react/compiler-runtime`, which ships with React. `react-compiler-runtime` is
 the back-port for 17/18 only — installing it here is a mistake.
 
+**Check that it ran.** A wrong setup builds green and compiles nothing. Run
+`pnpm exec vite build --minify false` and search `dist/` for
+`react/compiler-runtime`: a compiled component of yours starts with a call like
+`const $ = import_compiler_runtime.c(6)`. A dependency that ships compiled code
+also matches the search, so look at one of your own components. Vitest runs
+uncompiled components: a green suite says nothing about the compiled build.
+
 ## `eslint.config.js` — the ship gate
 
 Four plugins, four jobs: `typescript-eslint` supplies the **parser** and the base
@@ -68,6 +87,17 @@ TypeScript rules, `eslint-plugin-react-hooks` carries the compiler diagnostics,
 ```bash
 pnpm add -D eslint typescript-eslint @eslint/js \
             eslint-plugin-react-hooks eslint-plugin-jsx-a11y @vitest/eslint-plugin
+```
+
+The script the gates call. The flag lives here, so `/loop:ship`, the CI and the
+hooks keep the bare `pnpm lint`:
+
+```json
+{
+  "scripts": {
+    "lint": "eslint . --max-warnings=0"
+  }
+}
 ```
 
 ```js
@@ -84,7 +114,7 @@ export default [
   //
   // 1. The PARSER. ESLint 10's default parser is espree, which does not read a
   //    type annotation: on one `.ts` file it is a hard `Parsing error` that
-  //    FAILS the run — and `pnpm lint --max-warnings=0` is a /loop:ship gate, so the
+  //    FAILS the run — and `pnpm lint` is a /loop:ship gate, so the
   //    gate goes with it. `tseslint.configs.recommended` is what supplies it.
   //
   // 2. The `files` KEY. A flat-config object with no `files` applies only to
@@ -123,16 +153,17 @@ export default [
     // Scope it: these rules only mean something inside a test file.
     files: ["**/*.test.ts", "**/*.test.tsx"],
     plugins: { vitest },
-    // `expectTypeOf(...)` is the only assertion in a type-level test, and
-    // without this exact key `expect-expect` reads that test as empty and fails
-    // the gate. Documented one paragraph down and absent from the block, which
-    // is the same thing as absent.
-    settings: { vitest: { typecheck: true } },
     rules: {
       ...vitest.configs.recommended.rules,
       // Already in `recommended`, restated at `error` so a version bump
       // cannot quietly downgrade them. Why these: 05-testing.md.
-      "vitest/expect-expect": "error",
+      // `expectTypeOf(...)` is the only assertion in a type-level test: named
+      // here, not through `settings.vitest.typecheck`, which makes `valid-title`
+      // ask for type information this config does not load, and ESLint crashes.
+      "vitest/expect-expect": [
+        "error",
+        { assertFunctionNames: ["expect", "expectTypeOf", "assertType"] },
+      ],
       "vitest/no-focused-tests": "error",
       "vitest/no-disabled-tests": "error",
       "vitest/no-conditional-expect": "error",
@@ -160,7 +191,8 @@ Six things that bite:
   `immutability`, `refs`, `set-state-in-render`, `preserve-manual-memoization`,
   `static-components`) on top of `rules-of-hooks` and `exhaustive-deps`.
   `flat['recommended-latest']` swaps in the experimental set — not the default
-  here.
+  here. It does not report every bail-out: the `todo`, `syntax` and
+  `invariant` categories are off, so a component can be skipped in silence.
 - **TypeScript 6, not 7**: `typescript-eslint` caps its peer at `<6.1.0`
   (`01-stack.md`, "Version floors that are not cosmetic"). On TS 7 the linter
   does not degrade — it fails to run, and takes the ship gate with it.
@@ -173,11 +205,12 @@ before trusting it:
 
 | Caught by the plugin | Not caught — `patterns/a11y.md` and review own these |
 | --- | --- |
-| An icon-only `<button>` with no accessible name | Focus not returned to the trigger when a menu closes |
-| `<img>` without `alt`, a redundant `alt="image of…"` | Arrow-key navigation inside a `role="menu"` |
-| `onClick` on a `<div>` with no role and no key handler | A live region mounted at the same moment as its text |
-| `<label>` not associated with a control | A heading hierarchy that skips from `h2` to `h4` |
-| An invalid or misspelled ARIA attribute or role | Whether the accessible name says something useful |
+| `<img>` without `alt`, a redundant `alt="image of…"` | An icon-only `<button>` with no accessible name (the rule for it is off, and an icon component passes as a label) |
+| `onClick` on a `<div>` with no role and no key handler | Focus not returned to the trigger when a menu closes |
+| `<label>` not associated with a control | Arrow-key navigation inside a `role="menu"` |
+| An invalid or misspelled ARIA attribute or role | A live region mounted at the same moment as its text |
+| | A heading hierarchy that skips from `h2` to `h4` |
+| | Whether the accessible name says something useful |
 
 Two consequences. First, a green lint is not an accessible component — it is a
 component with no *syntactic* a11y defect. Second, the rules it does carry are
@@ -332,12 +365,16 @@ const TEST_FIRST = '{utils,mapper,repository,services}';
   },
 ```
 
-**Three dependencies come with this block**, and none is optional:
+**The test dependencies come with this block**, and none is optional:
 
 ```bash
-pnpm add -D jsdom @testing-library/jest-dom @vitest/coverage-v8
+pnpm add -D jsdom @testing-library/react @testing-library/dom \
+            @testing-library/user-event @testing-library/jest-dom @vitest/coverage-v8
 ```
 
+- `@testing-library/react` and `@testing-library/user-event` — `render`,
+  `renderHook` and the user gestures of `patterns/tests.md`;
+  `@testing-library/dom` is the peer of the first.
 - `jsdom` — the `environment`. Missing it, the failure reads as
   `document is not defined`, not as a config problem.
 - `@testing-library/jest-dom` — the matchers `toBeDisabled` /

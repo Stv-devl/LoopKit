@@ -38,10 +38,11 @@ the third option: swallowing it silently because the release is due.
 
 **Why lint is a gate and not just a hook.** `eslint-check.sh` enqueues after
 every write and `eslint-batch.sh` lints the batch once, at the end of the turn
-— and it is **non-blocking**: it prints a count, nothing more. `pnpm lint
---max-warnings=0` in `/loop:ship` is the only thing that stops the three classes of
-defect nothing else sees: conditional hooks and exhaustive-deps; a component
-the React Compiler **silently skipped** (a green build says nothing about
+— and it is **non-blocking**: it prints a count, nothing more. `pnpm lint` (the
+script carries `--max-warnings=0`) in `/loop:ship` is the only thing that stops
+three classes of defect nothing else sees: conditional hooks and
+exhaustive-deps; many React Compiler bail-outs (a green build says nothing about
 whether the code is actually memoized); and a test that asserts nothing, is
-`.only`'d or `.skip`'d — `test:run` stays green on all three. Rules:
+`.only`'d or `.skip`'d — `test:run` stays green on all three.
+Some bail-outs are silent: the lint does not report them either. Rules:
 `05-testing.md` (test lint, "Suite integrity and coverage"), `01-stack.md` (Compiler bail-outs), the why in `.claude/guides/05-testing.md`; config: `templates/tooling-config.md`.

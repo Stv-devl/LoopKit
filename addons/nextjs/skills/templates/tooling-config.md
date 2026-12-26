@@ -86,8 +86,9 @@ export default defineConfig({
   touched.
 - **`defineConfig` comes from `vitest/config`**: it types the `test` key.
 - **No compiler in tests.** `plugin-react` here only transforms JSX; the React
-  Compiler runs in `next build`, and its bail-outs are reported by the lint
-  (`react-hooks` rules), not by the test run.
+  Compiler runs in `next build`. The lint (`react-hooks` rules) reports many of
+  its bail-outs, the test run none.
+  Some bail-outs are silent: the lint does not report them either.
 - **Async Server Components are not supported by Vitest.** A sync Server or
   Client Component can be rendered in a test; an `async` page or layout cannot.
   Those are proved in E2E (`e2e-tester`, Playwright). Vitest has no App Router
@@ -137,10 +138,12 @@ export default defineConfig([
   {
     files: ["**/*.test.ts", "**/*.test.tsx"],
     plugins: { vitest },
-    settings: { vitest: { typecheck: true } },
     rules: {
       ...vitest.configs.recommended.rules,
-      "vitest/expect-expect": "error",
+      "vitest/expect-expect": [
+        "error",
+        { assertFunctionNames: ["expect", "expectTypeOf", "assertType"] },
+      ],
       "vitest/no-focused-tests": "error",
       "vitest/no-disabled-tests": "error",
       "vitest/no-conditional-expect": "error",

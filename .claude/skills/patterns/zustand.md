@@ -103,7 +103,7 @@ export const useCatalogUIStore = create<CatalogUIState & CatalogUIActions>()(
       /** Closes the form. */
       closeForm: () => set({ isFormOpen: false }),
 
-      /** Back to the initial state — when leaving the feature, and on sign-out. */
+      /** Back to the initial state — when leaving the feature, and on a user change. */
       reset: () => set(initialState),
     }),
     { name: 'Catalog UI', enabled: import.meta.env.DEV },
@@ -164,7 +164,7 @@ export const useHasSelection = (): boolean =>
 
 // ✅ The loading flag lives in the mutation (server state → React Query)
 //    features/auth/hooks/hooks.ts
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { unwrap } from '@/lib/result';
 import * as authRepository from '../services/auth.repository';
@@ -175,28 +175,39 @@ export const authKeys = {
   logout: () => [...authKeys.all, 'logout'] as const,
 };
 
+/** Signs out. `AuthProvider` empties the query cache and the user stores. */
 export function useLogout(): UseMutationResult<void, Error, void> {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationKey: authKeys.logout(),
     mutationFn: async () => unwrap(await authRepository.signOut()),
-    // Placement is deliberate — see the note below before copying this.
-    onSuccess: () => queryClient.clear(),
   });
 }
 ```
 
-> **Logout has two halves.** `queryClient.clear()` empties the *server* state;
-> the *client* state needs a `reset()` on every store holding user-scoped state
-> (feature-owned or app-level), or the next user in the same tab inherits the
-> previous one's selection — module state survives a client-side redirect.
-> `security-auditor` grades both.
->
-> **`clear()` does not detach mounted observers.** A query still on screen
-> rebuilds its entry as `pending` and refetches with no session: one skeleton
-> flash, one 401. Clear **after** the redirect has committed —
-> `await navigate({ to: '/login' })`, then `queryClient.clear()` — or accept the
-> flash knowingly.
+> **Logout only signs out.** `AuthProvider` empties the query cache and the user
+> stores together, on every user change (`patterns/context.md`): a sign-out, an
+> expired session then another user, one account straight after another. So no
+> logout hook clears or empties anything itself.
+
+Every store holding user-scoped state (feature-owned or app-level) has a `reset()`
+and one line here, or the next user in the same tab inherits the previous one's
+selection: module state survives a client-side redirect. `security-auditor` grades
+it. `AppProviders` hands this function to the provider.
+
+**Never `persist` a user-scoped store.** The reset runs on a user change seen by the
+page, and a full reload that comes back as another user sends none, so the previous
+user's selection would show. A store that must persist saves its owner's `userId` and
+drops the state when the session's user differs.
+
+```typescript
+// src/providers/resetUserStores.ts
+import { useCatalogUIStore } from '@/features/catalog/stores/store';
+
+/** Empties every user-scoped store. Wiring: it may import each feature's store. */
+export function resetUserStores(): void {
+  useCatalogUIStore.getState().reset();
+}
+```
 
 If a UI flag must be **shared outside the component**, reach for a store last:
 give the mutation a key (above) and read it with `useIsMutating`; no second

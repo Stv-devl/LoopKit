@@ -50,9 +50,9 @@ jobs:
       # ou, à défaut, ajoute `with: { version: 10 }` ci-dessous.
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
-      # Plancher déclaré par `.claude/rules/01-stack.md` : Node 20.19+ ou
-      # 22.12+ (contrainte de Vite 8, qui est ESM-only). Descendre sous ce
-      # plancher est une décision, pas un détail de config.
+      # Plancher déclaré par `.claude/rules/01-stack.md` : Node 22.13+
+      # (contrainte d'ESLint 10). '22' résout la dernière 22.x, au-dessus de ce
+      # plancher. Descendre dessous est une décision, pas un détail de config.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
@@ -79,10 +79,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm typecheck
 
-      # `--max-warnings=0` n'est pas de la rigueur décorative : c'est la seule
-      # chose qui voit un composant que le React Compiler a silencieusement
-      # sauté, un hook conditionnel, et un test sans assertion / `.only` /
-      # `.skip` — `test:run` reste VERT sur les trois.
+      # `--max-warnings=0`, porté par le script `lint` de package.json, n'est
+      # pas de la rigueur décorative : c'est la seule chose qui voit un hook
+      # conditionnel, un test sans assertion / `.only` / `.skip`, et une partie
+      # des composants que le React Compiler saute (pas tous) — `test:run`
+      # reste VERT sur les trois.
       # Détail : `.claude/rules/01-stack.md`, "La lint sur les tests".
       - name: Lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

@@ -41,9 +41,12 @@ rather than a paragraph to re-read here.
 A green build says nothing about whether a component is actually memoized. The
 compiler skips silently, so the failure mode is a team that believes it has
 build-time memoization across the app and has it on 80% of it, with no way to
-tell which 80%. `pnpm lint` naming the bail-out is the only observable, which is
-why the gate is `--max-warnings=0` and why raising that number to silence one
+tell which 80%. `pnpm lint` naming the bail-out is the only early signal, which
+is why the gate is `--max-warnings=0` and why raising that number to silence one
 rule is forbidden rather than discouraged.
+Some bail-outs are silent: the `todo`, `syntax` and `invariant` categories are
+off in `recommended`. Only the built output shows whether a given component was
+compiled (`templates/tooling-config.md`), and the tests run it uncompiled.
 
 Adding manual memoization to "help" the compiler is the reflex this produces, and
 `03-conventions.md` refuses it: find out *why* it skipped instead.

@@ -1,0 +1,11 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {"id": "F31", "severity": "Minor", "claim": "no case checks the fresh query client per request on the server", "p1_class": "b", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "CP4 also fails when getBrowserQueryClient does not return a new client on the server before it reads the browser slot", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F32", "severity": "Minor", "claim": "the plan does not say what becomes of getQueryClient", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F33", "severity": "Minor", "claim": "a first event before the boot read clears and remounts for a user already signed in", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F34", "severity": "Minor", "claim": "store resets must sit in the hook-level options of the logout mutation", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F35", "severity": "Minor", "claim": "audit/part.md names the old owner of the clear, and useEffectEvent needs React 19.2", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}
