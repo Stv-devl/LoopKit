@@ -18,22 +18,27 @@ maps the four feedback states onto them (`.claude/rules/08-feedback.md`).
 
 ```tsx
 // src/app/layout.tsx
+import { getSessionUser } from "@/lib/session";
 import { Providers } from "./providers";
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
-}): React.ReactElement {
+}): Promise<React.ReactElement> {
+  const user = await getSessionUser();
   return (
     <html lang="fr">
       <body>
-        <Providers>{children}</Providers>
+        <Providers userId={user?.id ?? null}>{children}</Providers>
       </body>
     </html>
   );
 }
 ```
+
+`userId` comes from the session, never a constant: it picks the query client. Why, and
+what reading it here costs: `nextjs-server-components.md`, "The session".
 
 ## Page
 

@@ -17,7 +17,7 @@ Shared leaf roots are `src/components`, `hooks`, `lib`, `types`, `stores`,
 
 | File | Responsibility |
 | --- | --- |
-| `*.gateway.ts` | raw DB/API calls and row types (server only) |
+| `*.gateway.ts` | raw DB/API calls (server only); row schemas live in `types/schemas.ts` |
 | `*.client-gateway.ts` | `fetch` to Route Handlers for client hooks; never imports `src/lib/client.ts` |
 | `*.mapper.ts` | typed raw row ↔ domain, pure, no casts |
 | `*.repository.ts` | gateway + mapper, returns `Result<T>` |

@@ -39,7 +39,7 @@ listed because they are steps you can delete, not because `00-project.md` counts
 | run-once tests | ✓ | ✓ | its **own** step (`test:run`) — see the note below the table |
 | coverage floor | ✓ | ✓ | thresholds live in `vite.config.ts` (`tooling-config.md`), **not** in the YAML |
 | typecheck | ✓ | ✓ | |
-| lint `--max-warnings=0` | ✓ | ✓ | the only thing that sees a React Compiler bail-out |
+| lint `--max-warnings=0` | ✓ | ✓ | the flag is in the `lint` script. Reports React Compiler bail-outs, not all of them. Some bail-outs are silent |
 | dependency audit | ✓ | ✓ | its red is a **decision** — see below |
 | build | ✓ | ✓ | CI uploads the result as the artefact the CD deploys |
 | *(not a gate)* dev server | ✓ | — | a local command. There is nothing to serve in CI |
@@ -261,8 +261,8 @@ because deleting one is easy and looks harmless:
 - **No E2E in `ci.yml`.** `e2e-tester` runs at `/loop:review`, against a real
   browser, on a bounded set of flows. Booting Playwright on every push buys
   minutes and a flake budget nobody is watching.
-- **No matrix over Node versions.** `01-stack.md` pins a floor (20.19+ / 22.12+,
-  Vite 8's constraint), not a support range. One version, the one you deploy.
+- **No matrix over Node versions.** `01-stack.md` pins a floor (22.13+, ESLint
+  10's constraint), not a support range. One version, the one you deploy.
 - **No third-party secret scanner** (gitleaks, trufflehog). The `Bundle secrets`
   step is deliberately the *same* grep `/loop:ship` runs and nothing more: it answers
   one question — did a real secret get a `VITE_` (or, on the Next.js addon,

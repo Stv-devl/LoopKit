@@ -3,6 +3,7 @@
 Read this only when a region needs interactive client state: polling, optimistic
 updates, infinite scroll. Plain reads stay in Server Components
 (`nextjs-server-components.md`). See also `react-query.md` for keys and states.
+Drop the path comment when you copy a block: the comment hook refuses it.
 
 ## The client and the providers file
 
@@ -16,6 +17,7 @@ const NON_RETRYABLE: ReadonlySet<string> = new Set([
   "not_found",
   "validation_failed",
   "conflict",
+  "invalid_response",
 ]);
 
 function isNonRetryable(code: string): boolean {
@@ -36,29 +38,96 @@ function makeQueryClient(): QueryClient {
   });
 }
 
-let browserClient: QueryClient | undefined;
+let browserSlot: { userId: string | null; client: QueryClient } | undefined;
 
-export function getQueryClient(): QueryClient {
+/** For `Providers` only: in the browser, one client per signed-in user. */
+export function getBrowserQueryClient(userId: string | null): QueryClient {
   if (isServer) return makeQueryClient();
-  browserClient ??= makeQueryClient();
-  return browserClient;
+  if (browserSlot === undefined || browserSlot.userId !== userId) {
+    browserSlot = { userId, client: makeQueryClient() };
+  }
+  return browserSlot.client;
+}
+
+/** For Server Components only: a new client per call. */
+export function getQueryClient(): QueryClient {
+  return makeQueryClient();
+}
+```
+
+```tsx
+// src/providers/AuthProvider.tsx
+"use client";
+import { createContext, use } from "react";
+
+export interface AuthContextValue {
+  userId: string | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
+}
+
+export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+/** Who is signed in. Throws outside `<Providers>`: a missing provider is a wiring bug. */
+export function useAuth(): AuthContextValue {
+  const value = use(AuthContext);
+  if (value === undefined) throw new Error("useAuth must be used inside <Providers>");
+  return value;
 }
 ```
 
 ```tsx
 // src/app/providers.tsx
 "use client";
+import { useLayoutEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { getQueryClient } from "@/lib/getQueryClient";
+import { getBrowserQueryClient } from "@/lib/getQueryClient";
+import { AuthContext } from "@/providers/AuthProvider";
+import { resetUserStores } from "@/providers/resetUserStores"; // patterns/zustand.md
 
-export function Providers({ children }: { children: React.ReactNode }): React.ReactElement {
-  return <QueryClientProvider client={getQueryClient()}>{children}</QueryClientProvider>;
+let lastUserId: string | null | undefined;
+
+export function Providers({
+  userId,
+  children,
+}: {
+  userId: string | null;
+  children: React.ReactNode;
+}): React.ReactElement {
+  useLayoutEffect(() => {
+    if (lastUserId !== undefined && lastUserId !== userId) resetUserStores();
+    lastUserId = userId;
+  }, [userId]);
+
+  return (
+    <AuthContext value={{ userId, isAuthenticated: userId !== null, isLoading: false }}>
+      <QueryClientProvider key={userId ?? "guest"} client={getBrowserQueryClient(userId)}>
+        {children}
+      </QueryClientProvider>
+    </AuthContext>
+  );
 }
 ```
 
-Fresh client per request on the server (never a module singleton shared across
-requests), a singleton in the browser. Providers and the page import the one exported
-`getQueryClient`. The root `layout.tsx` renders `<Providers>` around `{children}`.
+- **On the server, a new client per call**, never one shared across requests.
+- **In the browser, one client per user.** Another `userId` gets an empty client, and
+  the `key` remounts the tree on it: no row of the previous user is left, and there
+  is nothing to clear. Never call `queryClient.clear()` in an effect instead: it runs
+  after the new page has started its own queries, and wipes them.
+- **The stores live in modules**, so a new client does not empty them: the same
+  `resetUserStores` runs when `userId` changes, before the new user's first paint.
+  Paint only: the first render, and a query keyed on a store value, can still carry
+  the previous selection once, so the server's authorization decides.
+- **The last user seen sits in a module variable, not a ref**: the layout of the
+  signed-in group unmounts on sign-out, and a ref is lost with it. Only the effect
+  touches it: a render also runs on the server, where requests share the module.
+- A store copied from `patterns/zustand.md` gates `devtools` on
+  `import.meta.env.DEV`, which only Vite defines: write
+  `process.env.NODE_ENV !== 'production'` instead.
+- A client component takes its client from `useQueryClient()`, never from
+  `getQueryClient()`: that one is not the client the provider holds.
+- The root `layout.tsx` reads the session and renders `<Providers userId={…}>`
+  (`nextjs-server-components.md`, "The session").
 
 ## Prefetch and hydrate
 

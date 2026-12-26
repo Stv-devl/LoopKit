@@ -1,0 +1,32 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "Q1",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2930,
+      "problem": "the order of the two last Supabase signIn branches is not pinned",
+      "scenario": "the unknown_error branch moved first makes network_error unreachable and the suite stays green",
+      "regression": false,
+      "status": "new",
+      "closure": "an in_order check on invalid_credentials, AuthRetryableFetchError, then the bare if (error)"
+    },
+    {
+      "id": "Q2",
+      "severity": "Minor",
+      "dimension": "ui",
+      "class": "maintainability",
+      "path": "addons/supabase/skills/patterns/supabase-client.md",
+      "line": 376,
+      "problem": "the comment says a gateway status, while recent auth-js raises AuthRetryableFetchError on any 5xx it lists, 500 included",
+      "scenario": "a reader expects the neutral text on a 500 and gets the connection one",
+      "regression": false,
+      "status": "new",
+      "closure": "the comment says a 5xx status"
+    }
+  ]
+}

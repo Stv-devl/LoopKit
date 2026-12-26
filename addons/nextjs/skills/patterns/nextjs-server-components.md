@@ -38,6 +38,46 @@ export default async function ProjectsPage({
   session, pass `user.id` to the repository, `redirect` or `notFound()` without one.
 - Dedupe a non-`fetch` read inside one render with `React.cache`.
 
+## The session
+
+This replaces the browser-side `AuthProvider` of `patterns/context.md`: that one reads
+a repository, which a `"use client"` file may not import.
+
+`src/lib/session.ts` is the project's own: it reads the cookie and verifies it, and
+exports `getSessionUser(): Promise<{ id: string } | null>`. Wrap it in `React.cache` so the
+layout and the page share one read. The root layout passes the user down:
+
+```tsx
+// src/app/layout.tsx
+import { getSessionUser } from "@/lib/session";
+import { Providers } from "./providers";
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}): Promise<React.ReactElement> {
+  const user = await getSessionUser();
+  return (
+    <html lang="fr">
+      <body>
+        <Providers userId={user?.id ?? null}>{children}</Providers>
+      </body>
+    </html>
+  );
+}
+```
+
+- `useAuth()` in a Client Component gives `{ userId, isAuthenticated, isLoading }`, as
+  everywhere in the kit. `isLoading` is always false: the server already knows.
+- **The cost**: reading a cookie in the root layout makes every route dynamic. If some
+  pages must stay static, read the session in the layout of the signed-in route group.
+- A Server Action that signs in or out ends with `redirect(...)`, so that the layout
+  renders again with the new user. Check it in the browser: sign out, then sign in as
+  someone else, and look at the name on screen.
+- `useAuth()` only decides what to show. Each page, action and handler checks the
+  session itself.
+
 ## The boundary
 
 - The client module `src/lib/client.ts` starts with `import "server-only"`: a

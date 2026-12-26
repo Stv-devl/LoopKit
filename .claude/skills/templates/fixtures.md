@@ -165,10 +165,8 @@ export const renderWithProviders = (
   // **wrapper option** on `rerender`, and nothing else. Inlining the provider
   // means the second render has no client in context and `useQuery` throws
   // "No QueryClient set" — a failure with no relation to the code under test.
-  return {
-    ...render(ui, { wrapper: createQueryWrapper(queryClient) }),
-    queryClient,
-  };
+  const view = render(ui, { wrapper: createQueryWrapper(queryClient) });
+  return { ...view, queryClient };
 };
 
 /**
@@ -201,7 +199,7 @@ import { vi } from 'vitest';
 // Stub the router APIs used by the component under test
 vi.mock('@tanstack/react-router', () => ({
   Navigate: ({ to }: { to: string }) => <div data-testid="navigate" data-to={to} />,
-  useLocation: () => ({ pathname: '/app/dashboard' }),
+  useLocation: () => ({ pathname: '/app/dashboard', href: '/app/dashboard' }),
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>

@@ -9,7 +9,7 @@
 | ------------- | ------------------------------------- |
 | Frontend      | React 19 + TypeScript 6 (strict)      |
 | Build         | Vite 8 (Rolldown)                     |
-| Runtime       | Node 20.19+ or 22.12+                 |
+| Runtime       | Node 22.13+                           |
 | Styles        | Tailwind CSS v4                       |
 | Backend       | **Supabase** (Postgres + Auth + Edge Functions) |
 | Data fetching | TanStack React Query v5               |
@@ -47,11 +47,11 @@
 Three rows carry a constraint. Downgrading one is a decision: say which, and why.
 
 - **TypeScript 6, not 7.** `typescript-eslint` caps its peer at `<6.1.0` because
-  TS 7 ships no stable programmatic API. Here `pnpm lint --max-warnings=0` is a
+  TS 7 ships no stable programmatic API. Here `pnpm lint` is a
   **ship gate** (`00-project.md`) — on TS 7 the linter does not degrade, it fails
   to run, and the gate goes with it. Re-check both conditions before any TS bump
   and write the outcome as a row in the ledger.
-- **Node 20.19+ / 22.12+.** Vite 8's floor. Vite 8 is ESM-only.
+- **Node 22.13+.** ESLint 10's floor, above Vite 8's. Vite 8 is ESM-only.
 - **React 19, so no `forwardRef`.** `ref` is a plain prop on function components
   since 19. The component template is written against 19 — keep it that way.
 
@@ -66,12 +66,12 @@ exceptions live in `03-conventions.md` ("Memoization").
 ref at the wrong moment — it silently skips that component. No error, no build
 warning: you believe you are memoized and you are not.
 
-**The lint is the only signal**, which is why `pnpm lint` is a ship gate. The
-diagnostics ship as `react-hooks/*` rules in `eslint-plugin-react-hooks` v6+
-(`eslint-plugin-react-compiler` is dead). Two of them are `warn`, and under
-`--max-warnings=0` a warning fails the gate — intended for `unsupported-syntax`,
-which names code the compiler skips. Never raise `--max-warnings` to silence one
-rule; silence that rule, with a comment.
+**Some bail-outs are silent**: `recommended` leaves `todo`, `syntax` and
+`invariant` off. The rest ship as `react-hooks/*` rules (plugin v6+;
+`eslint-plugin-react-compiler` is dead), so `pnpm lint` is a ship gate. Two are
+`warn`, and under `--max-warnings=0` a warning fails it — intended for
+`unsupported-syntax`, which names skipped code. Never raise `--max-warnings` to
+silence one rule; silence that rule, with a comment.
 
 ## The lint on the tests
 

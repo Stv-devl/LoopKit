@@ -9,30 +9,53 @@
 > and fails on a v4 schema — the error surfaces as an unrelated resolver type
 > mismatch. Check the installed version before debugging the schema.
 >
-> **Project slot `field-schemas`** — `## field-schemas` in `.claude/overlays/skills/patterns/forms.md`; absent → `src/features/<f>/schemas`.
+> **Project slot `field-schemas`** — `## field-schemas` in `.claude/overlays/skills/patterns/forms.md`; absent → `src/features/<f>/types/schemas.ts`.
 > The section names where this repo keeps its reusable field schemas, e.g.
 > `src/lib/schemas/auth.ts` exposing `emailField`, `strongPasswordField`.
 
-Reuse the shared fields (`import { emailField, strongPasswordField } from
-'@/lib/schemas/auth'`) rather than redeclaring them — `emailField` already trims
-and lowercases. Zod v4: `z.email()` top-level, messages via `{ message }` or a
-shorthand string. A confirmation field is a `.refine(…, { path:
-['confirmPassword'] })` on the object, so the error lands on that field.
+Where that section names shared fields, reuse them rather than redeclaring them.
+Zod v4: `z.email()` top-level, messages via `{ message }` or a shorthand string.
+A confirmation field is a `.refine(…, { path: ['confirmPassword'] })` on the
+object, so the error lands on that field.
 
 ## Basic setup
 
+The schema lives in the feature's `types/schemas.ts`:
+
+```typescript
+// src/features/auth/types/schemas.ts
+import { z } from 'zod';
+
+export const loginSchema = z.object({
+  email: z.email({ message: 'Email invalide' }),
+  password: z.string().min(1, 'Mot de passe requis'),
+});
+
+export type LoginFormData = z.infer<typeof loginSchema>;
+```
+
+`onSubmit` returns a promise, so `isSubmitting` stays true until the login
+settles. It receives the data only, not the submit event. `method="post"` is for a
+server-rendered stack: a submit before hydration is the browser's own, and a GET
+would put the password in the URL.
+
 ```tsx
+// src/features/auth/components/LoginForm.tsx
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { loginSchema, type LoginFormData } from '@/lib/schemas/auth';
+import { loginSchema, type LoginFormData } from '../types/schemas';
 
-function LoginForm({ onSubmit }: { onSubmit: (data: LoginFormData) => void }): React.ReactElement {
+export function LoginForm({
+  onSubmit,
+}: {
+  onSubmit: (data: LoginFormData) => Promise<void>;
+}): React.ReactElement {
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
   });
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+    <form method="post" onSubmit={handleSubmit((data) => onSubmit(data))} noValidate>
       <div>
         <label htmlFor="email">Email</label>
         <input
@@ -44,9 +67,21 @@ function LoginForm({ onSubmit }: { onSubmit: (data: LoginFormData) => void }): R
         />
         {errors.email && <p id="email-error" role="alert">{errors.email.message}</p>}
       </div>
-      <Button type="submit" disabled={isSubmitting}>
-        {isSubmitting ? 'Envoi...' : 'Envoyer'}
-      </Button>
+      <div>
+        <label htmlFor="password">Mot de passe</label>
+        <input
+          id="password"
+          type="password"
+          autoComplete="current-password"
+          aria-invalid={!!errors.password}
+          aria-describedby={errors.password ? 'password-error' : undefined}
+          {...register('password')}
+        />
+        {errors.password && <p id="password-error" role="alert">{errors.password.message}</p>}
+      </div>
+      <button type="submit" disabled={isSubmitting}>
+        {isSubmitting ? 'Connexion...' : 'Se connecter'}
+      </button>
     </form>
   );
 }
@@ -70,9 +105,9 @@ function CreateForm(): React.ReactElement {
   return (
     <form onSubmit={form.handleSubmit((data) => mutate(data, { onSuccess: () => form.reset() }))}>
       {/* fields */}
-      <Button type="submit" disabled={isPending}>
+      <button type="submit" disabled={isPending}>
         {isPending ? 'Enregistrement...' : 'Enregistrer'}
-      </Button>
+      </button>
     </form>
   );
 }
@@ -88,8 +123,20 @@ copy (`patterns/feedback.md`); inline display is not a reason to open a second.
 import { toServiceError } from '@/lib/result';
 import { userMessageFor } from '@/lib/userMessages';
 
-// inside the form, with `const { mutate, isPending, error } = useLogin();`
-{error && <p role="alert">{userMessageFor(toServiceError(error).code)}</p>}
+/** Rendered next to the form, with the `error` of the login mutation. */
+export function FormError({ error }: { error: Error | null }): React.ReactElement | null {
+  if (!error) return null;
+  return <p role="alert">{userMessageFor(toServiceError(error).code)}</p>;
+}
+```
+
+`LoginForm` has no slot for it, so the page renders both. `mutateAsync` rejects on a
+refused login: catch it, or the rejection is unhandled. The mutation keeps the error.
+
+```tsx
+// in the login page; `login` is the feature's login mutation
+<LoginForm onSubmit={(data) => login.mutateAsync(data).catch(() => undefined)} />
+<FormError error={login.error} />
 ```
 
 > **Never match on the backend's message text.**

@@ -2843,4 +2843,500 @@ pk 'LC8 path' lacks "$lc_partmd" '`commands/ship.md`'
 pk 'LC9 shipped' has_in "$(lc_part "$ORCH" "read its frontmatter" '3. **FEATURE READY check**')" '`shipped` → say the pass is closed and **stop**'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'LC1-LC9: failing, see above' >&2; exit 1; }
 
+# CP1-CP14 (docs/work/core-patterns-fixes/plan.md): the core React patterns and templates give code
+# that works when copied. Every failing id is reported. Block checks read code, never its comments.
+cp_sk="$ROOT/.claude/skills"
+cp_pat="$cp_sk/patterns"
+cp_tpl="$cp_sk/templates"
+cp_nxa="$ROOT/addons/nextjs"
+cp_sba="$ROOT/addons/supabase"
+cp_ctx="$cp_pat/context.md"
+cp_grd="$cp_pat/guards.md"
+cp_feat="$cp_tpl/feature.md"
+cp_tool="$cp_tpl/tooling-config.md"
+cp_sbc="$cp_sba/skills/patterns/supabase-client.md"
+cp_hyd="$cp_nxa/skills/patterns/nextjs-query-hydration.md"
+cp_nsc="$cp_nxa/skills/patterns/nextjs-server-components.md"
+cp_raw() { # <file> <path>: the code block whose first line is "// <path>"
+    awk -v p="$2" '/^```/ { if (on) exit; code = !code; first = code; next }
+        first { first = 0; on = ($1 == "//" && $2 == p) } on' "$1"
+}
+cp_nocomment() { sed -E '/^[[:space:]]*(\/\/|\/\*|\*)/d; s/[[:space:]]\/\/ .*$//'; }
+cp_block() { cp_raw "$@" | cp_nocomment; }
+cp_fences() { awk '/^[[:space:]]*```/ { code = !code; next } code'; }
+cp_code() { cp_fences <"$1" | cp_nocomment; }
+cp_sec_code() { section "$@" | cp_fences | cp_nocomment || true; } # <file> <start> <end>
+cp_one() { tr -s ' \n' '  ' <<<"$1"; }
+cp_fn() { # <code> <name>: from its declaration to the first "}" in column 0
+    awk -v n="$2" '!on && $0 ~ ("(function|const) " n "[^A-Za-z0-9_]") { on = 1 } on { print } on && /^}/ { exit }' <<<"$1"
+}
+cp_re() { grep -qE -- "$2" <<<"$1"; }
+cp_no_re() { ! grep -qE -- "$2" <<<"$1"; }
+cp_flat_has() { has_in "$(lc_flat "$1")" "$2"; }
+cp_flat_lacks() { lacks_in "$(lc_flat "$1")" "$2"; }
+
+# CP1 one session contract: subscribe, two flags, clear then remount, unsubscribe; no other clear.
+cp_repo="$(cp_block "$cp_ctx" src/features/auth/services/auth.repository.ts)"
+for n in getSession subscribeToAuthState signIn signOut; do
+    pk "CP1 repository $n" cp_re "$cp_repo" "export (async )?(function|const) $n([^A-Za-z0-9_]|$)"
+done
+for n in getSession subscribeToAuthState; do
+    pk "CP1 supabase repository $n" cp_re "$(cp_block "$cp_sbc" features/auth/services/auth.repository.ts)" \
+        "export (async )?(function|const) $n([^A-Za-z0-9_]|$)"
+done
+for cp_f in "$cp_ctx" "$cp_sbc"; do
+    cp_p="$(cp_block "$cp_f" src/providers/AuthProvider.tsx)"
+    cp_pl="$(cp_one "$cp_p")"
+    cp_t="CP1 provider ${cp_f##*/}"
+    for n in 'getSession(' 'subscribeToAuthState(' 'cancelled = true' 'eventLanded = true' 'cachedUser' 'useRef' \
+        'queryClient.clear()' 'unsubscribe()' 'useEffectEvent(' 'onAuthEvent'; do
+        pk "$cp_t $n" has_in "$cp_p" "$n"
+    done
+    pk "$cp_t order" in_order "$cp_p" 'subscribeToAuthState(' 'eventLanded = true' 'queryClient.clear()' 'unsubscribe()'
+    pk "$cp_t boot read yields to an event" cp_re "$cp_pl" 'getSession\(\)[^}]{0,120}eventLanded'
+    pk "$cp_t one clear" test "$(grep -oF 'queryClient.clear()' <<<"$cp_p" | wc -l)" -eq 1
+    pk "$cp_t identity grows" cp_re "$cp_pl" '[Ii]dentity[^;]{0,60}(\+ ?1|\+\+|\+= ?1)'
+    pk "$cp_t identity key" cp_re "$cp_pl" 'key=\{[^}]*[Ii]dentity'
+    pk "$cp_t notify not keyed on userId" cp_no_re "$cp_pl" '\}, ?\[[^]]*userId[^]]*\]\)'
+    pk "$cp_t notify effect" cp_re "$cp_pl" 'useEffect\(\(\) => \{[^}]*notifyAuthEvent\(\);[^}]*\}, ?\[state\.events\]\)'
+    pk "$cp_t user change required" cp_re "$cp_pl" 'onUserChange: \(\) => void'
+    pk "$cp_t user change is an effect event" has_in "$cp_p" 'useEffectEvent(onUserChange)'
+    pk "$cp_t guest reset, else clear" cp_re "$cp_pl" \
+        'if \(previous === null\) void queryClient\.resetQueries\(\); else queryClient\.clear\(\);'
+    pk "$cp_t user change next to the clear" cp_re "$cp_pl" \
+        'if \(userChanged\) \{ cachedUser\.current = userId; if \(previous === null\) void queryClient\.resetQueries\(\); else queryClient\.clear\(\); notifyUserChange\(\); \}'
+    pk "$cp_t user unknown at first" cp_re "$cp_pl" 'useRef<string \| null \| undefined>\(undefined\)'
+    pk "$cp_t failed read stays unknown" cp_re "$cp_pl" 'if \(result\.success\) cachedUser\.current = userId'
+    pk "$cp_t known guest not remounted" cp_re "$cp_pl" 'userChanged && previous !== null \? ?prev\.identity \+ 1'
+done
+cp_sin="$(cp_fn "$cp_repo" signIn)"
+pk 'CP1 signIn notifies' has_in "$cp_sin" 'notify(parsed.data)'
+pk 'CP1 signOut notifies' has_in "$(cp_fn "$cp_repo" signOut)" 'notify(null)'
+# A failed call and refused credentials are two codes, with two messages.
+cp_sbcode="$(cp_code "$cp_sbc")"
+cp_sbsin="$(cp_fn "$cp_sbcode" signIn)"
+cp_signin() { # <name> <function text>
+    pk "CP1 $1 signIn failed call" cp_re "$2" "serviceError\([\"']network_error[\"']"
+    pk "CP1 $1 signIn refused credentials" cp_re "$2" "[\"']invalid_credentials[\"'], ?[\"']Sign-in refused"
+    pk "CP1 $1 signIn never unauthorized" cp_no_re "$2" 'unauthorized'
+}
+cp_signin core "$cp_sin"
+cp_signin supabase "$cp_sbsin"
+pk 'CP1 core refused credentials are no data' cp_re "$cp_sin" 'data === null\) return err\(serviceError\("invalid_credentials"'
+pk 'CP1 supabase refused credentials by code' has_in "$cp_sbsin" "error?.code === 'invalid_credentials')"
+pk 'CP1 supabase signOut failed call' cp_re "$(cp_fn "$cp_sbcode" signOut)" "serviceError\('network_error'"
+# An answered refusal (unconfirmed e-mail, rate limit, ban) is not a connection failure.
+cp_sbsin1="$(cp_one "$cp_sbsin")"
+pk 'CP1 supabase signIn network_error only with no answer' cp_re "$cp_sbsin1" \
+    "if \(error\??\.name === 'AuthRetryableFetchError'\) return err\(serviceError\('network_error'"
+pk 'CP1 supabase signIn other refusals are neutral' cp_re "$cp_sbsin1" \
+    "if \(error\) return err\(serviceError\('unknown_error'"
+pk 'CP1 no sign_out_failed' lacks "$cp_sbc" 'sign_out_failed'
+cp_msg() { sed -n "s/^ *$1: *//p" "$cp_pat/feedback.md"; }
+pk 'CP1 invalid_credentials message' has_in "$(cp_msg invalid_credentials)" 'Email ou mot de passe incorrect.'
+pk 'CP1 network_error message' test -n "$(cp_msg network_error)"
+pk 'CP1 the two messages differ' test "$(cp_msg invalid_credentials)" != "$(cp_msg network_error)"
+# From a known guest nothing remounts: the prose says why the cache is not cleared there.
+pk 'CP1 why the two calls differ' cp_flat_has "$cp_ctx" 'would leave a mounted list on the guest'
+pk 'CP1 owner of the clear only' cp_flat_lacks "$cp_ctx" 'one owner of `queryClient.clear()`'
+pk 'CP1 supabase rule says emptied' cp_flat_lacks "$cp_sbc" 'The provider clears the React Query cache'
+pk 'CP1 react-query names both calls' has "$cp_pat/react-query.md" 'resetQueries()'
+pk 'CP1 react-query not clear on every event' lacks "$cp_pat/react-query.md" 'clear()` on every auth event'
+# A persisted user-scoped store survives a reload that comes back as another user.
+pk 'CP1 never persist a user-scoped store' in_order "$(lc_flat "$cp_pat/zustand.md")" \
+    'Every store holding user-scoped state' 'Never `persist` a user-scoped store' 'drops the state when'
+pk 'CP1 context persisted store is not normal' cp_flat_lacks "$cp_ctx" 'persisted user-scoped store'
+pk 'CP1 supabase persisted store is not normal' cp_flat_lacks "$cp_sbc" 'a persisted one included'
+pk 'CP1 another user in another tab' cp_flat_has "$cp_ctx" 'another user signed in from another tab is not detected'
+pk 'CP1 shared session re-read' cp_flat_has "$cp_ctx" 'when the tab becomes visible'
+pk 'CP1 React floor of useEffectEvent' has "$cp_ctx" '19.2'
+pk 'CP1 boot read cached claim' cp_flat_lacks "$cp_ctx" 'may end up cached'
+cp_zcode="$(cp_code "$cp_pat/zustand.md")"
+pk 'CP1 logout does not clear' lacks_in "$cp_zcode" 'queryClient.clear()'
+cp_logout="$(cp_fn "$cp_zcode" useLogout)"
+pk 'CP1 useLogout signs out' has_in "$cp_logout" 'authRepository.signOut()'
+pk 'CP1 useLogout resets nothing' cp_no_re "$cp_logout" '[Rr]eset|onSuccess'
+pk 'CP1 resetUserStores resets the stores' has_in \
+    "$(cp_block "$cp_pat/zustand.md" src/providers/resetUserStores.ts)" 'useCatalogUIStore.getState().reset()'
+pk 'CP1 no clear after navigate' lacks "$cp_pat/zustand.md" 'await navigate('
+for cp_f in "$cp_pat/zustand.md" "$cp_pat/react-query.md" "$cp_ctx" "$cp_sbc"; do
+    pk "CP1 clear placement ${cp_f##*/}" lacks "$cp_f" 'relative to the redirect'
+done
+for cp_f in "$cp_pat/zustand.md" "$cp_pat/react-query.md"; do
+    pk "CP1 owner named ${cp_f##*/}" has "$cp_f" 'AuthProvider'
+done
+pk 'CP1 logout must clear' cp_flat_lacks "$cp_pat/react-query.md" 'logout mutation must also empty the cache'
+pk 'CP1 false quotation' cp_flat_lacks "$cp_sbc" 'names this exact file as the counter-example'
+cp_partrow="$(grep -F '| `react-query` |' "$ROOT/.claude/commands/audit/part.md" || true)"
+pk 'CP1 audit part names the owner' cp_re "$cp_partrow" 'AuthProvider|patterns/context\.md'
+
+# CP2 the router exists, gets its context, and re-runs its guards on each auth event.
+cp_main="$(cp_one "$(cp_block "$cp_grd" src/main.tsx)")"
+pk 'CP2 createRouter' has_in "$cp_main" 'createRouter('
+pk 'CP2 context' cp_re "$cp_main" 'context: ?\{[^}]*(auth[^}]*queryClient|queryClient[^}]*auth)'
+pk 'CP2 Register' has_in "$cp_main" 'interface Register'
+pk 'CP2 invalidate on event' in_order "$cp_main" '<AppProviders' 'onAuthEvent={' 'router.invalidate()' '<RouterProvider' '</AppProviders>'
+cp_app="$(cp_one "$(cp_block "$cp_ctx" src/providers/AppProviders.tsx)")"
+pk 'CP2 AppProviders forwards' cp_re "$cp_app" '<AuthProvider [^<]*onAuthEvent=\{'
+pk 'CP1 AppProviders forwards onUserChange' cp_re "$cp_app" '<AuthProvider [^<]*onUserChange=\{resetUserStores\}'
+cp_login_redirect() { ! grep -rqF 'useLoginRedirect' "$cp_sk" "$ROOT/addons"; }
+pk 'CP2 no useLoginRedirect' cp_login_redirect
+
+# CP3 what guards.md imports it defines, only beforeLoad redirects, and the claims are true.
+cp_ru="$(cp_block "$cp_grd" src/lib/route-utils.ts)"
+cp_names="$(lc_flat "$cp_grd" | grep -oE "import (type )?\{[^}]*\} from ['\"]@/lib/route-utils['\"]" \
+    | sed -E 's/^[^{]*\{//; s/\}.*//' | tr ',' '\n' | sed -E 's/^ *(type )?//; s/ .*//; /^$/d' | sort -u || true)"
+pk 'CP3 imports found' test "$(grep -c . <<<"$cp_names")" -ge 2
+while read -r n; do
+    [[ -n "$n" ]] || continue
+    pk "CP3 $n defined" cp_re "$cp_ru" "^export (async )?(function|const|interface|type) $n([^A-Za-z0-9_]|$)"
+done <<<"$cp_names"
+cp_har="$(cp_fn "$cp_ru" handleAuthRedirect)"
+for n in 'safeRedirectTarget(' 'href' 'replace: true' 'getSession('; do pk "CP3 handleAuthRedirect $n" has_in "$cp_har" "$n"; done
+pk 'CP3 handleAuthRedirect full path' lacks_in "$cp_har" 'to:'
+pk 'CP3 login route' cp_re "$(cp_one "$(cp_block "$cp_grd" src/routes/auth/login.tsx)")" 'handleAuthRedirect\(context, ?search\)'
+for n in hasPasswordResetTokens redirectIfAuthenticated 'auth/email-sent' 'handles token expiration' 'auto refresh' '<Navigate' 'redirectTo'; do
+    pk "CP3 gone $n" cp_flat_lacks "$cp_grd" "$n"
+done
+cp_guard="$(cp_block "$cp_grd" src/components/guards/AuthGuard.tsx)"
+for n in 'fallback' 'isLoading' '<State type="loading"'; do pk "CP3 AuthGuard $n" has_in "$cp_guard" "$n"; done
+pk 'CP3 AuthGuard does not navigate' cp_no_re "$cp_guard" 'Navigate|useNavigate|redirect'
+pk 'CP3 GuestGuard kept' has "$cp_grd" 'GuestGuard'
+pk 'CP3 login form not wrapped' cp_no_re "$(cp_code "$cp_grd")" '<GuestGuard[^>]*>[^<]*<LoginPage'
+pk 'CP3 supabase bounce' cp_flat_lacks "$cp_sbc" 'would bounce'
+pk 'CP3 returnTo keeps the query, said' cp_flat_has "$cp_grd" 'query string included'
+
+# CP4 the Next provider passes the architecture hook, the core one does not as a client file, and
+# the Next one has a query client per user.
+cp_nx="$WS/cp-next"
+mkdir -p "$cp_nx/.claude/skills/patterns"
+touch "$cp_nx/.claude/skills/patterns/NEXTJS-ADDON.md"
+python3 -I -B "$ROOT/.claude/hooks/project_config.py" defaults >"$cp_nx/.claude/project.json"
+cp_write() { # <rel> <content>: the verdict enforce-architecture.py prints on a Write, empty when accepted
+    jq -cn --arg f "$cp_nx/$1" --arg c "$2" '{tool_name:"Write",tool_input:{file_path:$f,content:$c}}' \
+        | CLAUDE_PROJECT_DIR="$cp_nx" CWK_HOOK_TIMING=0 CWK_HEALTH_LOG=0 python3 "$ROOT/.claude/hooks/enforce-architecture.py"
+}
+cp_nxraw="$(cp_raw "$cp_hyd" src/app/providers.tsx)"
+cp_accepted() { local out; [[ -n "$cp_nxraw" ]] && out="$(cp_write src/app/providers.tsx "$cp_nxraw")" && [[ -z "$out" ]]; }
+pk 'CP4 Next provider accepted' cp_accepted
+cp_denied() {
+    local raw out
+    raw="$(cp_raw "$cp_ctx" src/providers/AuthProvider.tsx)" && [[ -n "$raw" ]] \
+        && out="$(cp_write src/providers/AuthProvider.tsx "$(printf '"use client";\n%s\n' "$raw")")" \
+        && has_in "$out" '"permissionDecision": "deny"' && has_in "$out" 'client-gateway'
+}
+pk 'CP4 core provider denied as a client file' cp_denied
+cp_nxp="$(cp_one "$(cp_block "$cp_hyd" src/app/providers.tsx)")"
+pk 'CP4 providers use client' cp_re "$cp_nxp" "[\"']use client[\"']"
+for n in 'userId' 'getBrowserQueryClient(userId)' 'isLoading: false'; do pk "CP4 providers $n" has_in "$cp_nxp" "$n"; done
+pk 'CP4 keyed by user' cp_re "$cp_nxp" '<QueryClientProvider [^>]*key=\{ ?userId \?\? ["'"'"']guest["'"'"'] ?\}'
+pk 'CP4 no state' lacks_in "$cp_nxp" 'useState'
+cp_gqc="$(cp_block "$cp_hyd" src/lib/getQueryClient.ts)"
+cp_browser="$(cp_one "$(cp_fn "$cp_gqc" getBrowserQueryClient)")"
+cp_lets="$(grep -oE '^let [A-Za-z0-9_]+' <<<"$cp_gqc" | awk '{ print $2 }' || true)"
+cp_server_first() {
+    local n head used=1
+    [[ -n "$cp_lets" && "$cp_browser" == *isServer* ]] || return 1
+    head="${cp_browser%%isServer*}"
+    for n in $cp_lets; do
+        if grep -qw -- "$n" <<<"$head"; then return 1; fi
+        if grep -qw -- "$n" <<<"${cp_browser#*isServer}"; then used=0; fi
+    done
+    return "$used"
+}
+pk 'CP4 server before the browser slot' cp_server_first
+pk 'CP4 fresh client on the server' cp_re "$cp_browser" 'isServer\)[ {]*return (makeQueryClient\(\)|new QueryClient\()'
+pk 'CP4 new client for a new user' cp_re "$cp_browser" '[!=]== ?userId|userId ?[!=]=='
+pk 'CP4 getQueryClient exported' has_in "$cp_gqc" 'export function getQueryClient'
+cp_no_slot() {
+    local body n
+    body="$(cp_fn "$cp_gqc" getQueryClient)" && [[ -n "$body" && -n "$cp_lets" ]] || return 1
+    for n in $cp_lets browserClient; do
+        if grep -qw -- "$n" <<<"$body"; then return 1; fi
+    done
+}
+pk 'CP4 getQueryClient has no browser branch' cp_no_slot
+pk 'CP4 no client file uses getQueryClient' lacks_in "$cp_nxp" 'getQueryClient('
+pk 'CP4 session signature' has "$cp_nsc" 'getSessionUser(): Promise<{ id: string } | null>'
+pk 'CP4 layout passes userId' has "$cp_nsc" '<Providers userId={'
+pk 'CP4 dynamic cost said' grep -qi 'dynamic' "$cp_nsc"
+pk 'CP4 context points to Next' has "$cp_ctx" 'nextjs-server-components'
+pk 'CP4 providers reset the stores on a new user' cp_re "$cp_nxp" \
+    'useLayoutEffect\(\(\) => \{[^}]*resetUserStores\(\);[^}]*\}, ?\[userId\]\)'
+# The signed-in layout unmounts on sign-out: a ref is lost with it, a module slot is not.
+cp_nxslot="$(cp_block "$cp_hyd" src/app/providers.tsx)"
+pk 'CP4 providers last user is a module slot' cp_re "$cp_nxslot" '^let lastUserId: string \| null \| undefined;'
+pk 'CP4 providers hold no ref' lacks_in "$cp_nxp" 'useRef'
+cp_nxeffect='useLayoutEffect(() => { if (lastUserId !== undefined && lastUserId !== userId) resetUserStores(); lastUserId = userId; }, [userId]);'
+pk 'CP4 providers keep the stores on the first mount and for the same user' has_in "$cp_nxp" "$cp_nxeffect"
+# A module value is shared between server requests: nothing outside the effect touches it.
+cp_nxrest="${cp_nxp/"$cp_nxeffect"/}"
+pk 'CP4 providers slot untouched during render' test "$(grep -ow 'lastUserId' <<<"$cp_nxrest" | wc -l)" -eq 1
+# A core store copied into Next has no `import.meta.env`; the reset comes after the first render.
+cp_nxr_all="$(lc_flat "$cp_nxa/README.md")"
+cp_devflag="process.env.NODE_ENV !== 'production'"
+pk 'CP4 README store devtools flag' has_in "$cp_nxr_all" "$cp_devflag"
+pk 'CP4 README names the Vite-only flag' has_in "$cp_nxr_all" 'import.meta.env.DEV'
+pk 'CP4 hydration store devtools flag' cp_flat_has "$cp_hyd" "$cp_devflag"
+pk 'CP4 first render may carry the selection' cp_flat_has "$cp_hyd" 'can still carry the previous selection once'
+pk 'CP4 the server decides' cp_flat_has "$cp_hyd" "the server's authorization decides"
+cp_layouts() { ! grep -rqF '<Providers>{children}' "$cp_nxa"; }
+pk 'CP4 no layout without userId' cp_layouts
+cp_nxpage="$(cp_one "$(cp_block "$cp_nxa/skills/templates/nextjs-page.md" src/app/layout.tsx)")"
+pk 'CP4 page template layout reads the session' cp_re "$cp_nxpage" \
+    'async function RootLayout.*await getSessionUser\(\).*<Providers userId=\{'
+cp_nxr="$(lc_flat "$cp_nxa/README.md")"
+pk 'CP4 README browser client' has_in "$cp_nxr" 'getBrowserQueryClient(userId)'
+pk 'CP4 README server client' has_in "$cp_nxr" 'for Server Components only'
+pk 'CP4 README no browser singleton' lacks_in "$cp_nxr" 'singleton in the browser'
+pk 'CP4 installer names the browser client' has "$ROOT/install.sh" 'getBrowserQueryClient(userId) pour Providers'
+pk 'CP4 installer names the server client' cp_flat_has "$ROOT/install.sh" 'getQueryClient pour les Server Components seulement'
+
+# CP5 rows are parsed before they are mapped, and both architecture rules say who owns the row type.
+cp_simple="$(cp_sec_code "$cp_feat" '## Simple variant' '## Split variant')"
+cp_split="$(cp_sec_code "$cp_feat" '### services/{name}.repository.ts' '## hooks/hooks.ts')"
+cp_mapre='(toEntity|toEntities|toItem)([^A-Za-z]|$)'
+cp_parsed() { # <function text>: safeParse, then the mapper, and the shared code
+    local b="$1" head
+    [[ "$b" == *'safeParse('* ]] || return 1
+    head="${b%%safeParse(*}"
+    cp_no_re "$head" "$cp_mapre" && cp_re "${b#*safeParse(}" "$cp_mapre" && cp_re "$b" "[\"']invalid_response[\"']" \
+        && lacks_in "$b" '.filter('
+}
+for n in getFeatures getFeature createFeature updateFeature; do pk "CP5 simple $n" cp_parsed "$(cp_fn "$cp_simple" "$n")"; done
+for n in getAll getById create update; do pk "CP5 split $n" cp_parsed "$(cp_fn "$cp_split" "$n")"; done
+cp_featall="$(cp_one "$(cp_code "$cp_feat")")"
+pk 'CP5 row schema' has_in "$cp_featall" 'featureRowSchema = z.object('
+pk 'CP5 row type from the schema' has_in "$cp_featall" 'type FeatureRow = z.infer<typeof featureRowSchema>'
+pk 'CP5 date with offset' cp_re "$cp_featall" 'z\.iso\.datetime\(\{ ?offset: true'
+pk 'CP5 no String() cast' lacks "$cp_feat" 'String(row.'
+cp_gw="$(cp_sec_code "$cp_feat" '### services/{name}.gateway.ts' '### services/{name}.mapper.ts')"
+pk 'CP5 gateway returns unknown' has_in "$cp_gw" 'GatewayResponse<unknown'
+pk 'CP5 gateway declares no row' cp_no_re "$cp_gw" '(interface|type) FeatureRow|GatewayResponse<FeatureRow'
+cp_map="$(cp_sec_code "$cp_feat" '### services/{name}.mapper.ts' '### services/{name}.repository.ts')"
+pk 'CP5 mapper typed' has_in "$cp_map" 'row: FeatureRow'
+pk 'CP5 mapper takes the schema type' cp_re "$cp_map" "from [\"']\.\./types/schemas[\"']"
+cp_sbrepo="$(cp_block "$cp_sbc" features/items/services/items.repository.ts)"
+pk 'CP5 supabase getItems' cp_parsed "$(cp_fn "$cp_sbrepo" getItems)"
+cp_sball="$(cp_one "$(cp_code "$cp_sbc")")"
+pk 'CP5 supabase schema' has_in "$cp_sball" 'itemRowSchema'
+pk 'CP5 supabase missing column' has_in "$cp_sball" 'satisfies z.ZodType<ItemRow>'
+pk 'CP5 supabase wider column' has_in "$cp_sball" 'satisfies z.infer<typeof itemRowSchema>[]'
+pk 'CP5 supabase no hand-written row' cp_no_re "$cp_sball" 'interface ItemRow'
+pk 'CP5 supabase gateway rows' has_in "$cp_sball" 'Promise<ItemRow[]>'
+for cp_f in "$ROOT/.claude/rules/02-architecture.md" "$cp_nxa/rules/02-architecture.md"; do
+    pk "CP5 row owner ${cp_f#"$ROOT"/}" has_in "$(grep -F '| `*.gateway.ts`' "$cp_f" || true)" 'schemas.ts'
+done
+
+# CP6 a failed read is db_error, a missing row is not found.
+cp_after() { # <text> <marker> <needle>: the needle is in the statement that follows the marker
+    local rest="${1#*"$2"}"
+    [[ "$rest" != "$1" ]] && has_in "${rest%%;*}" "$3"
+}
+cp_get="$(cp_fn "$cp_simple" getFeature)"
+pk 'CP6 simple failed read' cp_after "$cp_get" 'if (error)' 'db_error'
+pk 'CP6 simple missing row' cp_after "$cp_get" 'if (!data)' 'not_found'
+pk 'CP6 simple update of a missing row' cp_after "$(cp_fn "$cp_simple" updateFeature)" 'if (!data)' 'not_found'
+cp_byid="$(cp_fn "$cp_split" getById)"
+pk 'CP6 split failed read' cp_after "$cp_byid" 'if (error)' 'db_error'
+pk 'CP6 split missing row' cp_after "$cp_byid" 'if (!data)' 'not_found'
+# A REST client that reports a 404 as an error must not reach `db_error`.
+cp_404='404 on a single-row read'
+pk 'CP6 simple says where a 404 goes' has_in \
+    "$(section "$cp_feat" '## Simple variant' '## Split variant' | tr -s ' \n' '  ' || true)" "$cp_404"
+pk 'CP6 split says where a 404 goes' has_in \
+    "$(section "$cp_feat" '### services/{name}.gateway.ts' '### services/{name}.mapper.ts' | tr -s ' \n' '  ' || true)" "$cp_404"
+pk 'CP6 FastAPI points to it' cp_re "$(lc_flat "$ROOT/addons/fastapi/README.md")" "$cp_404.{0,200}templates/feature\.md"
+
+# CP7 invalid_response is a canonical code, never retried, with its own message.
+cp_lib="$cp_tpl/lib-core.md"
+pk 'CP7 code union' has_in "$(section "$cp_lib" 'export type ServiceErrorCode' ';' || true)" '| "invalid_response"'
+for cp_f in "$cp_lib" "$cp_hyd"; do
+    pk "CP7 never retried ${cp_f##*/}" has_in "$(section "$cp_f" 'const NON_RETRYABLE' ']);' || true)" '"invalid_response"'
+done
+pk 'CP7 message key' grep -Eq '^ *invalid_response:' "$cp_pat/feedback.md"
+pk 'CP7 message' has "$cp_pat/feedback.md" 'La réponse du serveur est illisible. Rechargez la page.'
+cp_no_seven() { ! grep -qiw 'seven' "$cp_pat/feedback.md"; }
+pk 'CP7 count of codes' cp_no_seven
+
+# CP8 the compiler goes through the preset.
+cp_toolf="$(lc_flat "$cp_tool")"
+pk 'CP8 plugins' cp_re "$cp_toolf" 'react\(\), ?babel\(\{ ?presets: ?\[ ?reactCompilerPreset\(\)'
+for n in '@rolldown/plugin-babel' '@babel/core@^7.29.0' 'babel-plugin-react-compiler' '@types/babel__core' 'react/compiler-runtime'; do
+    pk "CP8 $n" has_in "$cp_toolf" "$n"
+done
+cp_old_babel() {
+    ! grep -rqE 'react\( *\{ *babel' "$cp_sk" "$ROOT/.claude/rules" "$ROOT/.claude/guides" "$ROOT/.claude/commands" \
+        "$ROOT/.claude/agents" "$ROOT/addons" "$ROOT/templates" "$ROOT/docs/ADAPTATION.md"
+}
+pk 'CP8 no react({ babel' cp_old_babel
+# `main.tsx` imports `routeTree.gen`: the router plugin generates it, before the React plugin.
+pk 'CP8 router plugin installed' cp_re "$cp_toolf" 'pnpm add -D [^`]*@tanstack/router-plugin'
+pk 'CP8 router plugin imported' has_in "$cp_toolf" 'import { tanstackRouter } from "@tanstack/router-plugin/vite"'
+pk 'CP8 router plugin before react' cp_re "$cp_toolf" 'plugins: \[ ?tanstackRouter\(\{ ?target: "react" ?\}\), ?react\(\)'
+
+# CP9 Node floor statements say 22.13+; a quoted package range (^, >=) is not a floor.
+cp_old_floor() { ! grep -qE '(^|[^0-9.^=>~])(20\.(9|19|x)|22\.12)([^0-9]|$)|Node 20\+' "$1"; }
+for n in .claude/rules/01-stack.md .claude/skills/templates/ci.md .claude/skills/templates/tooling-config.md \
+    templates/github/ci.yml templates/github/deploy.yml addons/supabase/rules/01-stack.md addons/nextjs/rules/01-stack.md \
+    addons/nextjs/github/ci.yml addons/nextjs/skills/templates/ci.md addons/nextjs/skills/templates/tooling-config.md \
+    docs/research-cache/impeccable.md; do
+    pk "CP9 $n" cp_old_floor "$ROOT/$n"
+done
+for n in .claude/rules/01-stack.md .claude/skills/templates/ci.md templates/github/ci.yml addons/supabase/rules/01-stack.md \
+    addons/nextjs/rules/01-stack.md docs/research-cache/impeccable.md; do
+    pk "CP9 22.13 in $n" has "$ROOT/$n" '22.13'
+done
+pk 'CP9 Next floor reason' has "$cp_nxa/rules/01-stack.md" '22.13+ (ESLint 10)'
+
+# CP10 the lint script fails on a warning; ship and CI keep the bare command.
+for cp_f in "$cp_tool" "$ROOT/docs/ADAPTATION.md"; do
+    pk "CP10 script ${cp_f##*/}" has "$cp_f" '"lint": "eslint . --max-warnings=0"'
+done
+pk 'CP10 ship bare' grep -Eq '^pnpm lint( +#.*)?$' "$SHIP"
+for cp_f in "$ROOT/templates/github/ci.yml" "$cp_nxa/github/ci.yml"; do
+    pk "CP10 CI bare ${cp_f#"$ROOT"/}" grep -Eq '^ +run: pnpm lint$' "$cp_f"
+done
+
+# CP11 an icon-only button is owned by the review, not by the lint.
+pk 'CP11 not caught' grep -Eiq '^\|[^|]*\|[^|]*icon-only' "$cp_tool"
+cp_not_in_caught() { ! grep -Eiq '^\|[^|]*icon-only' "$cp_tool"; }
+pk 'CP11 not in Caught' cp_not_in_caught
+cp_ui="$ROOT/.claude/guides/review/ui.md"
+pk 'CP11 lint claim' cp_flat_lacks "$cp_ui" 'unnamed icon button) are already build'
+cp_item="$(awk 'function flush() { if (tolower(item) ~ /icon-only/) print item; item = "" }
+    /^- \[/ || /^#/ { flush() } { item = item " " $0 } END { flush() }' "$cp_ui")"
+pk 'CP11 review owns it, Major' has_in "$cp_item" 'Major'
+
+# CP12 the filter example can fail: a row that does not match first, then one read of all rows.
+cp_spec="$(cp_one "$(section "$cp_sk/e2e-playwright/SKILL.md" 'test("filtering' '```' | cp_nocomment || true)")"
+cp_before="${cp_spec%%.fill(*}"
+cp_later="${cp_spec#*.fill(}"
+pk 'CP12 results region' cp_re "$cp_spec" "getByRole\([\"']region"
+pk 'CP12 listitem rows' cp_re "$cp_spec" "getByRole\([\"']listitem[\"']"
+pk 'CP12 no table rows' cp_no_re "$cp_spec" "getByRole\([\"']row[\"']"
+pk 'CP12 waits for a row that does not match' cp_re "$cp_before" 'hasNot(Text)?:.*toBeVisible\(\)|toBeVisible\(\).*hasNot(Text)?:'
+pk 'CP12 polls after the fill' cp_re "$cp_later" 'expect\.poll\(|\.toPass\('
+pk 'CP12 one read' test "$(grep -oE '\.all(InnerTexts|TextContents)\(\)' <<<"$cp_later" | wc -l)" -eq 1
+pk 'CP12 at least one row' has_in "$cp_later" '.length'
+pk 'CP12 every row matches' has_in "$cp_later" '.every('
+
+# CP13 /app is active only on itself.
+cp_shell="$(cp_one "$(cp_block "$cp_tpl/page.md" src/components/layouts/AppShell.tsx)")"
+cp_home="$(grep -oE '<Link [^>]*to="/app"[^>]*>' <<<"$cp_shell" || true)"
+pk 'CP13 exact' has_in "$cp_home" 'exact: true'
+pk 'CP13 search ignored' has_in "$cp_home" 'includeSearch: false'
+pk 'CP13 only /app is exact' test "$(grep -oF 'exact: true' <<<"$cp_shell" | wc -l)" -eq 1
+pk 'CP13 no activeProps' lacks "$cp_tpl/page.md" 'activeProps={{'
+
+# CP14 the Minors. P-01 router rows.
+for n in forms.md fixtures.md; do
+    pk "CP14 P-01 $n" grep -Eq "^\|.*[\`/]${n//./\\.}\`" "$cp_sk/project-rules/SKILL.md"
+done
+# P-05, P-13, P-16 the login form and its test.
+cp_form="$(cp_one "$(section "$cp_pat/forms.md" '## Basic setup' '## With mutation' || true)")"
+for n in 'type="password"' "register('password')" 'Mot de passe</label>' 'Se connecter'; do
+    pk "CP14 P-05 forms $n" has_in "$(tr '"' "'" <<<"$cp_form")" "$(tr '"' "'" <<<"$n")"
+done
+pk 'CP14 P-05 data only' cp_re "$cp_form" 'handleSubmit\(\(([A-Za-z]+)\) => onSubmit\([A-Za-z]+\)\)'
+pk 'CP14 P-13 Promise<void>' cp_re "$cp_form" 'onSubmit: \([^)]*\) => Promise<void>'
+pk 'CP14 P-16 schema path' cp_re "$cp_form" "from [\"'][^\"']*types/schemas[\"']"
+pk 'CP14 P-16 old path' lacks_in "$cp_form" '@/lib/schemas/auth'
+pk 'CP14 P-16 slot fallback' lacks "$cp_pat/forms.md" '`src/features/<f>/schemas`'
+# A submit before hydration is the browser's own: a GET would put the password in the URL.
+pk 'CP14 S5 login form posts' has_in "$cp_form" '<form method="post" onSubmit='
+# The wiring catches the refused login: `mutateAsync` rejects, the mutation keeps the error.
+pk 'CP14 login wiring catches' has "$cp_pat/forms.md" 'login.mutateAsync(data).catch(() => undefined)'
+pk 'CP14 login wiring shows the error' has "$cp_pat/forms.md" '<FormError error={login.error} />'
+pk 'CP14 FormError is beside the form' lacks "$cp_pat/forms.md" 'Rendered inside the form'
+cp_tform="$(section "$cp_pat/tests.md" '## Form' '## Component' || true)"
+pk 'CP14 P-05 test password label' has_in "$cp_tform" '/mot de passe/i'
+pk 'CP14 P-05 test button' grep -qi '/se connecter/i' <<<"$cp_tform"
+pk 'CP14 P-05 old selectors' cp_no_re "$cp_tform" '/(password|submit)/i'
+# P-07, P-09, NEW-2 the URL search.
+pk 'CP14 P-07 schema exported' has "$cp_pat/url-state.md" 'export const itemsSearchSchema'
+cp_schema="$(cp_one "$(section "$cp_pat/url-state.md" 'const itemsSearchSchema' '});' | cp_nocomment || true)")"
+cp_defaults() {
+    local c d
+    c="$(grep -oF '.catch(' <<<"$cp_schema" | wc -l)"
+    d="$(grep -oE '\.default\([^()]*\)[[:space:]]*\.catch\(' <<<"$cp_schema" | wc -l)"
+    [[ "$c" -ge 3 && "$c" -eq "$d" ]]
+}
+pk 'CP14 NEW-2 default before catch' cp_defaults
+cp_debounce() { # one code block holds the local value, the timer and its cleanup
+    awk '/^```/ { if (code && b ~ /useState/ && b ~ /setTimeout/ && b ~ /clearTimeout/ && b ~ /replace: true/) ok = 1
+            code = !code; b = ""; next } code { b = b "\n" $0 } END { exit !ok }' "$cp_pat/url-state.md"
+}
+pk 'CP14 P-09 debounced block' cp_debounce
+# P-08 the automock is reset.
+pk 'CP14 P-08 resetAllMocks' has_in "$(section "$cp_pat/tests.md" '## Repository / services' '## Mapper' || true)" 'vi.resetAllMocks()'
+# P-10 the reason for typed paths, in both files.
+pk 'CP14 P-10 guards' cp_flat_lacks "$cp_grd" 'so a plain `string` does not compile'
+pk 'CP14 P-10 react-query' cp_flat_lacks "$cp_pat/react-query.md" 'a built string fails'
+# P-11 the redirect check resolves the URL; P-12, N-02, NEW-1 the filters are kept.
+cp_valid="$(cp_fn "$cp_ru" isValidInternalRedirect)"
+for n in 'URL.canParse(' 'new URL(' '.origin' '.pathname'; do pk "CP14 P-11 $n" has_in "$cp_valid" "$n"; done
+for n in / // /auth/; do pk "CP14 P-11 startsWith $n" cp_re "$cp_valid" "startsWith\([\"']${n}[\"']\)"; done
+pk 'CP14 P-12 pathname only' cp_flat_lacks "$cp_grd" 'location.pathname'
+pk 'CP14 N-02 href' cp_no_re "$(lc_flat "$cp_grd")" 'to: safeRedirectTarget|navigate\(\{ ?to:'
+pk 'CP14 NEW-1 typed redirectTo' cp_flat_lacks "$cp_grd" "LinkProps['to']"
+pk 'CP14 P-12 router mock href' cp_re "$(lc_flat "$cp_tpl/fixtures.md")" 'useLocation: \(\) => \(\{[^}]*href:'
+# P-06, P-18 the scaffolded spine.
+cp_doclen() { awk '/\/\*\*/ { s = NR } s && /\*\// { if (NR - s + 1 > 10) bad = 1; s = 0 } END { exit bad }' "$cp_lib"; }
+pk 'CP14 P-06 JSDoc within 10 lines' cp_doclen
+pk 'CP14 P-06 copy note' grep -qi 'drop the snippet comments' "$cp_lib"
+pk 'CP14 P-18 feedback' cp_flat_lacks "$cp_pat/feedback.md" 'an **`unknown`**'
+pk 'CP14 P-18 lib-core' lacks "$cp_lib" 'callback receives `unknown`'
+# P-14 the test packages are installed.
+cp_installs() { # <file> <package regex>: on a `pnpm add -D` line, continuations joined
+    local lines
+    lines="$(sed -e ':a' -e '/\\$/{N;s/\\\n/ /;ba' -e '}' "$1" | grep -E '^pnpm add -D ' || true)"
+    cp_re "$lines" "$2"
+}
+for cp_f in "$cp_tool" "$ROOT/docs/ADAPTATION.md"; do
+    pk "CP14 P-14 user-event ${cp_f##*/}" cp_installs "$cp_f" '@testing-library/user-event'
+    pk "CP14 P-14 react ${cp_f##*/}" cp_installs "$cp_f" '@testing-library/react([^-a-z]|$)'
+done
+# P-15 the login path.
+pk 'CP14 P-15 login path' lacks "$cp_pat/zustand.md" "'/login'"
+# P-17 names that exist, and a disabled detail.
+cp_rq="$(cp_code "$cp_pat/react-query.md")"
+pk 'CP14 P-17 useItemName enabled' has_in "$(cp_fn "$cp_rq" useItemName)" 'enabled'
+cp_members="$(sed -n '/^export const itemKeys = {/,/^};/s/^ *\([A-Za-z]*\):.*/\1/p' <<<"$cp_rq")"
+pk 'CP14 P-17 factory read' test -n "$cp_members"
+while read -r n; do
+    pk "CP14 P-17 itemKeys.$n" grep -qx -- "$n" <<<"$cp_members"
+done < <(grep -oE 'itemKeys\.[A-Za-z]+' "$cp_pat/react-query.md" | sed 's/.*\.//' | sort -u)
+# P-20 installed file names.
+for n in react-query.md msw.md; do pk "CP14 P-20 $n" lacks "$cp_pat/$n" 'addons/'; done
+pk 'CP14 P-20 realtime' has "$cp_pat/react-query.md" 'realtime.md'
+pk 'CP14 P-20 msw-supabase' has "$cp_pat/msw.md" 'msw-supabase.md'
+# C-04 the review wording holds on Next too.
+cp_cr="$(awk '/^- \[/ { on = /filter, sort, page or active tab/ } on' "$ROOT/.claude/guides/review/correctness.md" | tr -s ' \n' '  ')"
+cp_neutral() { [[ -n "$cp_cr" ]] && { lacks_in "$cp_cr" 'validateSearch' || cp_re "$cp_cr" 'searchParams|Next'; }; }
+pk 'CP14 C-04 neutral wording' cp_neutral
+# NEW-3 no text says that lint reports every bail-out, and tests are not said to cover the compiler.
+for n in .claude/rules/01-stack.md addons/nextjs/rules/01-stack.md addons/supabase/rules/01-stack.md \
+    .claude/guides/00-project.md .claude/guides/01-stack.md .claude/guides/03-conventions.md \
+    .claude/skills/templates/ci.md addons/nextjs/skills/templates/tooling-config.md; do
+    cp_t="$(sed 's/^>//' "$ROOT/$n" | tr -d '*' | tr -s ' \n' '  ')"
+    pk "CP14 NEW-3 $n" grep -qi 'some bail-outs are silent' <<<"$cp_t"
+    pk "CP14 NEW-3 old claim $n" cp_no_re "$cp_t" 'bail-outs are red lint findings'
+done
+pk 'CP14 NEW-3 uncompiled tests' grep -qi 'uncompiled' "$cp_tool"
+# NEW-4 no pointer to a note that is not there.
+cp_oxc() { cp_no_re "$cp_toolf" 'plugin-react-oxc.{0,160}01-stack' || grep -Fq 'plugin-react-oxc' "$STACK"; }
+pk 'CP14 NEW-4 oxc pointer' cp_oxc
+# CP15 what the proof app found: a lint block that crashes, a helper and a route that do not compile.
+for cp_f in "$cp_tool" "$cp_nxa/skills/templates/tooling-config.md"; do
+    cp_lint="$(cp_code "$cp_f")"
+    pk "CP15 lint asks for no types ${cp_f#"$ROOT"/}" cp_no_re "$cp_lint" 'typecheck: true'
+    pk "CP15 expectTypeOf is an assertion ${cp_f#"$ROOT"/}" cp_re "$(cp_one "$cp_lint")" '"vitest/expect-expect": ?\[ ?"error", ?\{ ?assertFunctionNames: ?\[[^]]*"expect"[^]]*"expectTypeOf"'
+done
+pk 'CP15 render keeps its type' cp_no_re "$(cp_code "$cp_tpl/fixtures.md")" '\.\.\.render\('
+pk 'CP15 route imports its page' cp_re "$(cp_block "$cp_pat/url-state.md" src/routes/app/items.tsx)" 'import \{ ItemsPage \} from'
+pk 'CP15 test file ignored by the route generator' has "$cp_pat/url-state.md" 'src/routes/app/-items.test.ts'
+pk 'CP15 copy without snippet comments' cp_flat_has "$cp_sk/project-rules/SKILL.md" 'drop the snippet comments'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'CP1-CP15: failing, see above' >&2; exit 1; }
+
 echo 'workflow contract fixtures: green.'

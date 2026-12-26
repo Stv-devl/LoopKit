@@ -168,7 +168,7 @@ done
 KEY_TARGET="$SCRATCH/key-target"
 mkdir -p "$KEY_TARGET"
 KEY_OUT="$("$ROOT/install.sh" "$KEY_TARGET" --no-ci 2>&1)"
-grep -Fq '26 chemins' <<<"$KEY_OUT"
+grep -Fq '29 chemins' <<<"$KEY_OUT"
 for ignored in '*.pem' '*.key' 'credentials.*'; do
     [[ "$(grep -cxF "$ignored" "$KEY_TARGET/.gitignore")" -eq 1 ]]
 done
@@ -1523,6 +1523,61 @@ for in103_f in .claude/skills/templates/webhook.md .claude/skills/patterns/api-t
     IN103_BK=("$IN103"/.claude/kit-backup/*/"$in103_f")
     grep -Fq 'accept the request' "${IN103_BK[0]}" || fail_in "IN103: no backup of the old $in103_f"
     [[ ! -e "$IN103/$in103_f.new" ]] || fail_in "IN103: $in103_f.new written"
+done
+
+# IN104 (core-patterns-fixes, T-08) git ignores the end-to-end session file and the reports, once
+# each: on a new .gitignore, on an existing one, and on a block written by an older kit.
+in104_ignored() { # <repo> <case>
+    local p
+    for p in e2e/.auth/user.json frontend/e2e/.auth/user.json playwright-report/index.html test-results/x.png; do
+        mkdir -p "$1/$(dirname "$p")"
+        : >"$1/$p"
+        git -C "$1" -c core.excludesFile=/dev/null check-ignore -q "$p" || fail_in "IN104: $2: git does not ignore $p"
+    done
+    for p in '**/e2e/.auth/' '**/playwright-report/' '**/test-results/'; do
+        [[ "$(grep -cxF -- "$p" "$1/.gitignore")" -eq 1 ]] || fail_in "IN104: $2: $p is not in .gitignore exactly once"
+    done
+}
+for in104_case in new existing old-block; do
+    IN104="$SCRATCH/in104-$in104_case"
+    mkdir -p "$IN104"
+    git -C "$IN104" init -q
+    [[ "$in104_case" != existing ]] || printf 'node_modules/\n' >"$IN104/.gitignore"
+    "$ROOT/install.sh" "$IN104" --no-ci >/dev/null 2>&1 </dev/null || fail_in "IN104: $in104_case: the install failed"
+    if [[ "$in104_case" == old-block ]]; then
+        sed -i '/^\*\*\/e2e\/\.auth\/$/d; /^\*\*\/playwright-report\/$/d; /^\*\*\/test-results\/$/d' "$IN104/.gitignore"
+        for in104_run in 1 2; do
+            "$ROOT/install.sh" "$IN104" --no-ci >/dev/null 2>&1 </dev/null || fail_in "IN104: reinstall $in104_run failed"
+        done
+    fi
+    in104_ignored "$IN104" "$in104_case"
+    [[ "$in104_case" != existing ]] || grep -qxF 'node_modules/' "$IN104/.gitignore" \
+        || fail_in 'IN104: existing: the project line is gone'
+done
+# A last line with no newline must not swallow the first line appended (review 1, S1). `.env` is
+# never created: check-ignore answers for a path that does not exist.
+IN104="$SCRATCH/in104-no-newline"
+mkdir -p "$IN104"
+git -C "$IN104" init -q
+"$ROOT/install.sh" "$IN104" --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN104: no-newline: the install failed'
+sed -i '/^\*\*\/e2e\/\.auth\/$/d; /^\*\*\/playwright-report\/$/d; /^\*\*\/test-results\/$/d' "$IN104/.gitignore"
+printf '.env' >>"$IN104/.gitignore"
+"$ROOT/install.sh" "$IN104" --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN104: no-newline: the reinstall failed'
+git -C "$IN104" -c core.excludesFile=/dev/null check-ignore -q .env \
+    || fail_in 'IN104: no-newline: git does not ignore .env'
+in104_ignored "$IN104" no-newline
+
+# IN105 (core-patterns-fixes, P-19) the two animation caches arrive when absent; an existing one is left untouched.
+IN105="$SCRATCH/in105"
+mkdir -p "$IN105"
+"$ROOT/install.sh" "$IN105" --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN105: the install failed'
+for in105_f in docs/research-cache/gsap.md docs/research-cache/motion.md; do
+    cmp -s "$IN105/$in105_f" "$ROOT/$in105_f" || fail_in "IN105: $in105_f is missing or differs after a fresh install"
+    printf 'my own notes\n' >"$IN105/$in105_f"
+done
+"$ROOT/install.sh" "$IN105" --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN105: the reinstall failed'
+for in105_f in docs/research-cache/gsap.md docs/research-cache/motion.md; do
+    [[ "$(cat "$IN105/$in105_f")" == 'my own notes' ]] || fail_in "IN105: the reinstall touched $in105_f"
 done
 
 echo 'install fixtures: green.'

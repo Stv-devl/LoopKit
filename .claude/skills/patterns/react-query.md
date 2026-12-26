@@ -32,6 +32,8 @@ export const itemKeys = {
   list: (search: ItemsSearch) => [...itemKeys.lists(), search] as const,
   details: () => [...itemKeys.all, 'detail'] as const,
   detail: (id: string) => [...itemKeys.details(), id] as const,
+  // A mutation key, only because something outside reads its status (below).
+  remove: () => [...itemKeys.all, 'remove'] as const,
 };
 ```
 
@@ -147,11 +149,13 @@ export function useCreateItem(): UseMutationResult<Item, Error, CreateItemInput>
 }
 ```
 
-> **The logout mutation must also empty the cache**: `queryClient.clear()`, or the
-> next account in the same tab reads the previous user's rows. The worked example
-> (and the `reset()` half, and where `clear()` fires relative to the redirect) is
-> in `patterns/zustand.md` ("Async actions"); `agents/security-auditor.md` grades
-> its absence.
+> **The cache is emptied in one place: `AuthProvider`** (`patterns/context.md`).
+> On every auth event whose user changed it empties the cache and has the user
+> stores reset: `queryClient.clear()` with a keyed remount when it leaves a user,
+> `resetQueries()` from a known guest, where nothing remounts. So the next account
+> in the same tab never reads the previous user's rows. A logout mutation neither
+> clears nor resets (`patterns/zustand.md`, "Async actions").
+> `agents/security-auditor.md` grades a missing clear.
 
 ## Optimistic mutation
 
@@ -226,7 +230,7 @@ function definedOnly<T extends object>(patch: T): Partial<T> {
 >
 > The transport below is **Server-Sent Events**; swap it for a WebSocket or BaaS
 > channel and only the gateway changes. Supabase channels:
-> `addons/supabase/skills/patterns/realtime.md`.
+> `patterns/realtime.md`, installed by the Supabase addon.
 >
 > The gateway below imports `@/lib/client` as the neutral example: replace `@/lib/client` by
 > the `data_client.module` of `.claude/project.json`.
@@ -369,7 +373,7 @@ export function useItemsRealtime(): void {
 > `invalidateQueries({ queryKey: itemKeys.lists() })` is correct, costs one
 > refetch and cannot desynchronise — take it unless a refetch per event is absurd
 > (cursor, presence badge, high-frequency counter). Same verdict in
-> `addons/supabase/skills/patterns/realtime.md`.
+> `patterns/realtime.md` (Supabase addon).
 
 ## A query with a second caller — `queryOptions`
 
@@ -401,14 +405,19 @@ export function useItem(id: string): UseQueryResult<Item> {
 }
 
 export function useItemName(id: string): UseQueryResult<string> {
-  return useQuery({ ...itemDetailQuery(id), select: (data) => data.name });
+  return useQuery({
+    ...itemDetailQuery(id),
+    enabled: !!id,
+    select: (data) => data.name,
+  });
 }
 ```
 
 ```tsx
-// `to` + `params`, never a template literal: TanStack Router types `to` against
-// the route tree (a built string fails `pnpm typecheck`) and skips param
-// encoding, so an id holding `/` or `#` silently points elsewhere.
+// `to` + `params`, never a template literal. TanStack Router checks a literal
+// `to` against the route tree, so a typo fails `pnpm typecheck`; a string built
+// at run time is not checked, and its params are not encoded, so an id holding
+// `/` or `#` silently points elsewhere.
 <Link
   to="/items/$id"
   params={{ id }}

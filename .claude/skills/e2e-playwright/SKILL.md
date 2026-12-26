@@ -59,7 +59,8 @@ Don't start it by hand.
   3. `pnpm exec playwright test --project=setup`
 
   From the next run on, `authed` registers itself and refreshes the session via
-  the `setup` dependency. The session file is gitignored.
+  the `setup` dependency. The kit installer adds the session file and the
+  Playwright reports to `.gitignore`, wherever `e2e/` sits.
 
 ## Which backend does the suite hit? (the hazard)
 
@@ -82,8 +83,8 @@ looks mocked and isn't. If you are not sure which case you are in, you are in ca
 Consequences, whichever case applies:
 
 - Never assert on a specific row that happens to exist today ("the item Dupont is
-  row 3"). Assert on structure and behaviour: the list renders, the filter reduces
-  the count, the empty state appears when the filter matches nothing.
+  row 3"). Assert on structure and behaviour: the list renders, the filter leaves
+  only matching rows, the empty state appears when the filter matches nothing.
 - A flow that must mutate on a read-only surface needs a mocked handler first.
   Add it to the mock layer; don't write the spec against live data and hope.
 
@@ -119,14 +120,26 @@ test.describe("items list", () => {
   test("filtering narrows the list", async ({ page }) => {
     await page.goto("/app/items");
 
-    const rows = page.getByRole("row");
-    const before = await rows.count();
+    const rows = page
+      .getByRole("region", { name: "Résultats" })
+      .getByRole("listitem");
+    // Without a row that the filter must remove, the test proves nothing.
+    await expect(
+      rows.filter({ hasText: /\S/, hasNotText: /dev/i }).first(),
+    ).toBeVisible();
 
     await page.getByLabel("Rechercher").fill("dev");
-    await expect(rows).not.toHaveCount(before);
+    await expect.poll(async () => {
+      const texts = await rows.allInnerTexts();
+      return texts.length > 0 && texts.every((text) => /dev/i.test(text));
+    }).toBe(true);
   });
 });
 ```
+
+The rows are the list items of the results region (`templates/page.md`). The
+test needs data with at least one row that matches and one that does not. One
+poll reads the list once per try: an empty list during loading does not pass.
 
 **Selectors, in this order.** `getByRole` → `getByLabel` → `getByText` →
 `getByTestId`. Never a CSS class: utility classes change on every restyle, and a

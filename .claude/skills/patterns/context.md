@@ -32,13 +32,85 @@ changes on input. Avoiding prop drilling on data that moves is Zustand's job.
 The context holds a **contract**, not a feature, and the hook **throws** outside
 its provider instead of returning a plausible default.
 
-`AuthProvider` sits inside `QueryClientProvider`: the repository call it makes may
-end up cached. `useContext` stays valid; React 19 `use` is the one that also takes a
-promise.
+`AuthProvider` sits inside `QueryClientProvider`: it empties that cache, and has the
+user stores reset, when the user changes. `useContext` stays valid; React 19 `use` is
+the one that also takes a promise. `useEffectEvent` needs React 19.2 or later.
+
+The provider needs four functions from the auth repository. A client that emits its
+own auth events (Supabase) is subscribed to directly; for a backend that emits none,
+the repository notifies its subscribers once the call succeeded. The auth gateway
+follows the kit's "no row" shape: `{ data: null, error: null }` when the credentials
+are refused, `error` only when the call itself failed.
+
+```ts
+// src/features/auth/services/auth.repository.ts
+import { serviceError } from "@/lib/errors";
+import { err, ok, type Result } from "@/lib/result";
+import { sessionSchema } from "../types/schemas"; // z.object({ userId: z.string() })
+import type { Credentials, Session } from "../types/types"; // Session = { userId: string }
+import * as authGateway from "./auth.gateway";
+
+type Listener = (session: Session | null) => void;
+
+const listeners = new Set<Listener>();
+
+function notify(session: Session | null): void {
+  for (const listener of listeners) listener(session);
+}
+
+/** The current session, or `null` when nobody is signed in. */
+export async function getSession(): Promise<Result<Session | null>> {
+  const { data, error } = await authGateway.fetchSession();
+  if (error) return err(serviceError("network_error", "Session read failed", error));
+  const parsed = sessionSchema.nullable().safeParse(data);
+  if (!parsed.success) {
+    return err(serviceError("invalid_response", "Session has an unexpected shape", parsed.error));
+  }
+  return ok(parsed.data);
+}
+
+/** Calls `onChange` after each sign-in and sign-out. Returns the unsubscribe function. */
+export function subscribeToAuthState(onChange: Listener): () => void {
+  listeners.add(onChange);
+  return () => {
+    listeners.delete(onChange);
+  };
+}
+
+/** Signs in, then tells the subscribers who is signed in. */
+export async function signIn(credentials: Credentials): Promise<Result<void>> {
+  const { data, error } = await authGateway.signIn(credentials);
+  if (error) return err(serviceError("network_error", "Sign-in failed", error));
+  if (data === null) return err(serviceError("invalid_credentials", "Sign-in refused"));
+  const parsed = sessionSchema.safeParse(data);
+  if (!parsed.success) {
+    return err(serviceError("invalid_response", "Session has an unexpected shape", parsed.error));
+  }
+  notify(parsed.data);
+  return ok(undefined);
+}
+
+/** Signs out, then tells the subscribers. */
+export async function signOut(): Promise<Result<void>> {
+  const { error } = await authGateway.signOut();
+  if (error) return err(serviceError("network_error", "Sign-out failed", error));
+  notify(null);
+  return ok(undefined);
+}
+```
 
 ```tsx
 // src/providers/AuthProvider.tsx
-import { createContext, use, useEffect, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  use,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import * as authRepository from "@/features/auth/services/auth.repository";
 
 interface AuthContextValue {
@@ -52,36 +124,90 @@ interface AuthContextValue {
 // look logged out, surfacing as a redirect loop nobody can locate.
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+interface AuthState {
+  userId: string | null;
+  isLoading: boolean;
+  events: number;
+  identity: number;
+}
+
 export function AuthProvider({
   children,
+  onAuthEvent,
+  onUserChange,
 }: {
   children: React.ReactNode;
+  onAuthEvent: () => void;
+  onUserChange: () => void;
 }): React.ReactElement {
-  const [state, setState] = useState<AuthContextValue>({
+  const queryClient = useQueryClient();
+  const [state, setState] = useState<AuthState>({
     userId: null,
-    isAuthenticated: false,
     isLoading: true,
+    events: 0,
+    identity: 0,
   });
+  // The user the cache and the stores belong to; `undefined` while unknown.
+  const cachedUser = useRef<string | null | undefined>(undefined);
+  const notifyAuthEvent = useEffectEvent(onAuthEvent);
+  const notifyUserChange = useEffectEvent(onUserChange);
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false; // unmounted: ignore whatever arrives
+    let eventLanded = false; // an event answered: the boot read is stale
 
     void authRepository.getSession().then((result) => {
+      if (cancelled || eventLanded) return;
+      const userId = result.success ? (result.data?.userId ?? null) : null;
+      // A failed read says nothing about the user: it stays unknown.
+      if (result.success) cachedUser.current = userId;
+      setState((prev) => ({ ...prev, userId, isLoading: false }));
+    });
+
+    const unsubscribe = authRepository.subscribeToAuthState((session) => {
       if (cancelled) return;
-      const session = result.success ? result.data : null;
-      setState({
-        userId: session?.userId ?? null,
-        isAuthenticated: session !== null,
+      eventLanded = true;
+      const userId = session?.userId ?? null;
+      const previous = cachedUser.current;
+      const userChanged = userId !== previous;
+      if (userChanged) {
+        cachedUser.current = userId;
+        // From a known guest nothing remounts: reset, so mounted queries refetch.
+        if (previous === null) void queryClient.resetQueries();
+        else queryClient.clear();
+        notifyUserChange();
+      }
+      setState((prev) => ({
+        userId,
         isLoading: false,
-      });
+        events: prev.events + 1,
+        // No remount from a known guest: the login form keeps its fields.
+        identity: userChanged && previous !== null ? prev.identity + 1 : prev.identity,
+      }));
     });
 
     return () => {
       cancelled = true;
+      unsubscribe();
     };
-  }, []);
+  }, [queryClient]);
 
-  return <AuthContext value={state}>{children}</AuthContext>;
+  // After the commit, so a guard that re-runs meets the new session on both sides.
+  useEffect(() => {
+    if (state.events > 0) notifyAuthEvent();
+  }, [state.events]);
+
+  return (
+    <AuthContext
+      value={{
+        userId: state.userId,
+        isAuthenticated: state.userId !== null,
+        isLoading: state.isLoading,
+      }}
+    >
+      <Fragment key={state.identity}>{children}</Fragment>
+    </AuthContext>
+  );
 }
 
 /**
@@ -100,6 +226,43 @@ export function useAuth(): AuthContextValue {
 > **React 19**: render `<AuthContext>` directly (`<AuthContext.Provider>` is
 > deprecated) and read with `use(AuthContext)`; templates are written against 19
 > (`.claude/rules/01-stack.md`).
+
+What the provider guarantees, and what to keep when you adapt it:
+
+- **It is the one place that empties the cache and the stores** (`onUserChange`), on
+  every event whose user differs from the cached one. No logout hook clears or
+  resets. Both are emptied together on a sign-out, on an expired session followed by
+  another user, and on one account straight after another. A session that expired
+  with no event, then the same user, keeps both.
+- **From a known guest it calls `resetQueries()`, otherwise `clear()`.** Leaving a
+  user, the remount below mounts new observers, so dropping the cache is enough. From
+  a guest nothing remounts, and `clear()` would leave a mounted list on the guest's
+  rows: `resetQueries()` empties every query and refetches the mounted ones.
+- **It remounts the tree when it leaves a user** (`key={state.identity}`).
+  `clear()` does not detach mounted observers: without the key, a list on screen
+  keeps the previous user's rows. The price is a loading state, and one request
+  refused by the server on the way out. A sign-in from a known guest does not
+  remount: the login form keeps its fields until the redirect.
+- **An unknown previous user** (boot read not answered yet, or failed) always clears,
+  resets and remounts. The cost: a page load where the event lands before the boot
+  read empties the stores, one that persists with its owner included
+  (`patterns/zustand.md`).
+- **`onAuthEvent` fires after every event**, same user or not. The router re-runs
+  its guards there (`patterns/guards.md`), so sign-in and sign-out redirect with no
+  manual navigation. Never key it on a change of `userId`: a session that expired
+  unseen, then the same user signing in again, would change nothing.
+- **A same-user event** (a token refresh) re-runs the guards and the active loaders;
+  the page stays mounted and the cache is kept.
+- **A failed boot read** shows the user as signed out until the next event. It
+  redirects nobody: the guards read the repository themselves.
+- **Events come from this tab only**, unless the client broadcasts them. A sign-out in
+  another tab then shows at the next guard or refused request, but another user signed
+  in from another tab is not detected: the guard only checks that a session exists. A
+  project whose session is shared between tabs must re-read it when the tab becomes
+  visible, and treat a different user like an event.
+
+Next.js replaces this provider: the session is read on the server and passed down
+(`patterns/nextjs-server-components.md`, installed with that addon).
 
 ## The contract is the point
 
@@ -120,21 +283,28 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient"; // templates/lib-core.md
 import { AuthProvider } from "./AuthProvider";
 import { LocaleProvider } from "./LocaleProvider";
+import { resetUserStores } from "./resetUserStores"; // patterns/zustand.md
 
 export function AppProviders({
   children,
+  onAuthEvent,
 }: {
   children: React.ReactNode;
+  onAuthEvent: () => void;
 }): React.ReactElement {
   return (
     <QueryClientProvider client={queryClient}>
       <LocaleProvider>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider onAuthEvent={onAuthEvent} onUserChange={resetUserStores}>
+          {children}
+        </AuthProvider>
       </LocaleProvider>
     </QueryClientProvider>
   );
 }
 ```
+
+`src/main.tsx` passes `onAuthEvent` (`patterns/guards.md`, "The router").
 
 ## Two mistakes
 

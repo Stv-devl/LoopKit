@@ -85,7 +85,9 @@ const ROW = { id: '1', name: 'Item 1', user_id: 'u1', created_at: '2024-01-01T00
 
 describe('repository.getAll', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    // `reset`, not `restore`: `restoreAllMocks` leaves an automock's values and
+    // call history from one test to the next.
+    vi.resetAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {}); // serviceError logs
   });
 
@@ -124,6 +126,19 @@ describe('repository.getAll', () => {
     const result = await repository.getAll();
 
     expect(result).toEqual({ success: true, data: [] });
+  });
+
+  it('R4 returns invalid_response when one row has an unexpected shape', async () => {
+    vi.mocked(gateway.fetchAll).mockResolvedValue({
+      data: [ROW, { ...ROW, id: '2', created_at: 'yesterday' }],
+      error: null,
+    });
+
+    const result = await repository.getAll();
+
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('expected failure');
+    expect(result.error.code).toBe('invalid_response');
   });
 });
 ```
@@ -164,9 +179,13 @@ Hooks call `repository.*` which returns `Result<T>`. Mock the repository, not th
 > QueryClient()}` inline rebuilds the client on every re-render, throws the cache
 > away and lets the query refetch forever — is already handled there.
 
+These call the unfiltered `useItems()` of `patterns/react-query.md`; a URL-keyed
+list (`patterns/url-state.md`) passes its search.
+
 ```tsx
 import { createQueryWrapper } from '@/test/utils/render';
 import * as repository from '../services/item.repository';
+import { useItems } from './hooks';
 
 describe('useItems', () => {
   beforeEach(() => vi.restoreAllMocks());
@@ -272,15 +291,21 @@ describe('useCreateItem', () => {
 
 ## Form
 
+The form is the one of `patterns/forms.md` ("Basic setup"): same labels, same
+button text.
+
 ```tsx
+import { LoginForm } from './LoginForm';
+import type { LoginFormData } from '../types/schemas';
+
 describe('LoginForm', () => {
   it('submits the typed values when the form is valid', async () => {
-    const onSubmit = vi.fn();
+    const onSubmit = vi.fn<(data: LoginFormData) => Promise<void>>().mockResolvedValue(undefined);
     render(<LoginForm onSubmit={onSubmit} />);
 
     await userEvent.type(screen.getByLabelText(/email/i), 'test@example.com');
-    await userEvent.type(screen.getByLabelText(/password/i), 'password123');
-    await userEvent.click(screen.getByRole('button', { name: /submit/i }));
+    await userEvent.type(screen.getByLabelText(/mot de passe/i), 'password123');
+    await userEvent.click(screen.getByRole('button', { name: /se connecter/i }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
       email: 'test@example.com',
@@ -289,10 +314,11 @@ describe('LoginForm', () => {
   });
 
   it('shows a validation message when the email is malformed', async () => {
-    render(<LoginForm onSubmit={vi.fn()} />);
+    render(<LoginForm onSubmit={vi.fn<(data: LoginFormData) => Promise<void>>()} />);
 
     await userEvent.type(screen.getByLabelText(/email/i), 'invalid');
-    await userEvent.click(screen.getByRole('button', { name: /submit/i }));
+    await userEvent.type(screen.getByLabelText(/mot de passe/i), 'password123');
+    await userEvent.click(screen.getByRole('button', { name: /se connecter/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/email invalide/i);
   });

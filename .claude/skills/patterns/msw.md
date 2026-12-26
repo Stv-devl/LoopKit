@@ -23,7 +23,7 @@ addon). If it is still a `FILL`, stop and fill it.
 | Client declared there | MSW |
 | --- | --- |
 | REST / GraphQL over `fetch` (FastAPI addon, generated API client) | yes, directly |
-| A BaaS SDK built on `fetch` (Supabase addon) | yes, but handlers match the SDK's URL shapes → `addons/supabase/skills/patterns/msw-supabase.md` |
+| A BaaS SDK built on `fetch` (Supabase addon) | yes, but handlers match the SDK's URL shapes → `patterns/msw-supabase.md` (installed by that addon) |
 | A realtime subscription (WebSocket) | **no** — keep those gateway functions on a stubbed client and prove them in E2E |
 
 ## Setup

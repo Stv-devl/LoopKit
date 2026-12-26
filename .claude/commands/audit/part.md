@@ -29,7 +29,7 @@ and delete a row this repo does not have.
 
 | Part | Owns | Files (starting point) |
 | --- | --- | --- |
-| `react-query` | queries, mutations, keys, cache, realtime wiring | `patterns/react-query.md`, `templates/lib-core.md` (queryClient), `templates/feature.md` (hooks), `patterns/url-state.md`, `rules/04-state.md`, `rules/08-feedback.md`, `patterns/zustand.md` ("Async actions" — the only `useLogout`, `mutationKey` and `queryClient.clear()`), `src/**/hooks/hooks.ts` |
+| `react-query` | queries, mutations, keys, cache, realtime wiring | `patterns/react-query.md`, `templates/lib-core.md` (queryClient), `templates/feature.md` (hooks), `patterns/url-state.md`, `rules/04-state.md`, `rules/08-feedback.md`, `patterns/zustand.md` ("Async actions" — the only `useLogout` and `mutationKey`), `patterns/context.md` (`AuthProvider`, the only `queryClient.clear()`), `src/**/hooks/hooks.ts` |
 | `zustand` | client state, persistence, selectors | `patterns/zustand.md`, `rules/04-state.md`, `templates/feature.md` (stores), `src/stores/**`, `src/**/stores/**` |
 | `url-state` | search params, `validateSearch`, shareable views | `patterns/url-state.md`, `src/routes/**` |
 | `forms` | RHF + Zod, validation, error copy | `patterns/forms.md`, `shared/schemas/**`, `src/**/components/**Form*` |

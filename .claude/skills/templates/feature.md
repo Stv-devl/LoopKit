@@ -25,7 +25,7 @@ does not repeat the number.
 features/{name}/
 ├── types/
 │   ├── types.ts              # Domain entities (pure, framework-agnostic)
-│   └── schemas.ts            # Zod validation (if needed)
+│   └── schemas.ts            # Zod: row schema + FeatureRow, other validation
 ├── services/
 │   ├── {name}.gateway.ts     # Data client calls (raw rows)          [test-after]
 │   ├── {name}.gateway.test.ts   # once it builds a query — via MSW
@@ -50,9 +50,9 @@ features/{name}/
 > **The three `[TEST-FIRST]` files cannot be created before their test has been
 > observed failing** — `tdd-require-red.sh` denies it. Write order:
 > `types` → `schemas` → `errors` → `gateway`, then one layer at a time,
-> RED→GREEN, in the order `utils` → `mapper` → `repository`. `errors.ts` and
-> `gateway.ts` come **before** the first RED because the mapper takes its row
-> type from the gateway and the repository imports both;
+> RED→GREEN, in the order `utils` → `mapper` → `repository`. `schemas.ts`,
+> `errors.ts` and `gateway.ts` come **before** the first RED because the mapper
+> takes its row type from the schemas and the repository imports all three;
 > written later, the repository's red fails on a missing import instead of on the
 > behaviour it names, and no marker is recorded. Full cycle:
 > `.claude/rules/05-testing.md`.
@@ -62,6 +62,7 @@ features/{name}/
 ```
 features/{name}/
 ├── types/types.ts
+├── types/schemas.ts          # row schema + FeatureRow
 ├── services/services.ts      # Gateway + mapper + repository in one file [TEST-FIRST]
 ├── services/services.test.ts
 ├── hooks/hooks.ts            #                                          [test-after]
@@ -97,12 +98,40 @@ export interface UpdateFeatureInput {
 
 ---
 
+## types/schemas.ts
+
+Both variants use it. The row is what the backend sends, so nothing guarantees it:
+it is parsed before it is mapped. The schema is not in the gateway, because
+`vi.mock` on the gateway would replace it too.
+
+```typescript
+import { z } from "zod";
+
+/** Raw row as the backend sends it (snake_case). Not a domain entity. */
+export const featureRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  user_id: z.string(),
+  // `offset: true` accepts `+00:00` as well as `Z`.
+  created_at: z.iso.datetime({ offset: true }),
+});
+
+export type FeatureRow = z.infer<typeof featureRowSchema>;
+```
+
+---
+
 ## Simple variant: services/services.ts
 
 For small features (under the `services.ts` threshold), everything in a single
 file with `Result<T>`.
 
+A missing row reaches `getFeature` as `{ data: null, error: null }`. A REST API
+answers 404 there: `@/lib/client` turns a 404 on a single-row read into that shape,
+and every other failure stays `error`.
+
 ```typescript
+import { z } from "zod";
 import { client } from "@/lib/client";
 import { ok, err, type Result } from "@/lib/result";
 import { serviceError } from "@/lib/errors";
@@ -111,6 +140,7 @@ import type {
   CreateFeatureInput,
   UpdateFeatureInput,
 } from "../types/types";
+import { featureRowSchema, type FeatureRow } from "../types/schemas";
 
 // --- Errors ---
 // `serviceError` logs in English and builds the ServiceError. The user-facing
@@ -118,12 +148,12 @@ import type {
 
 // --- Mapper ---
 
-function toEntity(row: Record<string, unknown>): Feature {
+function toEntity(row: FeatureRow): Feature {
   return {
-    id: String(row.id),
-    name: String(row.name),
-    userId: String(row.user_id),
-    createdAt: new Date(String(row.created_at)),
+    id: row.id,
+    name: row.name,
+    userId: row.user_id,
+    createdAt: new Date(row.created_at),
   };
 }
 
@@ -139,7 +169,11 @@ export async function getFeatures(): Promise<Result<Feature[]>> {
 
   if (error)
     return err(serviceError("db_error", "Failed to fetch features", error));
-  return ok((data ?? []).map(toEntity));
+  // One bad row fails the whole list: a list with a row missing looks complete.
+  const parsed = z.array(featureRowSchema).safeParse(data ?? []);
+  if (!parsed.success)
+    return err(serviceError("invalid_response", "Feature list has an unexpected shape", parsed.error));
+  return ok(parsed.data.map(toEntity));
 }
 
 /**
@@ -148,12 +182,15 @@ export async function getFeatures(): Promise<Result<Feature[]>> {
 export async function getFeature(id: string): Promise<Result<Feature>> {
   const { data, error } = await client.get(`/features/${id}`);
 
+  // A failed call says nothing about the row: never `not_found` here.
   if (error)
-    return err(serviceError("not_found", `Feature ${id} not found`, error));
-  // "no row" arrives as `{ data: null, error: null }` — guard it, or the mapper
-  // throws and this function stops honouring `Result<T>`.
+    return err(serviceError("db_error", `Failed to fetch feature ${id}`, error));
+  // "no row" arrives as `{ data: null, error: null }`: that one is `not_found`.
   if (!data) return err(serviceError("not_found", `Feature ${id} not found`));
-  return ok(toEntity(data));
+  const parsed = featureRowSchema.safeParse(data);
+  if (!parsed.success)
+    return err(serviceError("invalid_response", `Feature ${id} has an unexpected shape`, parsed.error));
+  return ok(toEntity(parsed.data));
 }
 
 /**
@@ -167,7 +204,10 @@ export async function createFeature(
   if (error)
     return err(serviceError("db_error", "Failed to create feature", error));
   if (!data) return err(serviceError("db_error", "Insert returned no row"));
-  return ok(toEntity(data));
+  const parsed = featureRowSchema.safeParse(data);
+  if (!parsed.success)
+    return err(serviceError("invalid_response", "Created feature has an unexpected shape", parsed.error));
+  return ok(toEntity(parsed.data));
 }
 
 /**
@@ -181,8 +221,11 @@ export async function updateFeature(
 
   if (error)
     return err(serviceError("db_error", "Failed to update feature", error));
-  if (!data) return err(serviceError("db_error", `Feature ${id} not found`));
-  return ok(toEntity(data));
+  if (!data) return err(serviceError("not_found", `Feature ${id} not found`));
+  const parsed = featureRowSchema.safeParse(data);
+  if (!parsed.success)
+    return err(serviceError("invalid_response", `Updated feature ${id} has an unexpected shape`, parsed.error));
+  return ok(toEntity(parsed.data));
 }
 
 /**
@@ -237,27 +280,22 @@ export function featureError(
 
 ### services/{name}.gateway.ts
 
-The gateway is where the **raw row shape** is declared, and it is the reason
-`FeatureRow` lives here rather than in the mapper: it describes the payload the
-transport returns, not a domain concept. The mapper imports it.
+The gateway returns what the client gave, typed `unknown`: it declares no row
+shape and checks none. `FeatureRow` comes from `types/schemas.ts`, and the
+repository is what turns `unknown` into it.
+
+`fetchById` resolves a missing row to `{ data: null, error: null }`. If the client
+reports a 404 on a single-row read as an error, turn it into that shape here (or in
+the client); every other failure stays `error`.
 
 ```typescript
 import { client } from "@/lib/client";
 import type { CreateFeatureInput, UpdateFeatureInput } from "../types/types";
 
-/** Raw row as the backend sends it (snake_case). Not a domain entity. */
-export interface FeatureRow {
-  id: string;
-  name: string;
-  user_id: string;
-  created_at: string;
-}
-
 /**
  * What every call below resolves to. Explicit, because an un-annotated gateway
- * leaks an implicit `any` all the way up: the repository hands `data` to a
- * mapper typed `(row: FeatureRow)`, and either `no-any-type` denies the write or
- * `pnpm typecheck` fails — both at the wrong layer, far from the cause.
+ * leaks an implicit `any` all the way up: it would reach the mapper unchecked,
+ * far from the cause. `unknown` forces the repository to parse.
  */
 export interface GatewayResponse<T> {
   data: T | null;
@@ -267,24 +305,24 @@ export interface GatewayResponse<T> {
 /**
  * Raw data client calls. Returns rows as-is — no mapping, no Result.
  */
-export async function fetchAll(): Promise<GatewayResponse<FeatureRow[]>> {
+export async function fetchAll(): Promise<GatewayResponse<unknown>> {
   return client.get("/features", { order: "created_at.desc" });
 }
 
-export async function fetchById(id: string): Promise<GatewayResponse<FeatureRow>> {
+export async function fetchById(id: string): Promise<GatewayResponse<unknown>> {
   return client.get(`/features/${id}`);
 }
 
 export async function insert(
   input: CreateFeatureInput,
-): Promise<GatewayResponse<FeatureRow>> {
+): Promise<GatewayResponse<unknown>> {
   return client.post("/features", input);
 }
 
 export async function update(
   id: string,
   input: UpdateFeatureInput,
-): Promise<GatewayResponse<FeatureRow>> {
+): Promise<GatewayResponse<unknown>> {
   return client.patch(`/features/${id}`, input);
 }
 
@@ -296,17 +334,15 @@ export async function remove(id: string): Promise<GatewayResponse<null>> {
 ### services/{name}.mapper.ts
 
 > **`import type`, not a plain import.** TypeScript erases a type-only import, so
-> the mapper still loads nothing at runtime and its test stays a pure-function
-> test. Drop the `type` keyword and the mapper pulls in the gateway, which pulls
-> in the data client — in a frozen, test-first file whose whole premise is that
-> it has no dependency to fake.
+> the mapper loads nothing at runtime and its test stays a pure-function test. It
+> takes a row the repository has already parsed, so it checks nothing itself.
 
 ```typescript
 import type { Feature } from "../types/types";
-import type { FeatureRow } from "./feature.gateway";
+import type { FeatureRow } from "../types/schemas";
 
 /**
- * Maps a raw row to a domain entity. No `as` casts.
+ * Maps a parsed row to a domain entity. No `as` casts.
  */
 export function toEntity(row: FeatureRow): Feature {
   return {
@@ -328,6 +364,7 @@ export function toEntities(rows: FeatureRow[]): Feature[] {
 ### services/{name}.repository.ts
 
 ```typescript
+import { z } from "zod";
 import { ok, err, type Result } from "@/lib/result";
 // A transport failure is NOT a feature code: it gets one of the canonical codes
 // from `lib/errors.ts`. See the note under this block.
@@ -337,6 +374,7 @@ import type {
   CreateFeatureInput,
   UpdateFeatureInput,
 } from "../types/types";
+import { featureRowSchema } from "../types/schemas";
 import * as gateway from "./feature.gateway";
 import { toEntity, toEntities } from "./feature.mapper";
 import { featureError } from "./feature.errors";
@@ -347,7 +385,10 @@ import { featureError } from "./feature.errors";
 export async function getAll(): Promise<Result<Feature[]>> {
   const { data, error } = await gateway.fetchAll();
   if (error) return err(serviceError("db_error", "Failed to fetch features", error));
-  return ok(toEntities(data ?? []));
+  const parsed = z.array(featureRowSchema).safeParse(data ?? []);
+  if (!parsed.success)
+    return err(serviceError("invalid_response", "Feature list has an unexpected shape", parsed.error));
+  return ok(toEntities(parsed.data));
 }
 
 /**
@@ -368,7 +409,10 @@ export async function getById(id: string): Promise<Result<Feature>> {
   // not-found path. Same guard on every single-row read.
   if (!data)
     return err(featureError("feature_not_found", `Feature ${id} not found`, null));
-  return ok(toEntity(data));
+  const parsed = featureRowSchema.safeParse(data);
+  if (!parsed.success)
+    return err(serviceError("invalid_response", `Feature ${id} has an unexpected shape`, parsed.error));
+  return ok(toEntity(parsed.data));
 }
 
 /**
@@ -382,7 +426,10 @@ export async function create(
     return err(featureError("feature_create_failed", "Failed to create feature", error));
   if (!data)
     return err(featureError("feature_create_failed", "Insert returned no row", null));
-  return ok(toEntity(data));
+  const parsed = featureRowSchema.safeParse(data);
+  if (!parsed.success)
+    return err(serviceError("invalid_response", "Created feature has an unexpected shape", parsed.error));
+  return ok(toEntity(parsed.data));
 }
 
 /**
@@ -397,7 +444,10 @@ export async function update(
     return err(featureError("feature_update_failed", `Failed to update feature ${id}`, error));
   if (!data)
     return err(featureError("feature_update_failed", `Feature ${id} not found`, null));
-  return ok(toEntity(data));
+  const parsed = featureRowSchema.safeParse(data);
+  if (!parsed.success)
+    return err(serviceError("invalid_response", `Updated feature ${id} has an unexpected shape`, parsed.error));
+  return ok(toEntity(parsed.data));
 }
 
 /**
@@ -410,6 +460,19 @@ export async function remove(id: string): Promise<Result<void>> {
   return ok(undefined);
 }
 ```
+
+> **Two kinds of code.** A feature code says what the feature decided. A failed
+> call (`db_error`) and a row of the wrong shape (`invalid_response`) are canonical
+> codes of `lib/errors.ts`, the same for every feature.
+>
+> **`safeParse` runs before the mapper**, and one bad row fails the whole list.
+> After a create or an update the write has already happened, so the message for
+> `invalid_response` asks to reload, not to retry.
+>
+> **What gets logged.** `formatServiceError` prints the code and the message only.
+> `serviceError` also prints the cause, here the `ZodError`: the field path, the
+> expected type or format, never the row's value (Zod leaves the input out unless
+> `reportInput` is set). Keep it that way, and keep row values out of the message.
 
 ---
 

@@ -44,8 +44,9 @@ Read by a `reviewer` assigned `correctness` (`.claude/agents/reviewer.md`). Also
 - [ ] A **filter, sort, page or active tab kept in a store or in `useState`**
       instead of the URL (`04-state.md`, `patterns/url-state.md`) = **Minor**,
       Major if the feature's own spec asks for a shareable or refresh-proof
-      view. Check the search schema too: `validateSearch` present, defaults via
-      `.catch()` rather than `.optional()`.
+      view. Check how they are read too: the search params (router search params
+      or Next `searchParams`) go through a schema, with defaults via
+      `.default().catch()` rather than `.optional()`.
 - [ ] **Query keys come from a factory**, never a literal typed twice
       (`patterns/react-query.md`). A second literal for the same query is a
       **Major** — it is an invalidation that silently does nothing, and it

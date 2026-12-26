@@ -46,14 +46,15 @@ export function AppShell({
         <nav aria-label="Principale">
           <ul className="flex gap-4">
             <li>
-              <Link to="/app" activeProps={{ "aria-current": "page" }}>
+              <Link
+                to="/app"
+                activeOptions={{ exact: true, includeSearch: false }}
+              >
                 Tableau de bord
               </Link>
             </li>
             <li>
-              <Link to="/app/items" activeProps={{ "aria-current": "page" }}>
-                Éléments
-              </Link>
+              <Link to="/app/items">Éléments</Link>
             </li>
           </ul>
         </nav>
@@ -82,9 +83,12 @@ dropped:
 - **The `<ul>` around the links.** A group of repeated elements is a list; a
   screen reader announces "2 items" and the user knows how far the menu goes.
   A row of bare `<Link>` announces nothing.
-- **`aria-current="page"`** via `activeProps`, not a CSS class. The colour tells
-  a sighted user which page they are on; `aria-current` is the only thing that
-  tells anyone else.
+- **`aria-current="page"`**, not only a CSS class. The colour tells a sighted
+  user which page they are on; `aria-current` is the only thing that tells
+  anyone else. An active `Link` sets it by itself. By default a link is also
+  active on every path below it, so the dashboard link would stay marked on
+  `/app/items`: its `activeOptions` limit it to the exact page, whatever the
+  search params.
 - **`tabIndex={-1}` on `<main>`.** Without it the skip link moves the scroll
   position and leaves focus behind, so the next `Tab` returns to the header —
   the link looks like it works and does nothing (`patterns/a11y.md`).

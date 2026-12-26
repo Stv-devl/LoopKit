@@ -2,7 +2,8 @@
 
 > Note: file paths, provider and hook names are placeholders, use this repo's when applying.
 > What must not change: the client is created once, only the data layer imports it, and the
-> generated DB types are the source of truth for row shapes.
+> generated DB types are the source of truth for row shapes. Drop the snippet
+> comments when you copy a block, keep the JSDoc: the comment hook refuses them.
 
 > The client lives in `src/lib/supabase.ts` and **only `*.gateway.ts` /
 > `services.ts` may import it** (`.claude/rules/02-architecture.md`, enforced by
@@ -64,14 +65,36 @@ Gateway row types are `Database['public']['Tables']['<t>']['Row' | 'Insert']`, n
 The **domain entity** (`types/types.ts`) stays pure and framework-agnostic; the
 mapper is what bridges `ItemRow` → `Item`.
 
+## Row schema — tied to the generated type
+
+The generated type says what the schema was when you ran the command; the live rows
+are parsed at runtime. Tie the two, so a drift is a type error:
+
+```typescript
+// features/items/types/schemas.ts
+import { z } from 'zod';
+import type { Database } from '@/types/database.types';
+
+export type ItemRow = Database['public']['Tables']['items']['Row'];
+
+/** One line per column of `items`. A column added or retyped there does not compile. */
+export const itemRowSchema = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  name: z.string(),
+  created_at: z.iso.datetime({ offset: true }),
+}) satisfies z.ZodType<ItemRow>;
+```
+
+This `satisfies` catches a column added to the table or retyped. A column removed,
+or that became nullable, is caught by the second one, in the repository below.
+
 ## Gateway — raw rows, no mapping, no Result
 
 ```typescript
 // features/items/services/items.gateway.ts
 import { supabase } from '@/lib/supabase';
-import type { Database } from '@/types/database.types';
-
-type ItemRow = Database['public']['Tables']['items']['Row'];
+import type { ItemRow } from '../types/schemas';
 
 /** Fetches the caller's items. RLS scopes the rows — this filter is not the barrier. */
 export async function fetchItems(): Promise<ItemRow[]> {
@@ -93,6 +116,9 @@ export async function fetchItems(): Promise<ItemRow[]> {
 
 ```typescript
 // features/items/services/items.repository.ts
+import { z } from 'zod';
+import { serviceError } from '@/lib/errors';
+import { itemRowSchema } from '../types/schemas';
 import { fetchItems } from './items.gateway';
 import { toItem } from './items.mapper';
 // `toItemError`, NOT `toServiceError`: that name is taken by `src/lib/result.ts`,
@@ -108,9 +134,15 @@ import type { Item } from '../types/types';
 export async function getItems(): Promise<Result<Item[]>> {
   try {
     const rows = await fetchItems();
+    const parsed = z
+      .array(itemRowSchema)
+      .safeParse(rows satisfies z.infer<typeof itemRowSchema>[]);
+    if (!parsed.success) {
+      return err(serviceError('invalid_response', 'Items have an unexpected shape', parsed.error));
+    }
     // `ok()` / `err()`, never the object literal: one shape, one place
     // (`templates/lib-core.md`, "Import them, never redefine them locally").
-    return ok(rows.map(toItem));
+    return ok(parsed.data.map(toItem));
   } catch (error) {
     console.error('[items] fetch failed', error);   // log EN
     return err(toItemError(error));
@@ -131,15 +163,15 @@ returning nothing, or a missing SELECT policy. Silent by design — check
 
 ## Auth session
 
-**The client does not appear in the provider.** `02-architecture.md` names this
-exact file as the counter-example — *"an `AuthProvider` reads the session via the
-`auth` feature's repository, not via `client.auth`"* — and
+**The client does not appear in the provider.** It implements the contract of
+`patterns/context.md`, which says a provider reads through the feature's repository;
 `.claude/hooks/enforce-architecture.py` denies the import at write time outside
 `main.tsx` / `routes/__root.tsx`. Auth is a feature like any other: its raw calls
 live in its gateway, its `Result` in its repository.
 
 The auth gateway is thin raw I/O, the only layer that sees the client:
-`fetchSession()` (`auth.getSession()`), `subscribeToAuthState(onChange)` (wraps
+`fetchSession()` (`auth.getSession()`), `signInWithPassword(email, password)`,
+`subscribeToAuthState(onChange)` (wraps
 `auth.onAuthStateChange`, payload untouched, returns an unsubscribe function),
 `signOut()` and `removeAllChannels()`. The last one lives here because it is a
 client call: anywhere above the data layer `enforce-architecture.py` denies it
@@ -147,10 +179,24 @@ client call: anywhere above the data layer `enforce-architecture.py` denies it
 
 ```typescript
 // features/auth/services/auth.repository.ts — validates, maps, hides the transport
+import { serviceError } from '@/lib/errors';
+import { err, ok, type Result } from '@/lib/result';
 import * as gateway from './auth.gateway';
 import { toAuthSession } from './auth.mapper';
 import { authSessionSchema } from '../types/schemas';
 import type { AuthSession } from '../types/types';
+
+/** The stored session, or `null` when nobody is signed in. It verifies nothing. */
+export async function getSession(): Promise<Result<AuthSession | null>> {
+  const { data, error } = await gateway.fetchSession();
+  if (error) return err(serviceError('network_error', 'Session read failed', error));
+  if (data.session === null) return ok(null);
+  const parsed = authSessionSchema.safeParse(data.session);
+  if (!parsed.success) {
+    return err(serviceError('invalid_response', 'Session has an unexpected shape', parsed.error));
+  }
+  return ok(toAuthSession(parsed.data));
+}
 
 /**
  * Subscribes to "who is signed in now". The event name (`SIGNED_IN`,
@@ -165,7 +211,14 @@ export function subscribeToAuthState(
   onChange: (session: AuthSession | null) => void,
 ): () => void {
   return gateway.subscribeToAuthState((_event, session) => {
+    if (session === null) {
+      onChange(null);
+      return;
+    }
     const parsed = authSessionSchema.safeParse(session);
+    if (!parsed.success) {
+      console.error('[auth] unreadable session', parsed.error.issues.map((issue) => issue.path));
+    }
     onChange(parsed.success ? toAuthSession(parsed.data) : null);
   });
 }
@@ -173,18 +226,26 @@ export function subscribeToAuthState(
 
 ```tsx
 // src/providers/AuthProvider.tsx — wiring: it may import the feature, not the client
-import { useEffect, useRef, useState } from 'react';
+import { createContext, Fragment, use, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import * as authRepository from '@/features/auth/services/auth.repository';
-import type { AuthSession } from '@/features/auth/types/types';
 
-export function AuthProvider({ children }: { children: React.ReactNode }): React.ReactElement {
+export function AuthProvider({
+  children,
+  onAuthEvent,
+  onUserChange,
+}: {
+  children: React.ReactNode;
+  onAuthEvent: () => void;
+  onUserChange: () => void;
+}): React.ReactElement {
   const queryClient = useQueryClient();
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  // Identity of the user the cache currently holds. A ref, not state: nothing
-  // renders it (`patterns/local-state.md`).
-  const cachedUser = useRef<string | null>(null);
+  const [state, setState] = useState<AuthState>({ userId: null, isLoading: true, events: 0, identity: 0 });
+  // Identity of the user the cache currently holds, `undefined` while unknown.
+  // A ref, not state: nothing renders it (`patterns/local-state.md`).
+  const cachedUser = useRef<string | null | undefined>(undefined);
+  const notifyAuthEvent = useEffectEvent(onAuthEvent);
+  const notifyUserChange = useEffectEvent(onUserChange);
 
   useEffect(() => {
     // TWO flags, because two different things can go wrong and one flag cannot
@@ -200,32 +261,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
 
     void authRepository.getSession().then((result) => {
       if (cancelled || eventLanded) return;
-      const next = result.success ? result.data : null;
-      setSession(next);
-      setIsLoading(false);
-      cachedUser.current = next?.userId ?? null;
+      const userId = result.success ? (result.data?.userId ?? null) : null;
+      // A failed read says nothing about the user: it stays unknown.
+      if (result.success) cachedUser.current = userId;
+      setState((prev) => ({ ...prev, userId, isLoading: false }));
     });
 
-    const unsubscribe = authRepository.subscribeToAuthState((next) => {
+    const unsubscribe = authRepository.subscribeToAuthState((session) => {
       if (cancelled) return;
       // An event is the live session: it outranks the boot read, whenever it
       // arrives. Note the repository maps an unparseable payload to `null` too,
       // so a schema drift reads here as a sign-out — see the rules below.
       eventLanded = true;
-      setSession(next);
-      setIsLoading(false);
-      // Clear on sign-out AND on user change — the two triggers rule 2 names.
-      // Keyed on identity, never on the event: this layer deliberately drops the
-      // verb (see the repository above), and the listener also fires on a token
-      // refresh, where clearing would empty the cache for nothing.
-      const nextUser = next?.userId ?? null;
-      if (nextUser !== cachedUser.current) {
-        cachedUser.current = nextUser;
-        // `clear()` empties the cache but does not detach mounted observers —
-        // where it fires relative to the redirect decides whether the user sees
-        // a skeleton and a 401 on the way out (`patterns/zustand.md`).
-        queryClient.clear();
+      const userId = session?.userId ?? null;
+      // Empty on sign-out AND on user change. Keyed on identity, never on the
+      // event: this layer deliberately drops the verb (see the repository above),
+      // and the listener also fires on a token refresh, where clearing would
+      // empty the cache for nothing.
+      const previous = cachedUser.current;
+      const userChanged = userId !== previous;
+      if (userChanged) {
+        cachedUser.current = userId;
+        // From a known guest nothing remounts: `clear()` would leave mounted
+        // queries on the guest's rows, `resetQueries()` refetches them.
+        if (previous === null) void queryClient.resetQueries();
+        else queryClient.clear();
+        notifyUserChange(); // the user stores, in the same update as the cache
       }
+      setState((prev) => ({
+        userId,
+        isLoading: false,
+        events: prev.events + 1,
+        // No remount from a known guest: the login form keeps its fields.
+        identity: userChanged && previous !== null ? prev.identity + 1 : prev.identity,
+      }));
     });
 
     return () => {
@@ -234,37 +303,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     };
   }, [queryClient]);
 
+  // After the commit: the router re-runs its guards here (`patterns/guards.md`).
+  useEffect(() => {
+    if (state.events > 0) notifyAuthEvent();
+  }, [state.events]);
+
   // The CONTRACT, never the feature entity — the shape is declared once in
   // `patterns/context.md` and consumers destructure from it (`patterns/guards.md`).
-  // Handing `session` straight through would leave `isAuthenticated` undefined
-  // in every guard, so `AuthGuard` would bounce a signed-in user on every render.
+  // Handing the session straight through would leave `isAuthenticated` undefined
+  // in every guard, so `AuthGuard` would hide the page from a signed-in user.
+  // The key remounts the tree for another user: `clear()` alone leaves the
+  // previous user's rows on screen.
   return (
-    <AuthContext value={{ userId: session?.userId ?? null, isAuthenticated: session !== null, isLoading }}>
-      {children}
+    <AuthContext
+      value={{ userId: state.userId, isAuthenticated: state.userId !== null, isLoading: state.isLoading }}
+    >
+      <Fragment key={state.identity}>{children}</Fragment>
     </AuthContext>
   );
 }
 ```
 
-> The `AuthContext` declaration and the contract's type live in
-> `patterns/context.md` — this block shows only what changes with Supabase
-> behind it: the two repository calls, and the cache reset on identity change.
+> `AuthContext`, `AuthState` and the contract's type live in
+> `patterns/context.md`, in this same file: this block is the core provider, with
+> the reasons that matter on Supabase. The repository differs: Supabase emits its
+> own events, so `signIn` and `signOut` below notify nobody themselves.
+>
+> Supabase also emits an event right after the subscription. It re-runs the guards
+> once at page load. If it lands before the boot read, the previous user is unknown:
+> the page mounts twice and the user stores are reset, one that persists with its
+> owner included (`patterns/zustand.md`). No wrong data is shown.
 
-Two rules:
+Three rules:
 
 - **The repository maps an unparseable payload to `null`, exactly like a
   sign-out.** That is the safe default — never render a session you could not
   validate — but it means a Supabase payload change reads to the whole app as
-  "signed out", and the user simply lands on the login screen with nothing in
-  the console. Log the parse failure in `subscribeToAuthState` before returning
-  `null`, or the day the schema drifts you will be debugging the guard.
+  "signed out", and the user simply lands on the login screen. The log line in
+  `subscribeToAuthState` is what tells the two apart: keep it, or the day the
+  schema drifts you will be debugging the guard. It prints field paths only.
 - **`getSession()` reads local storage. It does not verify anything.** It is
   fine for "is there a session in this tab", and worthless as proof of identity.
   When you need a verified user, `getUser()` (or `getClaims()`) — it asks the
   server.
-- **Clear the React Query cache on sign-out and on user change.** Otherwise the
-  next user reads the previous one's cached rows, and RLS never gets a say
-  because no request is made.
+- **The provider empties the React Query cache and resets the user stores on sign-out
+  and on user change, and nothing else does.** Otherwise the next user reads the
+  previous one's cached rows, and RLS never gets a say because no request is made.
+  Leaving a user it calls `clear()`; from a known guest `resetQueries()`, because
+  nothing remounts there.
 
 Route-level protection: `guards.md`. The guard is UX — the barrier is RLS.
 
@@ -272,18 +358,26 @@ Route-level protection: `guards.md`. The guard is UX — the barrier is RLS.
 
 ```typescript
 // features/auth/services/auth.repository.ts — the client call is one layer down
+import { serviceError } from '@/lib/errors';
 import { ok, err, type Result } from '@/lib/result';
 import * as gateway from './auth.gateway';
 import { authError } from './auth.errors';
+import type { Credentials } from '../types/types';
 
 /** Signs the user in with email + password. */
-export async function signIn(email: string, password: string): Promise<Result<void>> {
+export async function signIn({ email, password }: Credentials): Promise<Result<void>> {
   const { error } = await gateway.signInWithPassword(email, password);
   // `authError` is this feature's error builder — the twin of `featureError` in
   // `templates/feature.md`. It logs in EN inside `serviceError`, so there is no
   // `console.error` here, and it returns a code; the French string is picked
   // from that code at the UI layer (`patterns/feedback.md`).
-  if (error) return err(authError('invalid_credentials', 'Sign-in rejected', error));
+  if (error?.code === 'invalid_credentials')
+    return err(authError('invalid_credentials', 'Sign-in refused', error));
+  // No usable answer: auth-js raises this on a lost connection or a gateway status.
+  if (error?.name === 'AuthRetryableFetchError')
+    return err(serviceError('network_error', 'Sign-in failed', error));
+  // Any other answer (unconfirmed e-mail, rate limit, ban): do not blame the connection.
+  if (error) return err(serviceError('unknown_error', 'Sign-in failed', error));
   return ok(undefined);
 }
 
@@ -306,7 +400,7 @@ export async function signOut(): Promise<Result<void>> {
     console.error('[auth] channel teardown failed', error);
   });
   const { error } = await gateway.signOut();
-  if (error) return err(authError('sign_out_failed', 'Sign-out rejected', error));
+  if (error) return err(serviceError('network_error', 'Sign-out failed', error));
   return ok(undefined);
 }
 ```
@@ -319,7 +413,7 @@ Never surface the raw Supabase message: it distinguishes "wrong password" from
 - [ ] Client created once in `src/lib/supabase.ts`, publishable key only
 - [ ] `Database` generated types imported, regenerated with every migration
 - [ ] Only `*.gateway.ts` / `services.ts` import the client
-- [ ] Gateway returns raw rows and throws; repository returns `Result<T>`
-- [ ] Cache cleared on auth state change
+- [ ] Gateway returns raw rows and throws; repository parses them, then returns `Result<T>`
+- [ ] Cache emptied and user stores reset on a user change, by `AuthProvider` only; tree remounted when a user is left
 - [ ] `getUser()` — not `getSession()` — wherever identity must be trusted
 - [ ] Auth errors logged in English, shown to the user in French, never verbatim

@@ -31,9 +31,10 @@ Read by a `reviewer` assigned `ui` (`.claude/agents/reviewer.md`). Design confor
       `<ul>`/`<ol>`, and a `<section>` with neither heading nor `aria-label`
       (`.claude/rules/03-conventions.md`, `templates/page.md`).
 - [ ] **A11y beyond what the lint sees.** Same rule as above about `jsx-a11y`:
-      its static defects (missing `alt`, unnamed icon button) are already build
+      its static defects (such as a missing `alt`) are already build
       failures — do not re-report them. What no rule catches,
-      and what this dimension owns: focus returned to the trigger after a modal
+      and what this dimension owns: an icon-only button with no accessible name
+      (**Major**, the lint does not see it), focus returned to the trigger after a modal
       or menu closes, keyboard navigation inside a widget claiming a `role`
       (`menu`, `tablist`, `combobox`), a live region mounted at the same time as
       its content, heading levels skipping, and an accessible name that exists

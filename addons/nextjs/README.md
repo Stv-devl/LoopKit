@@ -56,11 +56,14 @@ Manual:
 2. Create `src/lib/client.ts` with `import "server-only"` on its first line.
 3. `00-project.md` commands: `next build` and the ESLint CLI (`next lint` is removed);
    the `package.json` scripts are in `templates/tooling-config.md`.
-4. Fill the `<...>` rows of `01-stack.md` (data source, auth, migrations).
-5. Query regions only: `src/lib/getQueryClient.ts` exports `getQueryClient` (fresh per
-   server request, a singleton in the browser, built from the lib-core `defaultOptions`).
-   It replaces the module singleton of `src/lib/queryClient.ts` and now carries those
-   defaults itself: `staleTime`, `gcTime`, the `retry` predicate, `mutations.retry`. `05-testing.md`'s
+4. Fill the `<...>` rows of `01-stack.md` (data source, auth, migrations). A store copied
+   from `patterns/zustand.md` uses `process.env.NODE_ENV !== 'production'` where it says
+   `import.meta.env.DEV`, which only Vite defines.
+5. Query regions only: `src/lib/getQueryClient.ts` exports `getBrowserQueryClient(userId)`
+   for `Providers` (in the browser, one client per signed-in user) and `getQueryClient`
+   for Server Components only (a new client per call), built from the lib-core
+   `defaultOptions`. It replaces the module singleton of `src/lib/queryClient.ts` and now
+   carries those defaults itself: `staleTime`, `gcTime`, the `retry` predicate, `mutations.retry`. `05-testing.md`'s
    coverage exclusion names only `lib/queryClient.ts`: adapt it for the new file.
 
 ## Files
