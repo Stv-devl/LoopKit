@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "a FastAPI project with no manifest, updated once without --fastapi by the new kit, keeps its ten /backend files forever, silently",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named IN case passes: no manifest plus FastAPI marker, run 1 without --fastapi, run 2 with it; the ten files are gone, backed up and unlisted",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-install.sh"
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "no case covers a failed backup, the only protection of a file the project modified",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named IN case passes: the backup cannot be written, the install exits non-zero and the retired file is still there byte for byte",
+      "hook": null,
+      "leg": "claude",
+      "test_path": ".claude/hooks/test-install.sh"
+    }
+  ]
+}

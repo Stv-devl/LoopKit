@@ -538,15 +538,38 @@ call happens.
 Never let a test reach a real LLM or vector endpoint: it is slow, non-
 deterministic, and billed.
 
+## What to cover
+
+An endpoint, `tests/api/`:
+
+| Case | Expectation |
+| ---- | ----------- |
+| Happy path | 201 / 200 with the right body |
+| Validation | 422 on an invalid payload |
+| Not found | 404 on an unknown id |
+| Isolation | another tenant sees nothing |
+| Pagination | `offset` / `limit` actually apply |
+| Empty | list returns `[]`, not `null` |
+
+A service, `tests/services/`:
+
+| Case | Expectation |
+| ---- | ----------- |
+| Happy path | returns the entity |
+| Not found | raises `NotFoundError` |
+| Isolation | cross-tenant read raises / returns `None` |
+| Edge cases | optional fields, boundary values |
+| External calls | mocked — assert the **outcome** they produced (state, returned value), not that the mock was called |
+
 ## Conventions
 
 | Aspect     | Rule                                                                 |
 | ---------- | -------------------------------------------------------------------- |
 | File       | `tests/api/test_{domain}.py`, `tests/services/test_{name}.py`        |
-| Mirroring  | `tests/` mirrors `app/`                                              |
+| Mirroring  | `tests/` mirrors `app/`, a package file by file: `tests/services/export/test_pipeline.py` ↔ `app/services/export/pipeline.py` |
 | Pattern    | Arrange → Act → Assert, one logical assertion per test               |
-| Naming     | `test_{action}_{scenario}`                                           |
-| Fixtures   | in `conftest.py`, composed rather than inherited                     |
+| Naming     | `test_{action}_{scenario}`; in `tests/services/`, `test_b<n>_{action}_{scenario}`, the plan's case id first |
+| Fixtures   | in `conftest.py`, composed rather than inherited. Read `tests/conftest.py` first and reuse its fixtures, never clone one |
 | Mocks      | `AsyncMock` + `patch` on the import site                             |
 | DB         | one isolated session per test, no shared state                       |
 | Isolation  | every service that takes a tenant key gets a cross-tenant test       |
@@ -569,3 +592,10 @@ Two consequences for the shapes below. A `tests/services/` file is written
 **before** its module, so it cannot be derived from the code — it comes from
 `docs/work/<slug>/plan.md`'s `Test plan`. And once proved red it stops moving:
 appending a case is allowed, rewriting an assertion is not.
+
+An appended case takes the next free `B` id, and its line is added to the plan's
+`Test plan`. Write it without opening the module, from the plan's `Contracts` or
+from the bug report: the freeze stops a test being edited into agreeing with the
+code, this stops it being written that way. If you cannot state the expected
+value without reading the implementation, the case is not specified yet: say so
+and stop.

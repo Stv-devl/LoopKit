@@ -1,0 +1,19 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "R2-1",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "correctness",
+      "path": "install.sh",
+      "line": 991,
+      "problem": "after an interrupted first install, the empty manifest reads as valid: the doctor says ok, and prompts already copied are writable until the rerun",
+      "scenario": "a first install stops between the empty manifest and write_manifest; the run itself fails visibly with exit 1",
+      "regression": true,
+      "status": "new",
+      "closure": "an empty kit-manifest in an installed project counts as missing for the doctor and for cwk_kit_prompt, and IN118 still passes"
+    }
+  ]
+}

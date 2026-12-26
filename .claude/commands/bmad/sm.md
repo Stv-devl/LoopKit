@@ -66,7 +66,7 @@ fresh and grounded in real research.
 Token profile: <copied verbatim from the PRD>
 
 ## Status
-Draft   <!-- Draft → Approved → InProgress → Review → Done, or Dropped -->
+Draft   <!-- Draft → Approved → InProgress → Done, or Dropped -->
 
 ## Story
 As a <role>, I want <action>, so that <benefit>.
@@ -91,15 +91,6 @@ NOT architecture.>
 ## Plan
 <!-- filled by /loop:plan — files, contracts, patterns, pitfalls -->
 
-## Dev Agent Record
-<!-- filled during EXECUTE -->
-- Model:
-- Completion notes:
-- File list:
-
-## QA Results
-<!-- filled by /bmad:qa -->
-
 ## Change Log
 - <date> — created (SM)
 ```
@@ -110,9 +101,9 @@ NOT architecture.>
   "Write the migration" is a task, not a story.
 - **Carry the PRD's `Token profile` verbatim into every story**, and pass it to
   every `story-writer` batch. A story never lowers it. It is the line
-  `/loop:orchestrate` Phase 0 inherits instead of defaulting to `economy`, the one
-  `/bmad:qa` means by "the story's token profile", and the one `/loop:ship` reads to
-  arm its security audit — a story that drops it disarms all three in silence.
+  `/loop:orchestrate` Phase 0 inherits instead of defaulting to `economy`, and the one
+  `/loop:ship` reads to arm its security audit — a story that drops it disarms both in
+  silence.
 - Every AC is observable — a reviewer must be able to prove it false.
 - Cover every PRD functional requirement; invent nothing beyond the PRD.
 - No architecture, no file paths, no repository signatures. If you feel the urge

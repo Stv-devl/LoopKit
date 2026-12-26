@@ -277,14 +277,14 @@ them, the comment hook refuses them.
   `.claude/skills/patterns/fastapi-architecture.md`
 - Tests → `.claude/skills/patterns/pytest-backend.md`
 - Full CRUD scaffold → `.claude/skills/templates/endpoint.md`
-- Auth: hashing, JWT, the identity dependency, reset flows →
-  `.claude/skills/patterns/fastapi-auth.md`
-- Settings, secrets, environment flags →
-  `.claude/skills/patterns/config-settings.md`
+- Auth, tokens, reset flows → `.claude/skills/patterns/fastapi-auth.md`
+- Settings, secrets, flags → `.claude/skills/patterns/config-settings.md`
 - File upload, storage, download, deletion →
   `.claude/skills/patterns/file-upload.md`
+- CORS, rate limit, logging, their order → `.claude/skills/patterns/middleware.md`
+- SSE streaming, job progress → `.claude/skills/patterns/sse-stream.md`
 - Document ingestion pipeline → `.claude/skills/patterns/rag-ingestion.md`
-- Retrieval + generation + SSE → `.claude/skills/patterns/rag-chat.md`
+- Retrieval + generation over documents → `.claude/skills/patterns/rag-chat.md`
 
 Rationale — the measured pytest behaviours and the scope argument:
 `.claude/guides/07-backend.md`.

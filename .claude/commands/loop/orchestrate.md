@@ -237,7 +237,8 @@ Shell discipline for the whole pass:
    (step 0 already ran it) and **stop**: no phase runs, `closable` already closed
    it; `shipped` → say the pass is closed and **stop**. Nothing completed is redone. A `plan.md` with no sibling handoff
    jumps to Phase 4; with one, the handoff decides.
-3. **FEATURE READY check**, if `docs/product/backlog.md` exists. Not listed → add
+3. **FEATURE READY check**. A story whose `Status` is `Draft`, `Done` or `Dropped` stops and asks, board or not: `Draft` has
+   not passed `/stories:review`, the two others are closed. Then, if `docs/product/backlog.md` exists: not listed → add
    the line as `READY` **at the end** of the table (`Entry artifact` = the path,
    `Pipeline` = `light` for a spec, `full` for a story, `BUG` for `debug.md`) and
    say so. `DRAFT` → stop and ask. `BLOCKED` → name its reason, stop if it still

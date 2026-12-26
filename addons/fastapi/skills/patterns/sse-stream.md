@@ -1,26 +1,9 @@
----
-description: Creates an SSE streaming endpoint (LLM tokens, job progress, live events)
-context: fork
-disable-model-invocation: true
-argument-hint: [stream, e.g. "RAG chat streaming" or "ingestion progress"]
----
+# SSE — Streaming events to the browser
 
-# SSE Stream Agent
-
-Creates a FastAPI Server-Sent Events endpoint.
-
-## Read first
-
-`.claude/skills/patterns/rag-chat.md` (Streaming section) ·
-`.claude/skills/patterns/fastapi-architecture.md`
-
-## Process
-
-1. **Parse**: what streams — LLM tokens, progress, events
-2. **Inspect**: existing SSE routes in `app/api/`, the streaming services, and
-   the client module in `app/core/`
-3. **Write** the route + the generator service
-4. **Test** with `curl -N` and with a unit test that collects the yielded events
+A FastAPI Server-Sent Events route: LLM tokens, job progress, live events. The
+route stays one line, the service yields the frames. A chat over documents uses
+the same envelope with more event types: `patterns/rag-chat.md`, when the project
+has it.
 
 ## Endpoint
 
@@ -63,7 +46,8 @@ async def stream(...) -> AsyncGenerator[str, None]:
     yield f"data: {json.dumps({'type': 'done'})}\n\n"
 ```
 
-Events of this shape, each `{"type": …}`, the envelope of `patterns/rag-chat.md`:
+Every event is `{"type": …}`, one envelope for the whole API, declared once and
+shared with the frontend:
 
 | `type`    | Payload key | When                                   |
 | --------- | ----------- | -------------------------------------- |
@@ -119,19 +103,15 @@ yield f"data: {json.dumps({'type': 'done', 'pct': 100})}\n\n"
   concurrency-safe, and it fails under load, not in dev
 - Isolation filtering happens in the service, not in the route
 - No `Any`
+- A stream through `BaseHTTPMiddleware` can break: `patterns/middleware.md`
 
 ## Checklist
 
 - [ ] `StreamingResponse` + `text/event-stream` + anti-buffering headers
 - [ ] Generator typed `AsyncGenerator[str, None]`
-- [ ] `data: {"type": …}\n\n` frames — the same envelope as
-      `patterns/rag-chat.md`, documented for the frontend
+- [ ] `data: {"type": …}\n\n` frames, documented for the frontend
 - [ ] Terminal event on success **and** on error, and no `yield` in a `finally`
 - [ ] Errors caught inside the generator
 - [ ] Persistence after completion
 - [ ] Auth dependency on the route
-- [ ] A test that collects the event sequence
-
-> Respects `.claude/rules/`.
-
-## Task: $ARGUMENTS
+- [ ] A test that collects the event sequence, and one `curl -N` by hand

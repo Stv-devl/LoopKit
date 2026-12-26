@@ -1,6 +1,6 @@
 # LoopKit
 
-One loop from idea to pull request for Claude Code — 31 commands, 14 subagents, 10
+One loop from idea to pull request for Claude Code — 28 commands, 14 subagents, 10
 declarative rules and 16 hooks that mechanically refuse what the rules forbid.
 Built for React + TypeScript; the backend is a parameter.
 
@@ -53,7 +53,9 @@ guarded like the root's, and the code generators allowed to redirect into a sour
 
 **Updating** an installed project is the same command: kit code is replaced (the
 run names the backup folder, or says `kit code: up to date`), other changed kit
-files land as `.new` beside your adapted copy, and `settings.json` merges (retired
+files land as `.new` beside your adapted copy, a kit prompt the kit no longer ships is
+backed up then removed (an addon's only when the run selects that addon; a file the kit
+cannot prove it installed stays), and `settings.json` merges (retired
 allows removed, deny list unioned in order). The narrow permissions (P1:
 `acceptEdits` plus exact git and gate allows) are applied (a `defaultMode` you
 already set wins), since the guard
@@ -167,7 +169,7 @@ twice per feature at most.
 .claude/hooks/      16 wired hooks + the status line + fixture suites
 .claude/scripts/    the /loop:small helpers, PR state, case hash, kit-apply, kit-track, kit-lint, kit-suites
 .claude/agents/     14 subagents
-.claude/commands/   31 slash commands — loop/, bmad/, audit/, refactor/, kit/…
+.claude/commands/   28 slash commands — loop/, bmad/, audit/, refactor/, kit/…
 .claude/skills/     patterns, templates, the e2e-playwright skill
 .claude/guides/     rationale + on-demand rules, never auto-loaded
 templates/          github/ (ci, deploy + publish targets, dependabot, CODEOWNERS) · lefthook.yml
