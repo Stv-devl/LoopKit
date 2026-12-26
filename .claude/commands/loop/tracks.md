@@ -46,12 +46,12 @@ Stories: the directory passed as argument, else the one named by
 two fields, not the whole file.
 
 **A candidate is a story whose `Status` is `Approved`, and only that.**
-`InProgress` and `Review` mean a session already has it; `Done` is finished;
+`InProgress` means a session already has it; `Done` is finished;
 `Dropped` was decided against and never comes back by a fork; `Draft` never
 passed its gate. Drop them before computing anything, and name what
 you dropped and why — the whole point of this command is that no two sessions
 receive the same story. A story built in the main tree shows `InProgress` there
-(`/loop:orchestrate` Phase 0 step 4, `/bmad:dev` step 2). A forked one shows it in its
+(`/loop:orchestrate` Phase 0 step 4). A forked one shows it in its
 track only: drop as in flight any candidate
 whose `.claude/worktrees/<track-slug>` is in `git worktree list`, whatever its `Status` reads here.
 

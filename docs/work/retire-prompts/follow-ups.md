@@ -1,0 +1,8 @@
+- [correctness] install.sh:222 — a manifest with CRLF line endings matches no path: the 13 files stay, silently and for good (fixed in this pass) (minor)
+- [correctness] docs/RATIONALE.md:361 — the tree still says 31 slash commands, and RP10 does not look at it (fixed in this pass) (minor)
+- [correctness] .claude/commands/loop/orchestrate.md:240 — without a board, a Dropped or Done story is rebuilt; /bmad:dev asked for any status but Approved (fixed in this pass) (minor)
+- [correctness] .claude/guides/review/correctness.md:122 — two rules lost: a criterion observable but untested is a finding (/bmad:qa), reuse the conftest fixtures (/backend:test) (fixed in this pass) (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:3400 — RP6 heading loop stays green on an empty list; RP7 checks the writers of InProgress and Done only (fixed in this pass) (minor)
+- [tests] .claude/hooks/test-install.sh:1720 — IN113 does not cover the manifest after a file is left behind a link (fixed in this pass) (minor)
+- [security] .claude/hooks/hook-guarded.sh:83 — open, was there before this pass: a kit-manifest with CRLF line endings matches no line, so no prompt counts as kit code and the write guard lets a project edit them; read from the code, not tested (minor)
+- [security] install.sh:991 — after an interrupted first install, the empty manifest reads as valid: the doctor says ok, and prompts already copied are writable until the rerun (minor)

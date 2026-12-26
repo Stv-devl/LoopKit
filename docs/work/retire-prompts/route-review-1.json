@@ -1,0 +1,123 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "M1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "data-integrity",
+      "path": "install.sh",
+      "line": 256,
+      "problem": "a run that stops after the first removal never names what it removed, and the error text says nothing was removed",
+      "scenario": "qa.md unreadable, or settings.json invalid: dev.md is backed up and removed, the run exits 1 with no word on it, and the next run does not name it either",
+      "regression": true,
+      "status": "new",
+      "closure": "every backup is made and compared before the first removal, and each removal prints its path and backup folder as it happens; IN116 (second entry cannot be backed up: nothing removed) and IN117 (invalid settings.json: the removed path and the folder are printed) pass"
+    },
+    {
+      "id": "M2",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "data-integrity",
+      "path": "install.sh",
+      "line": 221,
+      "problem": "a first install interrupted before the manifest is written looks like an old kit install",
+      "scenario": "a project that never had the kit owns commands/bmad/dev.md; the first run stops midway; the rerun removes the project's file",
+      "regression": true,
+      "status": "new",
+      "closure": "IN118: the same two-run sequence leaves the project's own dev.md in place, and IN107 still passes"
+    },
+    {
+      "id": "M3",
+      "severity": "Major",
+      "dimension": "security",
+      "class": "security",
+      "path": ".claude/agents/security-auditor.md",
+      "line": 154,
+      "problem": "the generic error response check moved to ### Errors, a section no surface of the auditor reads",
+      "scenario": "a critical ship audits data-exposure on a route returning str(exc): the checklist it reads no longer asks for it",
+      "regression": true,
+      "status": "new",
+      "closure": "the auditor's secrets and data-exposure row names Errors, and RP6 fails when it does not"
+    },
+    {
+      "id": "m1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "install.sh",
+      "line": 222,
+      "problem": "a manifest with CRLF line endings matches no path: the 13 files stay, silently and for good",
+      "scenario": "a checkout with core.autocrlf",
+      "regression": false,
+      "status": "new",
+      "closure": "a trailing CR is ignored when the manifest is read"
+    },
+    {
+      "id": "m2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/RATIONALE.md",
+      "line": 361,
+      "problem": "the tree still says 31 slash commands, and RP10 does not look at it",
+      "scenario": "a reader counts 28 on the next lines",
+      "regression": false,
+      "status": "new",
+      "closure": "28, checked by RP10"
+    },
+    {
+      "id": "m3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/commands/loop/orchestrate.md",
+      "line": 240,
+      "problem": "without a board, a Dropped or Done story is rebuilt; /bmad:dev asked for any status but Approved",
+      "scenario": "no backlog.md, /loop:orchestrate on a Dropped story",
+      "regression": false,
+      "status": "new",
+      "closure": "Draft, Done and Dropped all stop and ask"
+    },
+    {
+      "id": "m4",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/guides/review/correctness.md",
+      "line": 122,
+      "problem": "two rules lost: a criterion observable but untested is a finding (/bmad:qa), reuse the conftest fixtures (/backend:test)",
+      "scenario": "nothing states them any more",
+      "regression": false,
+      "status": "new",
+      "closure": "one line each at a destination"
+    },
+    {
+      "id": "m5",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 3400,
+      "problem": "RP6 heading loop stays green on an empty list; RP7 checks the writers of InProgress and Done only",
+      "scenario": "the auditor table anchor changes: zero checks, green",
+      "regression": false,
+      "status": "new",
+      "closure": "the loop fails on an empty list; one check per state"
+    },
+    {
+      "id": "m6",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-install.sh",
+      "line": 1720,
+      "problem": "IN113 does not cover the manifest after a file is left behind a link",
+      "scenario": "without RETIRED_DISOWNED the entry stays listed and every update names the file again",
+      "regression": false,
+      "status": "new",
+      "closure": "IN113 asserts the paths are unlisted and a second run is silent"
+    }
+  ]
+}

@@ -26,6 +26,7 @@
 # Le code du kit (hooks, scripts, lanceurs, et les prompts : agents, commands, skills, guides)
 # est remplacé par la version du kit, après une sauvegarde de chaque fichier qui diffère dans
 # .claude/kit-backup/<heure UTC>/. Les prompts livrés sont listés dans .claude/kit-manifest ;
+# un prompt que le kit ne livre plus est sauvegardé au même endroit, puis supprimé ;
 # les valeurs propres au projet vivent dans .claude/overlays/ et .claude/project.json. Tout
 # autre fichier existant n'est jamais remplacé : il écrit `<fichier>.new` à côté. Exception
 # volontaire : settings.json fusionne les hooks sélectionnés dans le fichier actif, faute
@@ -124,8 +125,7 @@ copy_file() {
 
 # copy_kit <source> <destination>
 # Le code du kit (hooks, scripts, lanceurs, prompts) appartient au kit : il est écrasé, jamais
-# laissé en .new. Un fichier qui diffère est d'abord sauvegardé, à son chemin relatif,
-# sous .claude/kit-backup/<heure UTC>/ (un dossier par run, créé seulement si besoin).
+# laissé en .new. Un fichier qui diffère est d'abord sauvegardé (backup_kit_file).
 copy_kit() {
     local src="$1" dst="$2" rel
     mkdir -p "$(dirname "$dst")"
@@ -136,11 +136,18 @@ copy_kit() {
     fi
     cmp -s "$src" "$dst" && return 0
     rel="${dst#"$TARGET"/}"
-    [[ -n "$KIT_BACKUP" ]] || KIT_BACKUP=".claude/kit-backup/$(date -u +%Y%m%dT%H%M%SZ)"
-    mkdir -p "$TARGET/$KIT_BACKUP/$(dirname "$rel")"
-    cp -p "$dst" "$TARGET/$KIT_BACKUP/$rel"
+    backup_kit_file "$rel"
     cp "$src" "$dst"
     KIT_OVERWRITTEN+=("$rel")
+}
+
+# backup_kit_file <chemin relatif> : le fichier du projet, copié à son chemin relatif sous
+# .claude/kit-backup/<heure UTC>/ (un dossier par run, créé seulement si besoin).
+backup_kit_file() {
+    local rel="$1"
+    [[ -n "$KIT_BACKUP" ]] || KIT_BACKUP=".claude/kit-backup/$(date -u +%Y%m%dT%H%M%SZ)"
+    mkdir -p "$TARGET/$KIT_BACKUP/$(dirname "$rel")"
+    cp -p "$TARGET/$rel" "$TARGET/$KIT_BACKUP/$rel"
 }
 
 # Prompts du kit : une seule source par destination, copiée une seule fois (une sauvegarde
@@ -171,6 +178,97 @@ addon_marker() {
         fastapi) echo ".claude/skills/patterns/FASTAPI-ADDON.md" ;;
         nextjs) echo ".claude/skills/patterns/NEXTJS-ADDON.md" ;;
     esac
+}
+
+# Prompts que le kit ne livre plus : « <origine> <chemin> », origine core ou fastapi. Jamais
+# un chemin encore livré (test-install.sh, IN112).
+RETIRED_PROMPTS=(
+    "core .claude/commands/bmad/dev.md"
+    "core .claude/commands/bmad/qa.md"
+    "core .claude/commands/refactor/types.md"
+    "fastapi .claude/commands/backend/audit.md"
+    "fastapi .claude/commands/backend/crud.md"
+    "fastapi .claude/commands/backend/deps-audit.md"
+    "fastapi .claude/commands/backend/endpoint.md"
+    "fastapi .claude/commands/backend/middleware.md"
+    "fastapi .claude/commands/backend/model.md"
+    "fastapi .claude/commands/backend/rag.md"
+    "fastapi .claude/commands/backend/service.md"
+    "fastapi .claude/commands/backend/sse-stream.md"
+    "fastapi .claude/commands/backend/test.md"
+)
+# Retirés par ce run ; laissés en place (« <chemin> : <raison> ») ; sortis du manifeste sans être
+# supprimés ; en attente d'un run --fastapi, à garder dans un manifeste neuf.
+RETIRED_DONE=()
+RETIRED_LEFT=()
+RETIRED_DISOWNED=()
+RETIRED_WAITING=()
+
+# in_target_link <chemin relatif> : vrai si le chemin, ou un dossier entre le projet et lui, est un lien.
+in_target_link() {
+    local path="$TARGET" part
+    local -a parts
+    IFS=/ read -r -a parts <<<"$1"
+    for part in "${parts[@]}"; do
+        path="$path/$part"
+        [[ ! -L "$path" ]] || return 0
+    done
+    return 1
+}
+
+# from_kit <origine> <chemin relatif> : la preuve que le kit a installé ce fichier. Le manifeste le
+# liste ; sans manifeste (installation plus ancienne), le kit, et l'addon, étaient là avant ce run.
+from_kit() {
+    if [[ -f "$TARGET/.claude/kit-manifest" ]]; then
+        # La ligne exacte, fin CRLF comprise (checkout avec core.autocrlf).
+        grep -Fxq -e "$2" -e "$2"$'\r' "$TARGET/.claude/kit-manifest"
+    elif [[ "$1" == core ]]; then
+        $KIT_WAS_HERE
+    else
+        $KIT_WAS_HERE && [[ " ${ADDONS_BEFORE[*]:-} " == *" $1 "* ]]
+    fi
+}
+
+# retire_prompts : avant toute copie, sauvegarde puis supprime les prompts que le kit ne livre plus.
+# Sans preuve, ou derrière un lien, le fichier reste. Les prompts d'un addon attendent un run qui
+# le choisit : sans lui, ce qui les remplace n'est pas copié.
+retire_prompts() {
+    local entry origin rel
+    local -a doomed=()
+    # Passe 1 : décider et sauvegarder. Tout échec arrête le run avant la moindre suppression.
+    for entry in "${RETIRED_PROMPTS[@]}"; do
+        origin="${entry%% *}"
+        rel="${entry#* }"
+        [[ -e "$TARGET/$rel" || -L "$TARGET/$rel" ]] || continue
+        if ! from_kit "$origin" "$rel"; then
+            [[ -f "$TARGET/.claude/kit-manifest" || "$origin" == fastapi && "$WITH_FASTAPI" == false ]] \
+                || RETIRED_LEFT+=("$rel : rien ne prouve que le kit l'a installé")
+            continue
+        fi
+        if [[ "$origin" == fastapi ]] && ! $WITH_FASTAPI; then
+            RETIRED_WAITING+=("$rel")
+            continue
+        fi
+        if in_target_link "$rel" || [[ ! -f "$TARGET/$rel" ]]; then
+            RETIRED_LEFT+=("$rel : lien symbolique, ou pas un fichier")
+            RETIRED_DISOWNED+=("$rel")
+            continue
+        fi
+        backup_kit_file "$rel"
+        if ! cmp -s "$TARGET/$rel" "$TARGET/$KIT_BACKUP/$rel"; then
+            echo "erreur: la sauvegarde de $rel diffère de l'original ; rien n'est supprimé." >&2
+            exit 1
+        fi
+        doomed+=("$rel")
+    done
+    [[ ${#doomed[@]} -gt 0 ]] || return 0
+    # Passe 2 : supprimer, en l'annonçant à mesure ; un run qui s'arrête plus loin l'a déjà dit.
+    echo "prompts retirés, supprimés à mesure ; ta copie est dans $KIT_BACKUP/ :"
+    for rel in "${doomed[@]}"; do
+        rm -f -- "$TARGET/$rel"
+        printf '  %s\n' "$rel"
+        RETIRED_DONE+=("$rel")
+    done
 }
 
 # resolve_prompt_winners : un prompt que livre aussi un addon, quand aucun addon choisi par ce
@@ -209,16 +307,22 @@ flush_prompts() {
 }
 
 # write_manifest : .claude/kit-manifest, trié, après les copies : les prompts de ce run, plus
-# les entrées d'un run précédent dont le fichier existe encore. Écrit d'un coup (tmp + mv).
+# les entrées d'un run précédent dont le fichier existe encore, sauf celles que retire_prompts a
+# laissées au projet ; et les prompts retirés qui attendent leur addon. Écrit d'un coup (tmp + mv).
 write_manifest() {
     local man="$TARGET/.claude/kit-manifest" tmp line
     tmp="$(mktemp "$TARGET/.claude/.kit-manifest.XXXXXX")"
     {
         printf '%s\n' "${PROMPT_RELS[@]}"
+        for line in "${RETIRED_WAITING[@]:-}"; do
+            [[ -z "$line" ]] || printf '%s\n' "$line"
+        done
         if [[ -f "$man" ]]; then
             while IFS= read -r line || [[ -n "$line" ]]; do
+                line="${line%$'\r'}"
                 [[ "$line" =~ ^\.claude/(agents|commands|skills|guides)/[A-Za-z0-9._/-]+$ ]] || continue
                 [[ "/$line/" == */../* || "/$line/" == */./* ]] && continue
+                [[ " ${RETIRED_DISOWNED[*]:-} " == *" $line "* ]] && continue
                 if [[ -f "$TARGET/$line" ]]; then printf '%s\n' "$line"; fi
             done <"$man"
         fi
@@ -879,6 +983,13 @@ ADDONS_BEFORE=()
 for a in supabase fastapi nextjs; do
     if [[ -e "$TARGET/$(addon_marker "$a")" ]]; then ADDONS_BEFORE+=("$a"); fi
 done
+retire_prompts
+# Première installation : un manifeste vide avant toute copie, pour qu'un run interrompu ne
+# passe jamais pour une installation ancienne, où la présence du kit suffit comme preuve.
+if ! $KIT_WAS_HERE && [[ ! -e "$TARGET/.claude/kit-manifest" && ! -L "$TARGET/.claude/kit-manifest" ]]; then
+    mkdir -p "$TARGET/.claude"
+    : >"$TARGET/.claude/kit-manifest"
+fi
 copy_tree "$KIT_DIR/.claude" "$TARGET/.claude"
 install_settings "$TARGET/.claude/settings.json" "$WITH_REACT_TS"
 if $WITH_REACT_TS; then
@@ -1036,6 +1147,22 @@ if [[ ${#KIT_CODE_LIST[@]} -gt 0 ]]; then
     echo
 else
     echo "kit code: up to date (aucun fichier du kit à remplacer)."
+    echo
+fi
+if [[ ${#RETIRED_DONE[@]} -gt 0 ]]; then
+    echo "prompts retirés : ${#RETIRED_DONE[@]} prompt(s) que le kit ne livre plus, supprimé(s) ; ta copie est dans $KIT_BACKUP/ :"
+    printf '  %s\n' "${RETIRED_DONE[@]}"
+    echo "  Pour garder ta version, reprends-la de la sauvegarde sous un autre nom."
+    for rel in "${RETIRED_DONE[@]}"; do
+        if [[ -e "$TARGET/.claude/overlays/${rel#.claude/}" ]]; then
+            echo "  Overlay gardé, plus lu par le kit : .claude/overlays/${rel#.claude/}"
+        fi
+    done
+    echo
+fi
+if [[ ${#RETIRED_LEFT[@]} -gt 0 ]]; then
+    echo "prompts retirés du kit mais laissés dans ton projet, à trier à la main :"
+    printf '  %s\n' "${RETIRED_LEFT[@]}"
     echo
 fi
 if [[ ${#PROMPT_KEPT[@]} -gt 0 ]]; then

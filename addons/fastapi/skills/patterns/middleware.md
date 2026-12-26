@@ -1,21 +1,8 @@
----
-description: Creates a FastAPI middleware (CORS, rate limiting, logging, timing, size limit)
-context: fork
-disable-model-invocation: true
-argument-hint: [middleware, e.g. "rate limiting" or "request logging"]
----
+# FastAPI middleware — CORS, logging, rate limit, size limit
 
-# Middleware Agent
-
-Creates and registers a FastAPI middleware.
-
-## Process
-
-1. **Inspect** `app/main.py` (what is already registered, in which order) and
-   `app/core/config.py`
-2. **Write** it in `app/core/middleware.py` (or a dedicated module if large)
-3. **Register** it in `main.py` at the right position
-4. **Verify** the order with a request that exercises every layer
+A middleware lives in `app/core/middleware.py` (its own module when large) and is
+registered in `app/main.py`. Read what is already registered, and in which order,
+before adding one.
 
 ## Shapes
 
@@ -127,12 +114,8 @@ SSE-heavy app, prefer pure ASGI middleware and test a stream through the stack.
 ## Checklist
 
 - [ ] In `core/middleware.py`, registered in `main.py`
-- [ ] Order verified (CORS first, logging last)
+- [ ] Order verified with a request that exercises every layer (CORS first, logging last)
 - [ ] CORS origins from settings
 - [ ] Rate limit keyed on identity, its process-local limitation stated
 - [ ] No secrets logged
 - [ ] Streaming routes still stream
-
-> Respects `.claude/rules/`.
-
-## Task: $ARGUMENTS

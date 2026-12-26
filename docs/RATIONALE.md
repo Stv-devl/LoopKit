@@ -74,8 +74,7 @@ test plan.
 **Complex** — several epics: `/bmad:pm` writes a PRD, `/bmad:sm` slices it into
 **functional** stories, `/stories:review` puts them through a gate,
 `/bmad:architect` builds the architecture on top. Then each story enters the same
-loop — `/bmad:dev` runs the build for one story and keeps its bookkeeping,
-`/bmad:qa` gates it and writes the verdict into the story file. `/bmad:flow`
+loop, through `/loop:orchestrate` and up to its pull request. `/bmad:flow`
 drives the whole chain end to end.
 
 > Stories come **before** the architecture. A badly sliced story is rewritten in
@@ -359,7 +358,7 @@ loopkit/
 │   ├── rules/                 # 10 rules, loaded at every session
 │   ├── guides/                # rationale + on-demand rules, never auto-loaded
 │   ├── agents/                # 14 subagents
-│   ├── commands/              # 31 slash commands
+│   ├── commands/              # 28 slash commands
 │   ├── hooks/                 # 16 wired guardrails, the status line, standalone tools
 │   ├── scripts/               # kit scripts (loop-pr-state, kit-track, small-*, kit-suites…)
 │   ├── overlays/              # a project's own additions to kit prompts
@@ -370,13 +369,13 @@ loopkit/
     └── fastapi/               # Python backend: rules, /backend:*, hooks
 ```
 
-**Commands** (31, the FastAPI addon's `/backend:*` not counted) — loop: `/loop:research` `/loop:interface` `/loop:plan`
+**Commands** (28, the FastAPI addon's `/backend:*` not counted) — loop: `/loop:research` `/loop:interface` `/loop:plan`
 `/loop:review` `/loop:ship` `/loop:orchestrate` · entries: `/loop:spec`,
-`/loop:small`, `/loop:debug`, `/loop:spike`, `/bmad:pm` `/bmad:sm` `/stories:review` `/bmad:architect` `/bmad:dev` `/bmad:qa`
+`/loop:small`, `/loop:debug`, `/loop:spike`, `/bmad:pm` `/bmad:sm` `/stories:review` `/bmad:architect`
 `/bmad:flow` · framing: `/loop:product` `/loop:design-system` · parallelism:
 `/loop:tracks` · out of the loop: `/database:migration` `/audit:security`
 `/audit:mutation` `/audit:part` `/refactor:split` `/refactor:clean`
-`/refactor:types` `/kit:doctor` `/kit:init` `/kit:recipe` · handover: `/handoff:codex`.
+`/kit:doctor` `/kit:init` `/kit:recipe` · handover: `/handoff:codex`.
 
 ## Addons, in full
 

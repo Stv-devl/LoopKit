@@ -14,6 +14,26 @@ services/ingestion/
 └── embedding.py       # chunks → vectors → vector store
 ```
 
+## Where a change lands
+
+Read the pipeline end to end before touching one step: the payload written at
+index time constrains every filter available at query time. Then change the one
+step that owns the request.
+
+| Ask | Lands in |
+| --- | -------- |
+| New file format, OCR, cleaning | `extraction.py` / `cleaning.py` |
+| Different splitting for a document type | `chunking.py` |
+| Different embedding model, batching, retries | `embedding.py` |
+| New metadata to filter or cite on | payload **and** the SQL chunk row **and** the search filters |
+
+A change spanning ingestion and retrieval means the payload changed, and existing
+points do not gain a field retroactively: backfill or re-ingest. A search
+filtering on a field half the corpus lacks silently returns half the corpus.
+
+Every file here is under `app/services/`, test-first and frozen: a step's test is
+seen failing before the step is written (`.claude/rules/07-backend.md`).
+
 ## Status machine
 
 The document row is the progress bar. Set it before the work, not after.
@@ -461,8 +481,8 @@ success and the failure test. Assert on:
 - status transitions, including `empty` and `error`
 - `chunk_count` matching the number of SQL rows
 - **`tenant_id` equal to the CALLER's tenant in every written payload** — never
-  merely "present". `rag.md` calls the payload filter "the entire barrier", and
-  a pipeline writing `payload["tenant_id"] = document.uploader_tenant` — the
+  merely "present". The vector store has no row-level security: the payload
+  filter is the entire barrier, and a pipeline writing `payload["tenant_id"] = document.uploader_tenant` — the
   wrong variable — satisfies a presence check completely. The only
   implementation change a presence check can fail is deleting or renaming the
   key: the change detector `05-testing.md` defines, on the one assertion the

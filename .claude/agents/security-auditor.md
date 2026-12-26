@@ -157,7 +157,7 @@ checklist, without running the command:
 | `authz` | Authorization, Isolation, Configuration |
 | `session` | Authentication |
 | `input-output` | Input, LLM-specific |
-| `secrets`, `data-exposure` | Configuration |
+| `secrets`, `data-exposure` | Configuration, Errors |
 | `supply-chain` | Dependencies |
 
 A Python backend without the addon is audited with the generic checks above, and

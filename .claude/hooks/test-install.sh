@@ -1580,4 +1580,238 @@ for in105_f in docs/research-cache/gsap.md docs/research-cache/motion.md; do
     [[ "$(cat "$IN105/$in105_f")" == 'my own notes' ]] || fail_in "IN105: the reinstall touched $in105_f"
 done
 
+# ---- retire-prompts: an update removes the kit prompts no longer shipped, after a backup.
+RET_CORE=(.claude/commands/bmad/dev.md .claude/commands/bmad/qa.md .claude/commands/refactor/types.md)
+RET_FASTAPI=()
+for ret_n in audit crud deps-audit endpoint middleware model rag service sse-stream test; do
+    RET_FASTAPI+=(".claude/commands/backend/$ret_n.md")
+done
+RET_ALL=("${RET_CORE[@]}" "${RET_FASTAPI[@]}")
+# ret_plant <target> <listed|unlisted> <rel>...: old copies in the target, in its manifest or not.
+ret_plant() {
+    local t="$1" mode="$2" rel
+    shift 2
+    for rel in "$@"; do
+        mkdir -p "$t/$(dirname "$rel")"
+        printf 'old text of %s\n' "$rel" >"$t/$rel"
+        if [[ "$mode" == listed ]] && ! grep -Fxq "$rel" "$t/.claude/kit-manifest"; then
+            printf '%s\n' "$rel" >>"$t/.claude/kit-manifest"
+        fi
+    done
+}
+# ret_gone <id> <target> <output> <rel>...: removed, backed up byte for byte, named, unlisted.
+ret_gone() {
+    local id="$1" t="$2" out="$3" rel bk
+    shift 3
+    for rel in "$@"; do
+        [[ ! -e "$t/$rel" ]] || fail_in "$id: $rel is still there"
+        bk=("$t"/.claude/kit-backup/*/"$rel")
+        [[ -f "${bk[0]}" ]] || fail_in "$id: $rel has no backup"
+        [[ "$(cat "${bk[0]}")" == "old text of $rel" ]] || fail_in "$id: the backup of $rel differs"
+        grep -Fq "$rel" <<<"$out" || fail_in "$id: the summary does not name $rel"
+        if grep -Fxq "$rel" "$t/.claude/kit-manifest"; then fail_in "$id: $rel is still listed"; fi
+    done
+    grep -Fq "$(basename "$(dirname "$t"/.claude/kit-backup/*/.claude)")" <<<"$out" || fail_in "$id: the backup folder is not named"
+}
+ret_kept() { # <id> <target> <rel>...
+    local id="$1" t="$2" rel
+    shift 2
+    for rel in "$@"; do
+        [[ "$(cat "$t/$rel")" == "old text of $rel" ]] || fail_in "$id: $rel was removed or changed"
+        [[ "$(in_backups_with "$t" "$rel")" -eq 0 ]] || fail_in "$id: $rel was backed up"
+    done
+}
+ret_silent() { if grep -Fq 'prompts retirés' <<<"$2"; then fail_in "$1: a retirement block with nothing retired"; fi; }
+
+# IN106 the manifest lists the 13 paths: --fastapi removes them all, one modified by the project included.
+IN106="$SCRATCH/in106"
+mkdir -p "$IN106"
+"$ROOT/install.sh" "$IN106" --fastapi --no-ci >/dev/null 2>&1
+ret_plant "$IN106" listed "${RET_ALL[@]}"
+IN106_OUT="$("$ROOT/install.sh" "$IN106" --fastapi --no-ci 2>&1)" || fail_in 'IN106: the update failed'
+ret_gone IN106 "$IN106" "$IN106_OUT" "${RET_ALL[@]}"
+
+# IN106, CRLF leg: a manifest checked out with CRLF endings still proves, and keeps its other entries.
+IN106C="$SCRATCH/in106c"
+mkdir -p "$IN106C"
+"$ROOT/install.sh" "$IN106C" --fastapi --no-ci >/dev/null 2>&1
+ret_plant "$IN106C" listed .claude/commands/bmad/dev.md
+sed -i 's/$/\r/' "$IN106C/.claude/kit-manifest"
+IN106C_OUT="$("$ROOT/install.sh" "$IN106C" --no-ci 2>&1)" || fail_in 'IN106: CRLF: the update failed'
+ret_gone 'IN106: CRLF' "$IN106C" "$IN106C_OUT" .claude/commands/bmad/dev.md
+grep -Fxq .claude/commands/backend/security.md "$IN106C/.claude/kit-manifest" \
+    || fail_in 'IN106: CRLF: an entry of the previous run left the manifest'
+
+# IN108 a second run removes and says nothing; a fresh install holds none of them.
+in108_before="$(find "$IN106/.claude/kit-backup" -mindepth 1 -maxdepth 1 | wc -l)"
+IN108_OUT="$("$ROOT/install.sh" "$IN106" --fastapi --no-ci 2>&1)" || fail_in 'IN108: the second run failed'
+ret_silent IN108 "$IN108_OUT"
+[[ "$(find "$IN106/.claude/kit-backup" -mindepth 1 -maxdepth 1 | wc -l)" -eq "$in108_before" ]] || fail_in 'IN108: a new backup folder'
+for in108_t in "$TARGET" "$IN56"; do
+    for rel in "${RET_ALL[@]}"; do
+        [[ ! -e "$in108_t/$rel" ]] || fail_in "IN108: a fresh install holds $rel"
+    done
+done
+
+# IN107 the same with no manifest and the FastAPI marker present.
+IN107="$SCRATCH/in107"
+mkdir -p "$IN107"
+"$ROOT/install.sh" "$IN107" --fastapi --no-ci >/dev/null 2>&1
+ret_plant "$IN107" unlisted "${RET_ALL[@]}"
+rm "$IN107/.claude/kit-manifest"
+IN107_OUT="$("$ROOT/install.sh" "$IN107" --fastapi --no-ci 2>&1)" || fail_in 'IN107: the update failed'
+ret_gone IN107 "$IN107" "$IN107_OUT" "${RET_ALL[@]}"
+
+# IN109 without --fastapi the addon's files stay, and stay listed; the core ones go.
+IN109="$SCRATCH/in109"
+mkdir -p "$IN109"
+"$ROOT/install.sh" "$IN109" --fastapi --no-ci >/dev/null 2>&1
+ret_plant "$IN109" listed "${RET_ALL[@]}"
+IN109_OUT="$("$ROOT/install.sh" "$IN109" --no-ci 2>&1)" || fail_in 'IN109: the update failed'
+ret_gone IN109 "$IN109" "$IN109_OUT" "${RET_CORE[@]}"
+ret_kept IN109 "$IN109" "${RET_FASTAPI[@]}"
+for rel in "${RET_FASTAPI[@]}"; do
+    grep -Fxq "$rel" "$IN109/.claude/kit-manifest" || fail_in "IN109: $rel left the manifest"
+done
+
+# IN110 a project's own file stays: another name, a retired name the manifest does not list, no marker.
+IN110="$SCRATCH/in110"
+mkdir -p "$IN110"
+"$ROOT/install.sh" "$IN110" --fastapi --no-ci >/dev/null 2>&1
+ret_plant "$IN110" unlisted .claude/commands/backend/mine.md .claude/commands/backend/crud.md .claude/commands/bmad/dev.md
+IN110_OUT="$("$ROOT/install.sh" "$IN110" --fastapi --no-ci 2>&1)" || fail_in 'IN110: the update failed'
+ret_kept IN110 "$IN110" .claude/commands/backend/mine.md .claude/commands/backend/crud.md .claude/commands/bmad/dev.md
+ret_silent IN110 "$IN110_OUT"
+IN110B="$SCRATCH/in110b"
+mkdir -p "$IN110B"
+"$ROOT/install.sh" "$IN110B" --no-ci >/dev/null 2>&1
+rm "$IN110B/.claude/kit-manifest"
+ret_plant "$IN110B" unlisted .claude/commands/backend/test.md
+IN110B_OUT="$("$ROOT/install.sh" "$IN110B" --fastapi --no-ci 2>&1)" || fail_in 'IN110: no marker: the update failed'
+ret_kept 'IN110: no marker' "$IN110B" .claude/commands/backend/test.md
+grep -Fq '.claude/commands/backend/test.md' <<<"$IN110B_OUT" || fail_in 'IN110: no marker: test.md is not named'
+if grep -Fxq .claude/commands/backend/test.md "$IN110B/.claude/kit-manifest"; then fail_in 'IN110: no marker: test.md is listed'; fi
+
+# IN111 the overlay of a retired prompt is kept and named, once.
+IN111="$SCRATCH/in111"
+in111_ov=.claude/overlays/commands/bmad/dev.md
+mkdir -p "$IN111"
+"$ROOT/install.sh" "$IN111" --no-ci >/dev/null 2>&1
+ret_plant "$IN111" listed .claude/commands/bmad/dev.md
+mkdir -p "$IN111/$(dirname "$in111_ov")"
+printf 'my rule\n' >"$IN111/$in111_ov"
+IN111_OUT="$("$ROOT/install.sh" "$IN111" --no-ci 2>&1)" || fail_in 'IN111: the update failed'
+ret_gone IN111 "$IN111" "$IN111_OUT" .claude/commands/bmad/dev.md
+grep -Fq "$in111_ov" <<<"$IN111_OUT" || fail_in 'IN111: the overlay is not named'
+IN111_OUT="$("$ROOT/install.sh" "$IN111" --no-ci 2>&1)" || fail_in 'IN111: the second run failed'
+ret_silent IN111 "$IN111_OUT"
+grep -Fxq 'my rule' "$IN111/$in111_ov" || fail_in 'IN111: the overlay changed'
+
+# IN112 the installer's list is these 13 paths, and the kit ships none of them.
+in112_list="$(sed -n '/^RETIRED_PROMPTS=(/,/^)/p' "$ROOT/install.sh" | grep -oE '\.claude/[^" ]+' | sort)"
+[[ "$in112_list" == "$(printf '%s\n' "${RET_ALL[@]}" | sort)" ]] || fail_in 'IN112: RETIRED_PROMPTS is not the 13 paths'
+while IFS= read -r rel; do
+    for in112_src in "$ROOT/$rel" "$ROOT"/addons/*/"${rel#.claude/}"; do
+        [[ ! -e "$in112_src" ]] || fail_in "IN112: $in112_src is shipped and retired"
+    done
+done <<<"$in112_list"
+
+# IN113 nothing is deleted through a link, at the file or at a parent folder.
+IN113="$SCRATCH/in113"
+in113_out="$SCRATCH/in113-outside"
+mkdir -p "$IN113" "$in113_out"
+"$ROOT/install.sh" "$IN113" --no-ci >/dev/null 2>&1
+ret_plant "$IN113" listed "${RET_CORE[@]}"
+mv "$IN113/.claude/commands/bmad" "$in113_out/bmad"
+ln -s "$in113_out/bmad" "$IN113/.claude/commands/bmad"
+mv "$IN113/.claude/commands/refactor/types.md" "$in113_out/types.md"
+ln -s "$in113_out/types.md" "$IN113/.claude/commands/refactor/types.md"
+IN113_OUT="$("$ROOT/install.sh" "$IN113" --no-ci 2>&1)" || fail_in 'IN113: the update failed'
+for in113_f in bmad/dev.md bmad/qa.md types.md; do
+    grep -Fq 'old text of' "$in113_out/$in113_f" || fail_in "IN113: the outside $in113_f was removed or changed"
+done
+[[ -L "$IN113/.claude/commands/refactor/types.md" ]] || fail_in 'IN113: the link was removed'
+for rel in "${RET_CORE[@]}"; do
+    grep -Fq "$rel" <<<"$IN113_OUT" || fail_in "IN113: $rel is not named as left"
+    if grep -Fxq "$rel" "$IN113/.claude/kit-manifest"; then fail_in "IN113: $rel is still listed"; fi
+done
+IN113_OUT="$("$ROOT/install.sh" "$IN113" --no-ci 2>&1)" || fail_in 'IN113: the second run failed'
+for rel in "${RET_CORE[@]}"; do
+    if grep -Fq "$rel" <<<"$IN113_OUT"; then fail_in "IN113: the second run names $rel again"; fi
+done
+
+# IN114 no manifest: a first update without --fastapi must not make the addon's files the project's own.
+IN114="$SCRATCH/in114"
+in114_rest=()
+for rel in "${RET_FASTAPI[@]}"; do
+    [[ "$rel" == */crud.md ]] || in114_rest+=("$rel")
+done
+mkdir -p "$IN114"
+"$ROOT/install.sh" "$IN114" --fastapi --no-ci >/dev/null 2>&1
+ret_plant "$IN114" unlisted "${in114_rest[@]}"
+rm -f "$IN114/.claude/kit-manifest" "$IN114/.claude/commands/backend/crud.md"
+"$ROOT/install.sh" "$IN114" --no-ci >/dev/null 2>&1 || fail_in 'IN114: the first update failed'
+ret_kept IN114 "$IN114" "${in114_rest[@]}"
+if grep -Fxq .claude/commands/backend/crud.md "$IN114/.claude/kit-manifest"; then fail_in 'IN114: an absent file is listed'; fi
+IN114_OUT="$("$ROOT/install.sh" "$IN114" --fastapi --no-ci 2>&1)" || fail_in 'IN114: the second update failed'
+ret_gone IN114 "$IN114" "$IN114_OUT" "${in114_rest[@]}"
+
+# IN115 a backup that cannot be written stops the install before the removal.
+IN115="$SCRATCH/in115"
+mkdir -p "$IN115"
+"$ROOT/install.sh" "$IN115" --no-ci >/dev/null 2>&1
+ret_plant "$IN115" listed .claude/commands/bmad/dev.md
+[[ ! -d "$IN115/.claude/kit-backup" ]] || rm -r "$IN115/.claude/kit-backup"
+printf 'not a folder\n' >"$IN115/.claude/kit-backup"
+if "$ROOT/install.sh" "$IN115" --no-ci >/dev/null 2>&1; then fail_in 'IN115: the install went on without a backup'; fi
+[[ "$(cat "$IN115/.claude/commands/bmad/dev.md")" == 'old text of .claude/commands/bmad/dev.md' ]] \
+    || fail_in 'IN115: dev.md was removed or changed'
+
+# IN116 the second file cannot be backed up: nothing at all is removed.
+if [[ "$(id -u)" -eq 0 ]]; then
+    echo 'IN116: skipped, root reads a mode 000 file.'
+else
+    IN116="$SCRATCH/in116"
+    mkdir -p "$IN116"
+    "$ROOT/install.sh" "$IN116" --no-ci >/dev/null 2>&1
+    ret_plant "$IN116" listed .claude/commands/bmad/dev.md .claude/commands/bmad/qa.md
+    chmod 000 "$IN116/.claude/commands/bmad/qa.md"
+    in116_rc=0
+    "$ROOT/install.sh" "$IN116" --no-ci >/dev/null 2>&1 || in116_rc=$?
+    chmod 644 "$IN116/.claude/commands/bmad/qa.md"
+    [[ "$in116_rc" -ne 0 ]] || fail_in 'IN116: the install went on without a backup'
+    for rel in .claude/commands/bmad/dev.md .claude/commands/bmad/qa.md; do
+        [[ -f "$IN116/$rel" && "$(cat "$IN116/$rel")" == "old text of $rel" ]] \
+            || fail_in "IN116: $rel was removed or changed"
+    done
+fi
+
+# IN117 a run that stops after the removal has already named what it removed, and where the copy is.
+IN117="$SCRATCH/in117"
+mkdir -p "$IN117"
+"$ROOT/install.sh" "$IN117" --no-ci >/dev/null 2>&1
+ret_plant "$IN117" listed .claude/commands/bmad/dev.md
+printf '{ not json\n' >"$IN117/.claude/settings.json"
+if IN117_OUT="$("$ROOT/install.sh" "$IN117" --no-ci 2>&1)"; then fail_in 'IN117: the install went on over an invalid settings.json'; fi
+# The run stops before write_manifest, so the line is still listed: not a ret_gone.
+[[ ! -e "$IN117/.claude/commands/bmad/dev.md" ]] || fail_in 'IN117: the run stopped before the retirement'
+in117_bk=("$IN117"/.claude/kit-backup/*/.claude/commands/bmad/dev.md)
+[[ -f "${in117_bk[0]}" ]] || fail_in 'IN117: dev.md has no backup'
+grep -Fq '.claude/commands/bmad/dev.md' <<<"$IN117_OUT" || fail_in 'IN117: the removed path is not named'
+grep -Fq "$(basename "${in117_bk[0]%/.claude/commands/bmad/dev.md}")" <<<"$IN117_OUT" \
+    || fail_in 'IN117: the backup folder is not named'
+
+# IN118 a first install that stops midway never reads as an old one: the project's own file stays.
+IN118="$SCRATCH/in118"
+in118_f=.claude/commands/bmad/dev.md
+mkdir -p "$IN118/docs"
+ret_plant "$IN118" unlisted "$in118_f"
+printf 'not a folder\n' >"$IN118/docs/research-cache"
+if "$ROOT/install.sh" "$IN118" --no-ci >/dev/null 2>&1; then fail_in 'IN118: the first run did not stop'; fi
+rm "$IN118/docs/research-cache"
+IN118_OUT="$("$ROOT/install.sh" "$IN118" --no-ci 2>&1)" || fail_in 'IN118: the second run failed'
+ret_kept IN118 "$IN118" "$in118_f"
+ret_silent IN118 "$IN118_OUT"
+if grep -Fxq "$in118_f" "$IN118/.claude/kit-manifest"; then fail_in "IN118: $in118_f is listed"; fi
+
 echo 'install fixtures: green.'

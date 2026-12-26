@@ -617,8 +617,11 @@ dans `.claude/kit-backup/<heure UTC>/` (un dossier par run, ignoré par git) ;
 l'installeur nomme ce dossier et les fichiers remplacés, ou dit
 `kit code: up to date`. Tes modifications d'un hook y restent : refais-les dans le
 dépôt du kit, puis relance `install.sh`. Supprime ces dossiers quand tu n'en as plus
-besoin. Tout le reste (`CLAUDE.md`, les règles, les commandes, les docs) part
-toujours en `.new` à fusionner. Les autorisations retirées sont retirées à chaque
+besoin. Les prompts du kit (`agents`, `commands`, `skills`, `guides`) suivent la même
+règle, et une commande que le kit ne livre plus est sauvegardée au même endroit puis
+supprimée : l'installeur la nomme. Celles d'un addon ne partent que si le run le choisit
+(`--fastapi`), et un fichier dont rien ne prouve qu'il vient du kit reste en place. Tout le
+reste (`CLAUDE.md`, les règles, les docs) part toujours en `.new` à fusionner. Les autorisations retirées sont retirées à chaque
 installation. Le kit ne livre plus aucun joker d'arguments pour ces
 runners : `Bash(pnpm build *)`, `Bash(pnpm test:run *)`,
 `Bash(pnpm test:coverage *)`, `Bash(pnpm lint *)`, `Bash(pnpm typecheck *)`,

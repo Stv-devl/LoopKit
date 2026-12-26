@@ -120,6 +120,10 @@ Read by a `reviewer` assigned `correctness` (`.claude/agents/reviewer.md`). Also
       where auth/CORS/rate-limit are applied, error shape. Section empty = no
       backend in this repo, so backend code in the diff is itself a finding.
 - [ ] The feature covers **all** the spec's acceptance criteria
+- [ ] An acceptance criterion that is not observable, or observable but untested, is a finding
+- [ ] **Nothing beyond the entry:** a change that no acceptance criterion and no plan line asks for is a
+      finding, even when it is good work: **Minor**, **Major** when it changes behaviour a user sees.
+      Work discovered on the way belongs in `follow-ups.md`, not in the diff.
 - [ ] **Relevancy and residue:** the diff still answers the entry need after its
       implementation choices, and leaves no obsolete branch, duplicate path,
       temporary diagnostic (`LOOPKIT_DEBUG`), dead export, or superseded file

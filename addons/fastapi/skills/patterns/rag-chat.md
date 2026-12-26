@@ -13,6 +13,21 @@ services/chat/
 services/search.py    # vector queries, merging, dedup, scoring
 ```
 
+## Where a change lands
+
+| Ask | Lands in |
+| --- | -------- |
+| Better recall, wrong chunks retrieved | `services/search.py` |
+| Rephrasing, pronoun resolution, intent flags | `services/chat/query_rewrite.py` |
+| Answer quality, tone, refusals, citations | `services/chat/prompts.py` |
+| Streaming, event shape, side extraction | `services/chat/stream.py` |
+
+"The answers are bad" is a retrieval question until proven otherwise: run
+`/backend:rag-audit` before writing a line of prompt. Every file here is under
+`app/services/`, test-first and frozen, `prompts.py` included: the import of a
+constant fails before it exists. A new field to filter on starts at index time:
+`patterns/rag-ingestion.md`.
+
 ## The turn, end to end
 
 ```python
@@ -285,7 +300,7 @@ Wire format — `data: {json}\n\n`, double newline mandatory. Event vocabulary,
 declared once and shared with the frontend:
 
 Every frame is `{"type": …}` — **one envelope, one parse branch on the client**.
-The same vocabulary as `/backend:sse-stream`; a second shape (a bare
+The same envelope as `patterns/sse-stream.md`; a second shape (a bare
 `[DONE]` sentinel, a `{"text": …}` frame) means the frontend carries two parsers
 forever and one of them rots.
 
@@ -319,7 +334,7 @@ Traps:
   `GeneratorExit` at its `yield`. Neither is caught by `except Exception`, and
   everything after — the `sources` frame, the assistant message, the token
   accounting — never runs. Cleanup goes in a `finally` with no `yield` and no
-  `await` (see `/backend:sse-stream`). If the turn must survive the disconnect,
+  `await` (see `patterns/sse-stream.md`). If the turn must survive the disconnect,
   hand the generation and its persistence to a task that does not live on the
   stream.
 - **The request's session outlives the stream from FastAPI 0.118 only.** Before

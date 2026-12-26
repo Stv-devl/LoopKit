@@ -423,10 +423,9 @@ TESTS_PY="$ROOT/.claude/guides/review/tests-python.md"
 grep -Fq '`## Gate` amendment' "$TESTS_PY"
 grep -Fq 'no assertion removed' "$TESTS_PY"
 grep -Fq 'case-insensitive' "$TESTS_PY"
-BACKEND_TEST="$ROOT/addons/fastapi/commands/backend/test.md"
+BACKEND_TEST="$ROOT/addons/fastapi/skills/patterns/pytest-backend.md"
 grep -Fq 'test_b<n>_{action}_{scenario}' "$BACKEND_TEST"
 grep -Fq 'next free `B` id' "$BACKEND_TEST"
-grep -Fq 'test_b<n>_' "$ROOT/addons/fastapi/commands/backend/service.md"
 if grep -Fq 'contract, stops.' "$ROOT/docs/RATIONALE.md"; then exit 1; fi
 grep -Fq 'append each further amendment' <<<"$gate_plan"
 grep -Fq 'no assertion removed' "$TESTS_GUIDE"
@@ -2727,7 +2726,7 @@ pk 'FA11 done at the level of the body' grep -Eq '^    yield sse\("done"\)' <<<"
 fa_cleanup="$(awk '{ sub(/#.*/, "") } /finally:/ { tail = ""; on = 1 } on { tail = tail $0 "\n" } END { printf "%s", tail }' <<<"$fa_chat_raw")"
 pk 'FA11 yield or await in a finally' fa_lacks_re "$fa_cleanup" '\b(yield|await)\b'
 # Stays: green before the change too.
-fa_sse="$(awk '/^```/ { code = !code; next } code' "$fa_dir/commands/backend/sse-stream.md")"
+fa_sse="$(awk '/^```/ { code = !code; next } code' "$fa_pat/sse-stream.md")"
 pk 'FA11 finally in sse-stream code' lacks_in "$fa_sse" 'finally:'
 pk 'FA11 persist from a finally' fa_absent 'persist from a `finally`'
 
@@ -3338,5 +3337,110 @@ pk 'CP15 route imports its page' cp_re "$(cp_block "$cp_pat/url-state.md" src/ro
 pk 'CP15 test file ignored by the route generator' has "$cp_pat/url-state.md" 'src/routes/app/-items.test.ts'
 pk 'CP15 copy without snippet comments' cp_flat_has "$cp_sk/project-rules/SKILL.md" 'drop the snippet comments'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'CP1-CP15: failing, see above' >&2; exit 1; }
+
+# RP1-RP10 (docs/work/retire-prompts/plan.md): the commands that duplicated the loop are gone, their own rules are not.
+rp_flat() { tr -s ' \n' '  ' <"$1"; echo; }
+rp_has() { local f="$1" t n; shift; t="$(rp_flat "$f")"; for n in "$@"; do has_in "$t" "$n" || { echo "  missing: $n" >&2; return 1; }; done; }
+rp_part() { section "$@" | tr -s ' \n' '  ' || true; }
+rp_shipped() { # every file a project or a reader gets; the suites and the installer's list aside
+    find "$ROOT/.claude" "$ROOT/addons" "$ROOT/templates" -type f \( -name '*.md' -o -name '*.py' -o -name '*.sh' -o -name '*.json' -o -name '*.yml' \) \
+        ! -name 'test-*' ! -name 'test_*' ! -path '*/worktrees/*' ! -path '*/kit-backup/*' ! -path '*/overlays/*' ! -name '.loop-record.json' ! -name 'settings.local.json'
+    printf '%s\n' "$ROOT/README.md" "$ROOT/CLAUDE.md" "$ROOT/AGENTS.md" "$ROOT/docs/Claude_Workflows.md" "$ROOT/docs/ADAPTATION.md" "$ROOT/docs/RATIONALE.md"
+}
+rp_absent() { # <regex>: in no shipped file
+    local hits
+    hits="$(rp_shipped | tr '\n' '\0' | xargs -0 grep -nE -- "$1" /dev/null || true)"
+    [[ -z "$hits" ]] || { printf '%s\n' "$hits" | cut -c1-200 >&2; return 1; }
+}
+rp_end='([^a-z-]|$)'
+for n in audit crud deps-audit endpoint middleware model rag service sse-stream test; do
+    pk "RP1 /backend:$n" rp_absent "/backend:$n$rp_end"
+    pk "RP1 commands/backend/$n.md" rp_absent "commands/backend/$n\.md"
+done
+for n in bmad:dev bmad:qa refactor:types; do pk "RP1 /$n" rp_absent "/$n$rp_end"; done
+for n in bmad/dev bmad/qa refactor/types; do pk "RP1 $n.md" rp_absent "$n\.md"; done
+
+# RP2 the stream and the middlewares are patterns, reachable, and usable without the rag-* files.
+rp_fa_readme="$ROOT/addons/fastapi/README.md"
+rp_rule="$ROOT/addons/fastapi/rules/07-backend.md"
+for n in sse-stream middleware; do
+    rp_f="$fa_pat/$n.md"
+    pk "RP2 $n is a pattern" grep -Eq '^# ' "$rp_f"
+    pk "RP2 $n has no frontmatter" test "$(head -1 "$rp_f" 2>/dev/null)" != '---'
+    pk "RP2 $n takes no argument" lacks "$rp_f" 'ARGUMENTS'
+    pk "RP2 $n routed" has "$rp_rule" "patterns/$n.md"
+    pk "RP2 $n in the README" has "$rp_fa_readme" "skills/patterns/$n.md"
+done
+rp_code="$(awk '/^```/ { code = !code; next } code' "$fa_pat/sse-stream.md" 2>/dev/null || true)"
+pk 'RP2 error then done' in_order "$rp_code" 'except Exception' "'type': 'error'" "'type': 'done'"
+pk 'RP2 no yield in a finally' rp_has "$fa_pat/sse-stream.md" 'Never `yield` from a `finally`' 'GeneratorExit' 'X-Accel-Buffering' "'type': 'progress'"
+pk 'RP2 CORS added last' in_order "$(awk '/^```/ { code = !code; next } code' "$fa_pat/middleware.md" 2>/dev/null || true)" \
+    'add_middleware(RequestLoggingMiddleware)' 'add_middleware(RateLimitMiddleware' 'add_middleware(CORSMiddleware, ...)'
+pk 'RP2 middleware caveats' rp_has "$fa_pat/middleware.md" 'per process' 'client-supplied' 'BaseHTTPMiddleware` also breaks streaming' 'fastapi-auth.md'
+rp_norag="$(rp_part "$rp_fa_readme" 'Not a RAG app?' '## Traps')"
+pk 'RP2 non-RAG line' in_order "$rp_norag" 'two `rag-*.md` patterns' '/backend:rag-audit'
+pk 'RP2 non-RAG line, old wording' lacks_in "$rp_norag" 'two `rag*` commands'
+
+# RP3-RP5 the rules of the deleted commands live in the template and the patterns.
+pk 'RP3 write order' in_order "$(rp_part "$fa_ep" '## Write order' '---')" 'models/' '__init__.py' 'schemas/' 'tests/services/' 'seen failing' \
+    'services/' 'api/' 'autogenerate' 'downgrade' 'tests/api/'
+pk 'RP4 model rules' rp_has "$fa_pat/fastapi-architecture.md" 'empty revision' '`back_populates`, never `backref`' 'never bare `String`' 'does not cover a filtered list'
+pk 'RP4 service package' rp_has "$fa_pat/fastapi-architecture.md" 'terminal state on every error path' 'never instantiated inline'
+rp_py="$fa_pat/pytest-backend.md"
+pk 'RP5 case tables' in_order "$(rp_part "$rp_py" '## What to cover' '## Conventions')" 'Validation | 422' 'Isolation |' 'Pagination |' 'Empty |' \
+    'raises `NotFoundError`' 'Edge cases |' 'External calls |'
+pk 'RP5 added case' rp_has "$rp_py" 'test_b<n>_{action}_{scenario}' 'next free `B` id' 'without opening the module'
+pk 'RP5 package pairing' rp_has "$rp_py" 'tests/services/export/test_pipeline.py' 'app/services/export/pipeline.py'
+pk 'RP5 rag index side' rp_has "$fa_pat/rag-ingestion.md" '## Where a change lands' '`chunking.py`' 'half the corpus' '429/503/timeout'
+pk 'RP5 rag query side' rp_has "$fa_pat/rag-chat.md" '## Where a change lands' '`services/search.py`' '/backend:rag-audit' 'falls back to the original question'
+
+# RP6 one security command: everything, one route, or the dependencies.
+rp_sec="$ROOT/addons/fastapi/commands/backend/security.md"
+pk 'RP6 scopes' rp_has "$rp_sec" 'one route or service' '`dependencies`' 'everything'
+pk 'RP6 from audit' rp_has "$rp_sec" '### Errors' '### Layering' '### Tests' 'not just GET' 'the same tenant-checked read' '## Not verified'
+pk 'RP6 from deps-audit' rp_has "$rp_sec" '`python-jose`' '`pycrypto`' '#### Licences' '#### Ghosts' '#### Maintenance' 'Never upgrade' 'pip list --outdated'
+rp_auditor="$ROOT/.claude/agents/security-auditor.md"
+rp_heads="$(section "$rp_auditor" '| Surface | Sections |' 'A Python backend without' \
+    | awk -F'|' 'NR > 2 && NF > 3 { print $3 }' | tr ',' '\n' | sed 's/^ *//; s/ *$//' | sed '/^$/d' | sort -u)" || rp_heads=''
+pk 'RP6 heading list not empty' test -n "$rp_heads"
+while IFS= read -r n; do [[ -z "$n" ]] || pk "RP6 heading $n" grep -Fxq "### $n" "$rp_sec"; done <<<"$rp_heads"
+pk 'RP6 data-exposure reads Errors' grep -Eq '^\|[^|]*`data-exposure`[^|]*\|[^|]*Errors' "$rp_auditor"
+pk 'RP6 rule budget' test "$(wc -l <"$rp_rule")" -le 290
+
+# RP7 a story has no state, and no section, that nothing writes.
+pk 'RP7 Dev Agent Record' rp_absent 'Dev Agent Record'
+pk 'RP7 QA Results' rp_absent 'QA Results'
+pk 'RP7 Review state' rp_absent '(InProgress`?/`?Review|InProgress → Review|`Review` (mean|↔)|and `Review`|Status` to `Review`|Status Review)'
+pk 'RP7 states' has "$ROOT/.claude/commands/bmad/sm.md" 'Draft → Approved → InProgress → Done, or Dropped'
+pk 'RP7 InProgress writer' has "$ROOT/.claude/commands/loop/orchestrate.md" '`Status` → `InProgress`'
+pk 'RP7 Done writer' grep -Eq 'Status.*Done' "$ROOT/.claude/commands/loop/ship.md"
+pk 'RP7 Draft writer' rp_has "$ROOT/.claude/commands/bmad/sm.md" 'All stories stay `Draft`'
+pk 'RP7 Approved writer' rp_has "$ROOT/.claude/commands/stories/review.md" 'drop at step 4** `Approved`'
+pk 'RP7 Dropped writer' rp_has "$ROOT/.claude/commands/stories/review.md" 'becomes `Dropped`'
+
+# RP8 what only /bmad:dev and /bmad:qa checked.
+rp_ready="$(rp_part "$ROOT/.claude/commands/loop/orchestrate.md" '3. **FEATURE READY check**' '4. **Take the entry**')"
+pk 'RP8 draft story' has_in "$rp_ready" 'A story whose `Status` is `Draft`, `Done` or `Dropped` stops and asks, board or not'
+pk 'RP8 untested criterion' rp_has "$ROOT/.claude/guides/review/correctness.md" 'not observable, or observable but untested, is a finding'
+pk 'RP8 fixtures reused' rp_has "$ROOT/addons/fastapi/skills/patterns/pytest-backend.md" 'Read `tests/conftest.py` first' 'never clone one'
+pk 'RP8 scope' rp_has "$ROOT/.claude/guides/review/correctness.md" '**Nothing beyond the entry:**' 'no acceptance criterion and no plan line asks for'
+
+# RP9 /refactor:split covers Python and the frozen layers.
+rp_split="$ROOT/.claude/commands/refactor/split.md"
+pk 'RP9 thresholds' rp_has "$rp_split" '02-architecture.md' '07-backend.md'
+pk 'RP9 Python' rp_has "$rp_split" '`__init__.py`' 'python -m pytest'
+pk 'RP9 frozen' rp_has "$rp_split" 'never edited, moved or renamed' 're-export' '.claude/.tdd-unfrozen' 'stop and report'
+
+# RP10 the counts written in the docs are the number of files.
+rp_core="$(find "$ROOT/.claude/commands" -name '*.md' | wc -l)"
+rp_back="$(find "$ROOT/addons/fastapi/commands/backend" -name '*.md' | wc -l)"
+rp_fork="$(grep -rlE '^context: fork' "$ROOT/addons/fastapi/commands" | wc -l)"
+pk 'RP10 README head' has "$ROOT/README.md" "$rp_core commands, 14 subagents"
+pk 'RP10 README tree' has "$ROOT/README.md" "$rp_core slash commands"
+pk 'RP10 RATIONALE' has "$ROOT/docs/RATIONALE.md" "**Commands** ($rp_core,"
+pk 'RP10 RATIONALE tree' has "$ROOT/docs/RATIONALE.md" "# $rp_core slash commands"
+pk 'RP10 backend' has "$ROOT/docs/Claude_Workflows.md" "$rp_back commandes \`/backend:*\`"
+pk 'RP10 forks' has "$rp_fa_readme" "which all $rp_fork addon commands carry"
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'RP1-RP10: failing, see above' >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'

@@ -81,9 +81,8 @@ retomber sur `economy`, et `/loop:ship` arme son `/audit:security` dessus. C'est
 seul moment où l'information est connue.
 
 **Le board et le `Status` de story disent la même chose, à deux endroits** :
-`READY` ↔ `Approved`, `IN LOOP` ↔ `InProgress`/`Review`, `SHIPPED` ↔ `Done`. Les
-deux sont posés ensemble, par `/loop:orchestrate` (Phase 0) ou par `/bmad:dev` (étape
-2) selon le chemin, et relus par `/loop:tracks` — qui ne forke **que** des stories
+`READY` ↔ `Approved`, `IN LOOP` ↔ `InProgress`, `SHIPPED` ↔ `Done`. Les
+deux sont posés ensemble par `/loop:orchestrate` (Phase 0) et relus par `/loop:tracks` — qui ne forke **que** des stories
 `Approved`. Une story en cours qui reste `Approved` est une story que `/loop:tracks`
 proposera à une deuxième session.
 
@@ -219,29 +218,11 @@ Le contexte technique (chemins, contrats, pièges) n'est pas recopié par le SM 
 c'est `/loop:plan` qui l'injecte dans la story, au moment où il est frais et sourcé
 par `/loop:research`.
 
-Statuts d'une story : `Draft → Approved → InProgress → Review → Done`, plus
+Statuts d'une story : `Draft → Approved → InProgress → Done`, plus
 `Dropped` (terminal, posé par `/stories:review`).
 
-### Story d'un trait, ou dev/QA séparés
-
-Deux façons de faire tourner une story `Approved` :
-
-```bash
-/loop:orchestrate docs/stories/<slug>/1.1.md   # d'un trait : boucle complète, ship inclus
-```
-
-```bash
-/bmad:dev docs/stories/<slug>/1.1.md      # boucle SANS ship → Status Review
-/bmad:qa  docs/stories/<slug>/1.1.md      # gate → PASS / CONCERNS / FAIL
-/loop:ship     docs/stories/<slug>/1.1.md      # seulement si PASS
-```
-
-La seconde te rend la main entre le code et le gate : sur `CONCERNS`/`FAIL`, tu
-reboucles `/bmad:dev` → `/bmad:qa` jusqu'au `PASS`. `/bmad:dev` tient aussi le
-carnet de bord de la story (Status, Dev Agent Record, Change Log).
-
-Prends `/loop:orchestrate` quand la story est balisée, la boucle dev/QA quand tu veux
-un point d'arrêt avant le commit.
+Une story `Approved` se construit d'une seule façon, `/loop:orchestrate`, jusqu'à la
+PR : ton contrôle se fait sur la PR, et c'est toi qui la merges.
 
 ---
 
@@ -528,9 +509,8 @@ boucle, jamais en gate.
 | `/audit:security`     | Ce qui est exposé **aujourd'hui**, sur tout le dépôt — pas sur un diff. Armé aussi par `/loop:ship` sur profil `critical` : un `security-auditor` sur les surfaces que le diff touche (aucun sinon) |
 | `/audit:mutation`     | Est-ce que les tests gelés **contraignent** le code, ou se contentent-ils de l'exécuter ? |
 | `/audit:part <nom>`   | Est-ce que **cette partie-là** (react-query, zustand, ci-cd, testing, forms, guardrails…) est cohérente, vraie et réellement appliquée ? Fan-out sur des fichiers disjoints, **réfutation obligatoire** de chaque constat, registre dans `docs/audits/<partie>.md`. Le premier passage est un échantillon ; tous les suivants sont un diff |
-| `/refactor:split`     | Un fichier dépasse son seuil (`.claude/rules/02-architecture.md`) |
+| `/refactor:split`     | Un fichier TypeScript ou Python dépasse son seuil (`02-architecture.md`, `07-backend.md`) |
 | `/refactor:clean`     | Code mort : exports, dépendances et variables inutilisés          |
-| `/refactor:types`     | Resserrer des types, éliminer un `any` résiduel                   |
 | `/kit:doctor`         | Les valeurs écrites deux fois (règle + copie appliquée) sont-elles encore d'accord ? Plus les chemins, hooks et commandes morts |
 | `/kit:init`           | Remplir un projet fraîchement installé : les valeurs du `CLAUDE.md` et de `.claude/project.json` (sections 1–14 de `ADAPTATION.md`) ; dans un projet installé, la proposition va dans `.claude/project.proposed.json`, que l'utilisateur applique |
 
@@ -558,7 +538,7 @@ boucle, mêmes agents, des règles et des commandes en plus :
 | Addon | Ce qu'il apporte |
 | ----- | ---------------- |
 | `addons/supabase/` | Règles stack + DB (RLS incluse), `/database:migration` version Supabase, patterns front (client, types générés, realtime, storage) et edge functions, plus le layer `_shared/` livré en code testé |
-| `addons/fastapi/` | Règles backend + DB (SQLAlchemy/Alembic), 13 commandes `/backend:*`, `/database:migration` version Alembic, patterns FastAPI (archi, auth, config, upload, pytest, RAG ingestion + retrieval + SSE), 6 hooks Python |
+| `addons/fastapi/` | Règles backend + DB (SQLAlchemy/Alembic), 3 commandes `/backend:*` d'audit, `/database:migration` version Alembic, patterns FastAPI (archi, auth, config, middlewares, SSE, upload, pytest, RAG ingestion + retrieval), 6 hooks Python |
 | `addons/nextjs/` | Règles stack, architecture et state pour Next.js App Router (`--nextjs`, install neuve, refusé avec `--supabase` ou `--fastapi`), patterns Server Components, Server Actions, Route Handlers, hydratation Query, hooks (frontière client, surface authz) et CI de Next (sans `deploy.yml`) |
 
 ```bash
@@ -587,10 +567,9 @@ est en `pnpm`, il ne teste rien sur un repo Python) et **`07-backend.md` dans
 `security.md`** (`tests-python.md` y renvoie déjà).
 Non câblé = installé mais muet.
 
-Côté boucle, rien ne change : `/loop:interface` se saute quand il n'y a pas d'UI, les
-commandes `/backend:*` sont ce qu'EXECUTE utilise pour construire, et les
-commandes d'audit (`/backend:audit`, `security`, `perf`, `rag-audit`) sont ce
-qu'un finding de `/loop:review` devient quand une dimension doit creuser.
+Côté boucle, rien ne change : `/loop:interface` se saute quand il n'y a pas d'UI,
+EXECUTE construit à partir des patterns de l'addon, et les commandes d'audit
+(`/backend:security`, `/backend:perf`, `/backend:rag-audit`) sont ce qu'un finding de `/loop:review` devient quand une dimension doit creuser.
 
 ## Ce qui tourne en parallèle
 

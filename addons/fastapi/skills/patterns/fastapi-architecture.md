@@ -79,7 +79,22 @@ async def update(
 A module of functions: callers write
 `from app.services import project as project_service`. No `fastapi` import. No
 status code. `tenant_id` is a parameter, never read from a global or a context
-var.
+var. An external client is reached through `core/{client}.py`, never instantiated
+inline: otherwise no test can isolate it.
+
+A process with several steps (a pipeline, a worker, an export) is a package:
+
+```
+services/{name}/
+├── __init__.py
+├── pipeline.py      # orchestrates, times each step, owns the status machine
+├── step_one.py
+└── step_two.py
+```
+
+The orchestrator owns error handling: it writes a terminal state on every error
+path, and never lets an exception escape without one. A job that dies leaving
+`processing` forever is the classic failure of this shape.
 
 ## Database (`core/database.py`, `models/base.py`)
 
@@ -145,7 +160,8 @@ class TimestampMixin:
 
 Every package under `app/` and `tests/` has an `__init__.py`: without them mypy
 and pytest fail on two modules of the same name. `app/models/__init__.py` imports
-every model, or the first insert raises `NoReferencedTableError`.
+every model, or the first insert raises `NoReferencedTableError`, and Alembic,
+which only sees imported models, generates an empty revision.
 
 ## Model (`models/`)
 
@@ -168,6 +184,12 @@ class Project(Base, TenantMixin, TimestampMixin):
     phase: Mapped[str | None] = mapped_column(String(10))
     status: Mapped[str] = mapped_column(String(20), default="active")
 ```
+
+- Both mixins on every business entity. The index `TenantMixin` puts on
+  `tenant_id` does not cover a filtered list: add the composite index
+  `(tenant_id, <filtered column>)`.
+- `String(N)` with a length, never bare `String`.
+- `back_populates`, never `backref`: both sides are declared and typed.
 
 ## Schema (`schemas/`)
 

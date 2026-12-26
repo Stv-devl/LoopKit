@@ -17,6 +17,21 @@ tests/
 alembic/versions/…          # generated, then read
 ```
 
+## Write order
+
+Each step reads the previous one:
+
+1. `models/{name}.py`, and its import in `models/__init__.py`
+2. `schemas/{name}.py`
+3. `tests/services/test_{name}.py`, seen failing: `app/services/` is test-first,
+   then frozen (`.claude/rules/07-backend.md`)
+4. `services/{name}.py`, just enough to pass
+5. `api/{name}.py`, and its registration in `api/router.py`
+6. `alembic revision --autogenerate -m "add {name} table"`, then read the file and
+   correct it (`.claude/rules/06-database.md`); `alembic upgrade head`, then
+   `alembic downgrade -1`, both work
+7. `tests/api/test_{name}.py`
+
 ---
 
 ## `models/{name}.py`

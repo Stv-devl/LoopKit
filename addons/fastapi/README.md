@@ -25,6 +25,9 @@ cp $KIT/hooks/*.py $KIT/hooks/*.sh        .claude/hooks/
 chmod +x .claude/hooks/*.sh .claude/hooks/*.py
 ```
 
+These copies never remove anything: `install.sh <project> --fastapi` is the route that also
+retires, after a backup, the commands the addon no longer ships.
+
 Two files **overwrite** their core counterpart: `rules/06-database.md`
 (Postgres + SQLAlchemy + Alembic) and `commands/database/migration.md`
 (Alembic revisions instead of hand-written `.sql` — the core version
@@ -80,8 +83,8 @@ in `07-backend.md` explains why the scope matters.
 > carrying this addon has **two** dependency trees, and `pnpm audit` says
 > nothing about the Python one. **Both run at `/loop:ship`, or the gate covers half
 > of what it claims**"), and on a backend-only repo it is the *only* CVE check
-> that would run at all. `/backend:deps-audit` exists — what was missing is its
-> place in the gate.
+> that would run at all. `/backend:security dependencies` digs deeper on
+> demand; it does not replace the gate.
 
 ### 3. `.claude/overlays/commands/loop/ship.md` → the `extra-gates` section
 
@@ -207,36 +210,24 @@ docstrings are refused, same rule as in TS, nothing extra to declare.
 
 | Command | What it does |
 | ------- | ------------ |
-| `/backend:endpoint` | One endpoint: schema + service + route + registration |
-| `/backend:crud` | Full CRUD: model → schema → service → routes → migration → tests |
-| `/backend:model` | SQLAlchemy model + Alembic revision, with the autogenerate traps |
-| `/backend:service` | A service or a multi-step pipeline, HTTP-free |
-| `/backend:test` | pytest tests for an endpoint or a service |
-| `/backend:sse-stream` | An SSE streaming route (LLM tokens, job progress) |
-| `/backend:middleware` | CORS, rate limit, logging, timing, size limit |
-| `/backend:rag` | Build or extend a RAG pipeline step |
-| `/backend:rag-audit` | Diagnose bad answers — backwards through the pipeline |
-| `/backend:audit` | Read-only audit of one route or service |
-| `/backend:security` | Whole-backend security audit, LLM section included |
+| `/backend:security` | Read-only security audit: the whole backend, one route or service, or the dependencies (CVEs, licences, ghosts) |
 | `/backend:perf` | N+1, sequential awaits, missing pagination, blocking sync calls |
-| `/backend:deps-audit` | CVEs, licences, dead and ghost dependencies |
+| `/backend:rag-audit` | Diagnose bad answers — backwards through the pipeline |
 | `/database:migration` | Alembic revision — overrides the kit's SQL-file version |
 | `/refactor:clean-python` | Dead Python code, minus the side-effect imports |
 
 They slot into the existing loop: `/loop:research` → `/loop:interface` (skip, no UI) →
-`/loop:plan` → EXECUTE → `/loop:review` → `/loop:ship`. The backend commands are the *build*
-tools EXECUTE reaches for; the audit ones are what `/loop:review` findings turn into
-when a dimension needs depth.
+`/loop:plan` → EXECUTE → `/loop:review` → `/loop:ship`. EXECUTE builds from the patterns
+and the template below, never from a command; the audit commands are what `/loop:review`
+findings turn into when a dimension needs depth.
 
-Two properties of `context: fork`, which all fifteen carry, are worth knowing
+Two properties of `context: fork`, which all 5 addon commands carry, are worth knowing
 before you run one:
 
 - **A forked skill runs in the background** (Claude Code v2.1.218+), so the turn
   that launched it does not wait, and *its edits land outside your session's
-  checkpoints — `/rewind` will not undo them*. On the commands that write six
-  files at once (`/backend:crud`, `/backend:endpoint`), add `background: false`
-  to the frontmatter if you would rather keep the result inline and undoable.
-- **The five audit commands use `agent: Explore`**, which skips `CLAUDE.md` to
+  checkpoints — `/rewind` will not undo them*.
+- **The three `/backend:*` audits use `agent: Explore`**, which skips `CLAUDE.md` to
   keep its context small. They therefore start with **none of `.claude/rules/`
   loaded** — which is why each one now opens by naming the rule files it must
   read. Delete that block and the audit judges your repo against a generic
@@ -255,6 +246,8 @@ before you run one:
 | `skills/patterns/config-settings.md` | Settings, required secrets, environment flags, startup checks |
 | `skills/patterns/file-upload.md` | Upload validation, storage layout, download, deletion, orphans |
 | `skills/patterns/pytest-backend.md` | conftest, fixtures, mocking, the isolation test |
+| `skills/patterns/middleware.md` | CORS, request logging, rate and size limits, registration order |
+| `skills/patterns/sse-stream.md` | SSE route and generator: tokens, job progress, end of stream |
 | `skills/patterns/rag-ingestion.md` | file → chunks → vectors, status machine, payload |
 | `skills/patterns/rag-chat.md` | rewrite → retrieve → context → stream, SSE contract |
 | `skills/templates/endpoint.md` | Full CRUD scaffold to copy |
@@ -262,7 +255,8 @@ before you run one:
 | `hooks/no-any-type-py.py` | Blocks `Any` hints in `.py` — tokenised, so docstrings and strings are exempt |
 | `hooks/ruff-on-save.sh` | `ruff format` + `ruff check` feedback |
 
-Not a RAG app? Delete the two `rag-*.md` patterns and the two `rag*` commands.
+Not a RAG app? Delete the two `rag-*.md` patterns and `/backend:rag-audit`; the SSE
+and middleware patterns stand on their own.
 A pattern describing a pipeline that does not exist is how an agent writes an
 import to nothing.
 
