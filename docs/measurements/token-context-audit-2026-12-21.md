@@ -27,11 +27,11 @@ Coche ce que tu retiens et indique l'ordre (1, 2, 3…).
 
 | Choix | # | Levier | Gain estimé |
 | --- | --- | --- | ---: |
-| [ ] | B1 + B2 + L1 | Redémarrage aux frontières de phase (premier conseillé côté coût) | 10-15 % |
+| [x] | B1 + B2 + L1 | Redémarrage aux frontières de phase — fusionné le 2026-12-27 (PR #71), gain à mesurer | 10-15 % |
 | [x] | L7 + B3 | Remettre la mesure d'aplomb — fait le 2026-12-27 | 0 % (outil) |
 | [ ] | L2 | GREEN test-first à `implementer`, en A/B | 4-8 % |
 | [ ] | L3 = C3 | Alléger les prompts `/loop:*` | 3-6 % (audit tokens), ~2-3 % (audit contexte) |
-| [ ] | C6 | Couper dans les règles, **avant C2** | jusqu'à ~3,5 % |
+| [x] | C6 | Couper dans les règles, **avant C2** — fusionné le 2026-12-27 (PR #72), gain à mesurer | jusqu'à ~3,5 % |
 | [ ] | C2 | Agents sans le bloc fixe | ~5 % |
 | [ ] | C5 | `07-backend.md` à la demande, et erreur sur les lignes `@` | ~1 % |
 | [ ] | L4 | Effort de la session découplé de `critical` | 2-4 % |

@@ -17,7 +17,7 @@
 | retire-prompts — an update removes the commands the kit dropped, with a backup; the duplicate /backend, /bmad:dev, /bmad:qa and /refactor:types commands go, their unique rules kept (pass 5a, docs/measurements/skills-audit-2026-12-21.md) | docs/specs/retire-prompts.md | light | SHIPPED | 2026-12-26 |
 | supabase-stack-minors — the Supabase stack rule agrees with the core one; the audit's remaining Minors and the security or data follow-ups of passes 1 to 4 are fixed (pass 5b, docs/measurements/skills-audit-2026-12-21.md) | docs/specs/supabase-stack-minors.md | light | SHIPPED | 2026-12-27 |
 | phase-boundary-restart — the loop continues in a fresh session at a phase boundary when the context is large, by itself under `./workflow.sh`; the fallback handoff keeps the token profile, running agents are not cut (levers B1, B2, L1, docs/measurements/token-context-audit-2026-12-21.md) | docs/specs/phase-boundary-restart.md | light | SHIPPED | 2026-12-27 |
-| slim-rules — every session and subagent loads shorter rules (FastAPI, Supabase database, testing, token budget, icons), with no obligation lost (lever C6, docs/measurements/token-context-audit-2026-12-21.md) | docs/specs/slim-rules.md | light | IN LOOP | — |
+| slim-rules — every session and subagent loads shorter rules (FastAPI, Supabase database, testing, token budget, icons), with no obligation lost (lever C6, docs/measurements/token-context-audit-2026-12-21.md) | docs/specs/slim-rules.md | light | SHIPPED | 2026-12-27 |
 
 States: DRAFT → READY → IN LOOP → SHIPPED, plus BLOCKED and DROPPED.
 The state machine in `.claude/commands/loop/product.md` is the only description of them.
