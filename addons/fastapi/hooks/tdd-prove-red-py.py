@@ -285,7 +285,7 @@ def main() -> None:
                 "not because of the behaviour under test. Not a single assertion ran, "
                 "so NO marker was recorded.\n\nFix the configuration, not the test: "
                 "`asyncio_mode = \"auto\"` under [tool.pytest.ini_options] "
-                "(`.claude/rules/07-backend.md`), and pytest-asyncio installed. Until "
+                "(`.claude/skills/patterns/pytest-backend.md`), and pytest-asyncio installed. Until "
                 "then every async service test fails this way and none of them proves "
                 "anything.\n\n%s" % (file_path, tail)
             )
@@ -304,7 +304,7 @@ def main() -> None:
                 "the behaviour under test — so NO marker was recorded. This is the "
                 "sys.path setup, not your test: run pytest as `python -m pytest`, or "
                 "add `pythonpath = [\".\"]` to [tool.pytest.ini_options] "
-                "(`.claude/rules/07-backend.md`).\n\n%s"
+                "(`.claude/skills/patterns/pytest-backend.md`).\n\n%s"
                 % (file_path, missing_modules[0], tail)
             )
 

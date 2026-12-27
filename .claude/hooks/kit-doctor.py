@@ -416,12 +416,15 @@ def check_coverage_holes() -> list[Finding]:
                    (".claude/skills/templates/tooling-config.md", actual))
 
 
-def check_token_thresholds() -> list[Finding]:
-    rule, status = read(".claude/rules/11-token-budget.md"), read(".claude/hooks/token-statusline.py")
-    if rule is None or status is None:
-        return skip("token-thresholds", "11-token-budget.md", "token-statusline.py")
+TOKEN_GUIDE = ".claude/guides/11-token-budget.md"
 
-    declared = {name: pct for name, pct in re.findall(r"`\.([a-z-]+)` at (\d+)%", rule)}
+
+def check_token_thresholds() -> list[Finding]:
+    guide, status = read(TOKEN_GUIDE), read(".claude/hooks/token-statusline.py")
+    if guide is None or status is None:
+        return skip("token-thresholds", TOKEN_GUIDE, "token-statusline.py")
+
+    declared = {name: pct for name, pct in re.findall(r"`\.([a-z-]+)` at (\d+)%", guide)}
 
     # Each marker is written inside the `if used >= N` block above its write_text.
     variables = {"token-delegate": "delegate", "token-warning": "warning", "token-stop-agents": "stop_agents", "restart-ready": "ready"}
@@ -438,11 +441,11 @@ def check_token_thresholds() -> list[Finding]:
 
     if not declared or not actual:
         return [Finding("token-thresholds", MISSING, "one side no longer parses — markers or thresholds moved")]
-    stated = re.search(r"`\.token-context` at (\d+) tokens", rule)
+    stated = re.search(r"`\.token-context` at (\d+) tokens", guide)
     enforced = re.search(r"^PHASE_RESTART_TOKENS = ([\d_]+)$", status, re.M)
     declared["token-context"] = f"{stated.group(1)} tokens" if stated else "not stated"
     actual["token-context"] = f"{enforced.group(1).replace('_', '')} tokens" if enforced else "not found"
-    return compare("token-thresholds", (".claude/rules/11-token-budget.md", declared),
+    return compare("token-thresholds", (TOKEN_GUIDE, declared),
                    (".claude/hooks/token-statusline.py", actual))
 
 
@@ -857,34 +860,58 @@ def check_workflow_names() -> list[Finding]:
     return [Finding("workflow-names", OK, f"{expected} ({len(referenced)} reference(s))")]
 
 
-def check_agent_models() -> list[Finding]:
-    """Every agent's `model:` is the tier `11-token-budget.md` assigns it.
+TIER_OVERLAY = ".claude/overlays/guides/11-token-budget.md"
+TIER_SLOT = "agent-tiers"
 
-    The rule is one table; the enforced copy is a `model:` line in each agent's
-    frontmatter, which nobody re-reads once the file exists. The failure is quiet
+
+def tier_rows(source: str, text: str) -> dict[str, tuple[str, str, list[str]]]:
+    """Agent name -> (declaring file, tier, the cells after the tier) for each tier table row.
+
+    The row's first cell is the tier, its LAST cell the agents. Only the last one:
+    the prose cell names an agent too, and reading it would assign that agent its
+    own row's tier by accident.
+    """
+    declared: dict[str, tuple[str, str, list[str]]] = {}
+    for line in text.splitlines():
+        row = re.match(r"\|\s*`([a-z][a-z0-9.-]+)`\s*\|(.*)\|\s*$", line)
+        if not row:
+            continue
+        cells = row.group(2).split("|")
+        for name in re.findall(r"`([a-z][a-z0-9-]+)`", cells[-1]):
+            declared[name] = (source, row.group(1), cells)
+    return declared
+
+
+def project_tiers() -> dict[str, tuple[str, str, list[str]]]:
+    """The rows of the project's own agents, from the guide's overlay slot; a section
+    that is absent or still holds its FILL note declares none."""
+    section = re.search(rf"^## {TIER_SLOT}\n(.*?)(?=^## |\Z)", read(TIER_OVERLAY) or "", re.M | re.S)
+    if not section or "FILL:" in section.group(1):
+        return {}
+    return tier_rows(TIER_OVERLAY, section.group(1))
+
+
+def check_agent_models() -> list[Finding]:
+    """Every agent's `model:` is the tier the `11-token-budget.md` guide assigns it.
+
+    The guide holds the kit's table and its overlay the project's own agents; where
+    both list an agent, the guide wins. The enforced copy is a `model:` line in each
+    agent's frontmatter, which nobody re-reads once the file exists. The failure is quiet
     and always in the same direction: a new agent is started by copying its
     nearest neighbour and inherits that neighbour's tier, so a **judge** ends up
     on the cheap model — the one case the rule was written to forbid. Nothing
     else in the kit compares the two.
     """
-    rule = read(".claude/rules/11-token-budget.md")
+    guide = read(TOKEN_GUIDE)
     agents_dir = ROOT / ".claude/agents"
-    if rule is None or not agents_dir.is_dir():
-        return skip("agent-models", "11-token-budget.md", ".claude/agents/")
+    if guide is None or not agents_dir.is_dir():
+        return skip("agent-models", TOKEN_GUIDE, ".claude/agents/")
 
-    # The tier table: the row's first cell is the tier, its LAST cell the agents.
-    # Only the last one — the prose cell names an agent too, and reading it would
-    # assign that agent its own row's tier by accident.
-    declared: dict[str, str] = {}
-    for line in rule.splitlines():
-        row = re.match(r"\|\s*`([a-z][a-z0-9.-]+)`\s*\|(.*)\|\s*$", line)
-        if not row:
-            continue
-        for name in re.findall(r"`([a-z][a-z0-9-]+)`", row.group(2).split("|")[-1]):
-            declared[name] = row.group(1)
-    if not declared:
+    kit = tier_rows(TOKEN_GUIDE, guide)
+    if not kit:
         return [Finding("agent-models", MISSING,
-                        "the model-tier table no longer parses in 11-token-budget.md")]
+                        f"the model-tier table no longer parses in {TOKEN_GUIDE}")]
+    declared = {**project_tiers(), **kit}
 
     actual: dict[str, str] = {}
     for path in sorted(agents_dir.glob("*.md")):
@@ -892,27 +919,27 @@ def check_agent_models() -> list[Finding]:
         actual[path.stem] = found.group(1) if found else "(no model: line)"
 
     findings: list[Finding] = []
-    wrong = [(name, declared[name], tier) for name, tier in sorted(actual.items())
-             if name in declared and declared[name] != tier]
+    wrong = [(name, *declared[name][:2], tier) for name, tier in sorted(actual.items())
+             if name in declared and declared[name][1] != tier]
     if wrong:
         findings.append(Finding("agent-models", DIVERGENCE,
-                                f"{len(wrong)} agent(s) run on a tier the rule does not assign them",
-                                [f"{name}: .claude/rules/11-token-budget.md → {want}   |   "
-                                 f".claude/agents/{name}.md → {got}" for name, want, got in wrong]))
+                                f"{len(wrong)} agent(s) run on a tier their row does not assign them",
+                                [f"{name}: {source} → {want}   |   .claude/agents/{name}.md → {got}"
+                                 for name, source, want, got in wrong]))
 
     untiered = sorted(set(actual) - set(declared))
     if untiered:
+        home = TOKEN_GUIDE if is_kit_source() else f"{TIER_OVERLAY}, section `## {TIER_SLOT}`, its FILL note removed"
         findings.append(Finding("agent-models", MISSING,
                                 f"{len(untiered)} agent(s) the tier table does not cover",
-                                [f"{name}   (runs on {actual[name]} — add its row to "
-                                 f"11-token-budget.md, or say there why it is exempt)"
+                                [f"{name}   (runs on {actual[name]} — add its row to {home})"
                                  for name in untiered]))
 
     ghosts = sorted(set(declared) - set(actual))
     if ghosts:
         findings.append(Finding("agent-models", MISSING,
                                 f"{len(ghosts)} agent(s) given a tier with no file behind them",
-                                [f"{name}   (11-token-budget.md assigns {declared[name]})"
+                                [f"{name}   ({declared[name][0]} assigns {declared[name][1]})"
                                  for name in ghosts]))
 
     if not findings:
@@ -930,22 +957,17 @@ def check_agent_efforts() -> list[Finding]:
     words (a gate's effort is set at the call, by profile) meaning the agent
     carries none: a fixed effort on a gate would override the call.
     """
-    rule = read(".claude/rules/11-token-budget.md")
+    guide = read(TOKEN_GUIDE)
     agents_dir = ROOT / ".claude/agents"
-    if rule is None or not agents_dir.is_dir() or not re.search(r"^\|[^\n]*\bEffort\b", rule, re.M):
-        return skip("agent-efforts", "an Effort column in 11-token-budget.md", ".claude/agents/")
+    if guide is None or not agents_dir.is_dir() or not re.search(r"^\|[^\n]*\bEffort\b", guide, re.M):
+        return skip("agent-efforts", f"an Effort column in {TOKEN_GUIDE}", ".claude/agents/")
 
-    declared: dict[str, str | None] = {}
-    for line in rule.splitlines():
-        row = re.match(r"\|\s*`([a-z][a-z0-9.-]+)`\s*\|(.*)\|\s*$", line)
-        if not row:
-            continue
-        cells = row.group(2).split("|")
+    declared: dict[str, tuple[str, str | None]] = {}
+    for name, (source, _, cells) in {**project_tiers(), **tier_rows(TOKEN_GUIDE, guide)}.items():
         if len(cells) < 3:
             continue
         level = re.search(r"`([a-z]+)`", cells[-2])
-        for name in re.findall(r"`([a-z][a-z0-9-]+)`", cells[-1]):
-            declared[name] = level.group(1) if level else None
+        declared[name] = (source, level.group(1) if level else None)
 
     wrong: list[str] = []
     for path in sorted(agents_dir.glob("*.md")):
@@ -953,12 +975,13 @@ def check_agent_efforts() -> list[Finding]:
             continue
         found = re.search(r"^effort:\s*(\S+)\s*$", path.read_text(encoding="utf-8"), re.M)
         got = found.group(1) if found else None
-        if got != declared[path.stem]:
-            wrong.append(f"{path.stem}: .claude/rules/11-token-budget.md → {declared[path.stem] or 'none (set at the call)'}"
+        source, want = declared[path.stem]
+        if got != want:
+            wrong.append(f"{path.stem}: {source} → {want or 'none (set at the call)'}"
                          f"   |   .claude/agents/{path.stem}.md → {got or 'none'}")
     if wrong:
         return [Finding("agent-efforts", DIVERGENCE,
-                        f"{len(wrong)} agent(s) carry an effort the rule does not give them", wrong)]
+                        f"{len(wrong)} agent(s) carry an effort their row does not give them", wrong)]
     return [Finding("agent-efforts", OK, f"{len(declared)} agents match the Effort column")]
 
 
@@ -1472,8 +1495,14 @@ def check_settled_ledger() -> list[Finding]:
     return [Finding("settled-ledger", OK, f"{rows} row(s), cold, no rule copy")]
 
 
+RETIRED_RULES = {"09-icons.md": "CLAUDE.md, Non-negotiables"}
+
+
 def check_rules_loaded() -> list[Finding]:
     """The `@` lines in CLAUDE.md are the loader. Nothing else walks rules/.
+
+    RETIRED_RULES names the rules the kit no longer ships and where their line
+    went; install.sh holds the same list, change both together.
 
     There is no SessionStart hook in this kit: Claude Code reads CLAUDE.md and
     the files it imports. A rule dropped into `.claude/rules/` without an `@`
@@ -1489,6 +1518,12 @@ def check_rules_loaded() -> list[Finding]:
 
     findings = []
     for orphan in sorted(on_disk - imported):
+        where = RETIRED_RULES.get(Path(orphan).name)
+        if where:
+            findings.append(Finding("rules-loaded", MISSING,
+                                    f"{orphan} is retired by the kit, its line belongs in {where}: "
+                                    "check it is there, with what you changed, before deleting the file"))
+            continue
         findings.append(Finding("rules-loaded", MISSING,
                                 f"{orphan} is on disk and never loaded — add its @ line to CLAUDE.md"))
     for ghost in sorted(imported - on_disk):

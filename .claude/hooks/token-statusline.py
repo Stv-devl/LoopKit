@@ -61,7 +61,7 @@ def write_context(project: Path, session: object, tokens: object) -> None:
 
     `restart: yes` means a phase boundary continues in a fresh session. The
     threshold is the enforced copy of `.token-context` in
-    .claude/rules/11-token-budget.md; kit-doctor compares the two.
+    .claude/guides/11-token-budget.md; kit-doctor compares the two.
     """
     path = marker(project, ".token-context")
     if not isinstance(tokens, int) or isinstance(tokens, bool) or tokens <= 0:

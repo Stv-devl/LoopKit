@@ -6,7 +6,7 @@
 # Purpose: Once written and validated at the /loop:plan gate, a test file of the three
 #          test-first layers is immutable for the rest of the feature. The
 #          implementation bends to the test, never the reverse.
-#          Scope + rationale: .claude/rules/05-testing.md ("Test-first").
+#          Scope + rationale: .claude/rules/05-testing.md ("Test-first cycle").
 #
 # Creating the file is always allowed (that IS the RED phase). Only editing an
 # existing one is blocked.

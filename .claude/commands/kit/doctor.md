@@ -57,7 +57,7 @@ Exit 0 = no divergence. Exit 1 = at least one.
 | `shared-dirs` | `02-architecture.md`'s **Forbidden** list, plus `CLAUDE.md` | `data_client.shared_dirs` in `.claude/project.json`. One line per copy; the reviewer checklist reads the project.json list and restates neither it nor its count; the "Allowed from anywhere" list of `02-architecture.md` stays manual |
 | `coverage-floor` | `05-testing.md`, lines/functions/branches | `thresholds` in `templates/tooling-config.md` |
 | `coverage-holes` | `05-testing.md`, "three wiring files and only three" | the coverage `exclude` array in `tooling-config.md` |
-| `token-thresholds` | `11-token-budget.md`, the context markers in percent and `.token-context` in tokens | the `used >=` blocks and `PHASE_RESTART_TOKENS` in `token-statusline.py` |
+| `token-thresholds` | `guides/11-token-budget.md`, the context markers in percent and `.token-context` in tokens | the `used >=` blocks and `PHASE_RESTART_TOKENS` in `token-statusline.py` |
 | `tdd-layers` | — | `tdd_layers` in `.claude/project.json`, `TEST_FIRST`, the `mutate` globs of `/audit:mutation` |
 | `gate-allowlist` | the `pnpm` calls in `/loop:ship`'s gate fence | `permissions.allow` in `settings.json` |
 | `ci-scripts` | `00-project.md`, the command fence | the `run:` lines of `.github/workflows/ci.yml` |
@@ -65,8 +65,8 @@ Exit 0 = no divergence. Exit 1 = at least one.
 | `worktree-kit` | `.claude/` itself is not gitignored, so a loop worktree carries the kit | `git check-ignore -q .claude/hooks/probe` with nothing tracked under `.claude/hooks` (the probe `/loop:tracks`, `/loop:orchestrate` and the git hook share); names the ignoring line and the kit-local fork, `kit-track.py fork <slug>` |
 | `audit-flags` | the `pnpm audit` line of `/loop:ship`'s gate fence | the same line in `00-project.md` and `ci.yml`, all `--prod --audit-level=high` (dev CVEs are reported apart) |
 | `workflow-names` | `ci.yml`'s `name:` | the `workflow_run` trigger and `--workflow=` of `deploy.yml` |
-| `agent-models` | `11-token-budget.md`, the model-tier table | the `model:` line of every `.claude/agents/*.md` |
-| `agent-efforts` | `11-token-budget.md`, the Effort column | the `effort:` line of every `.claude/agents/*.md`; a gate carries none, its effort is set at the call |
+| `agent-models` | `guides/11-token-budget.md`, the model-tier table, plus the `agent-tiers` section of its overlay for the project's own agents (the guide wins) | the `model:` line of every `.claude/agents/*.md` |
+| `agent-efforts` | the Effort column of the same rows | the `effort:` line of every `.claude/agents/*.md`; a gate carries none, its effort is set at the call |
 | `env-suffixes` | the `Read(!.env.<suffix>)` entries of `settings.json` | the env template suffixes of `.claude/project.json`, which the hooks let through |
 | `test-command` | `00-project.md`, the command fence | the run-once test command of `.claude/project.json`; a difference is `INFO`, a project may run one file with another command |
 | `settled-ledger` | `01-stack.md` names `docs/research-cache/settled.md` | that no rule file, core or addon, grew a dated table back |
@@ -83,9 +83,10 @@ has the gap back.
 
 `agent-models` reports three different things, and only the first is a
 divergence: an agent whose `model:` contradicts its row; an agent **no row
-covers** (add the row, or say in the rule why it is exempt — an agent nobody
-priced is the gap the tier rule exists for); and a row naming an agent that has
-no file. It reads the row's **last** cell only — the prose cell names an agent
+covers** (add the row: a project's own agent goes in `## agent-tiers` of
+`.claude/overlays/guides/11-token-budget.md`, also where a row of an adapted
+`11-token-budget.md` rule moves to; an agent nobody priced is the gap the tier
+rule exists for); and a row naming an agent that has no file. It reads the row's **last** cell only — the prose cell names an agent
 too, and reading it would price that agent by accident. The direction of the
 failure is always the same: a new agent is started by copying its nearest
 neighbour, inherits that neighbour's tier, and a **judge** ends up on the cheap
@@ -112,7 +113,9 @@ checks and one number:
 - `rules-loaded` — the `@` lines of `CLAUDE.md` are the **loader**, not an index:
   there is no `SessionStart` hook, and nothing walks `.claude/rules/` on its own.
   A rule on disk with no `@` line never reaches a session, and until this check
-  existed nothing said so — a guardrail everyone believes is on.
+  existed nothing said so — a guardrail everyone believes is on. A rule the kit
+  retired (`RETIRED_RULES` in `kit-doctor.py`) is reported as such instead: carry
+  over what the project changed, then delete the file.
 - `rules-budget` — every loaded file declares `<!-- budget: N lines -->` on its
   first line and stays under it. `OVER` is a **decision**, not a defect: raise
   the number in the same commit and say what it bought, or move the overflow.

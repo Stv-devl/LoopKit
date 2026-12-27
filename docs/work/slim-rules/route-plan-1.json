@@ -1,0 +1,15 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {"id": "F1", "severity": "Major", "claim": "criterion 3 has a case for 07-backend.md only: no case checks that 05, 11 and both 06 rules name the file that received their text", "p1_class": "a", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "a case fails when any cut rule does not name by path each file that received its text; the Supabase rule keeps db query and its fallback, and names the command", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F2", "severity": "Major", "claim": "token-statusline.py and pytest-backend.md still attribute moved text to the rule that lost it, and no case sees it", "p1_class": "a", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "token-statusline.py is in Files, the pytest-backend.md sentence is a named edit, and a case fails when a kit file attributes the thresholds, the tier table or the coverage config to the old rule", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F3", "severity": "Minor", "claim": "docs/RATIONALE.md states the session floor figures", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F4", "severity": "Minor", "claim": "the FastAPI README and guide attribute to 05-testing.md statements it does not hold", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F5", "severity": "Minor", "claim": "the snapshot ask cites 05-testing.md for a sentence the plan drops", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F6", "severity": "Minor", "claim": "the vigilance line on hook-less obligations is wider than the moves the spec asks for", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F7", "severity": "Minor", "claim": "CLAUDE.md is at its 140-line budget and the plan does not say where the icon line fits", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F8", "severity": "Minor", "claim": "the icon hook would name a CLAUDE.md line an unmerged project does not have", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F9", "severity": "Minor", "claim": "SR13 omits several hook-less bans of 07-backend.md", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

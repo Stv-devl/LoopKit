@@ -1,0 +1,110 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "C1", "severity": "Major", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/kit-doctor.py", "line": 419,
+      "problem": "the tier table is now read only in a kit-owned guide, so an installed project cannot give its own agent a tier",
+      "scenario": "an installed project with .claude/agents/my-auditor.md gets MISSING agent-models and exit 1 on every run; the guide the message names is denied to edits and overwritten by the next install.sh; agent-efforts no longer compares a row the project had in its rule 11",
+      "regression": true, "status": "new",
+      "closure": "installed-project fixture with a project agent: no overlay row gives MISSING naming .claude/overlays/guides/11-token-budget.md; a matching row in its agent-tiers section makes agent-models and agent-efforts ok; a row that differs on model then on effort is a DIVERGENCE naming the overlay; an overlay row for a kit agent does not override the guide"
+    },
+    {
+      "id": "D1", "severity": "Major", "dimension": "db", "class": "data-integrity",
+      "path": "addons/supabase/rules/06-database.md", "line": 60,
+      "problem": "supabase db query defaults to the local database and runs any SQL, under a read-only title",
+      "scenario": "/loop:research sends an explorer that reads only this rule: it counts seed rows on the local stack and reports them as the live state",
+      "regression": true, "status": "new",
+      "closure": "the line carries --linked and says SELECT only, and SR15 pins supabase db query --linked"
+    },
+    {
+      "id": "D2", "severity": "Minor", "dimension": "db", "class": "security",
+      "path": "addons/supabase/rules/06-database.md", "line": 62,
+      "problem": "supabase db advisors defaults to local: an inspection run misses RLS drift on the real project",
+      "scenario": "the advisors report is clean on the local schema while the linked project has a table without RLS",
+      "regression": false, "status": "new",
+      "closure": "the inspection line carries --linked"
+    },
+    {
+      "id": "D3", "severity": "Minor", "dimension": "db", "class": "maintainability",
+      "path": "addons/supabase/rules/06-database.md", "line": 61,
+      "problem": "inspect db table-sizes, index-sizes and unused-indexes are deprecated in favour of table-stats and index-stats",
+      "scenario": "an explorer runs a subcommand the CLI help no longer lists",
+      "regression": false, "status": "new",
+      "closure": "the block names table-stats, index-stats, bloat, locks, calls, outliers only, and SR15 follows"
+    },
+    {
+      "id": "D4", "severity": "Minor", "dimension": "db", "class": "maintainability",
+      "path": "addons/fastapi/skills/templates/endpoint.md", "line": 30,
+      "problem": "sends the reader to rule 06 for what to correct in a generated revision, but the list is now only in /database:migration",
+      "scenario": "an author scaffolding a CRUD finds 'read it' and not what to look for",
+      "regression": true, "status": "new",
+      "closure": "the line names /database:migration, What autogenerate gets wrong"
+    },
+    {
+      "id": "S1", "severity": "Minor", "dimension": "security", "class": "maintainability",
+      "path": ".claude/hooks/prevent-destructive-commands.sh", "line": 518,
+      "problem": "the Python deny text cites rule 07 for .tdd-unfrozen, which it no longer names; orchestrate.md cites rule 07 for the -py hooks, now in the guide",
+      "scenario": "an agent blocked on a frozen Python test opens rule 07 and finds nothing about the exception list",
+      "regression": true, "status": "new",
+      "closure": "the deny text cites 05-testing.md and orchestrate.md cites guides/07-backend.md"
+    },
+    {
+      "id": "S2", "severity": "Minor", "dimension": "security", "class": "maintainability",
+      "path": ".claude/hooks/no-forbidden-icons.sh", "line": 64,
+      "problem": "the emoji deny sends the reader to forbidden_icons, which lists component names and no emoji",
+      "scenario": "an agent blocked on an emoji in a markdown file finds no emoji in that list",
+      "regression": true, "status": "new",
+      "closure": "the emoji message cites no source that lacks emojis"
+    },
+    {
+      "id": "C2", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/kit-doctor.py", "line": 1504,
+      "problem": "the retired-rule message says the line is now in CLAUDE.md without checking it",
+      "scenario": "a user who dropped the @ line but did not merge CLAUDE.md.new deletes the file and loses the ban, and the doctor goes quiet",
+      "regression": true, "status": "new",
+      "closure": "the message says where the line belongs and asks to check it is there before deleting"
+    },
+    {
+      "id": "C3", "severity": "Minor", "dimension": "correctness", "class": "maintainability",
+      "path": "addons/fastapi/hooks/tdd-freeze-tests-py.py", "line": 219,
+      "problem": "three citations credit a rule with text it does not hold: this line, rag-ingestion.md:497 and english-comments.py:90",
+      "scenario": "a reader follows the pointer and finds nothing",
+      "regression": true, "status": "new",
+      "closure": "they name patterns/pytest-backend.md, guides/05-testing.md and guides/11-token-budget.md"
+    },
+    {
+      "id": "C4", "severity": "Minor", "dimension": "correctness", "class": "maintainability",
+      "path": ".claude/guides/05-testing.md", "line": 15,
+      "problem": "the guide still explains snapshots as an exclusion from the ordering while the rule bans them",
+      "scenario": "a reader takes a snapshot in a test-first layer as tolerated",
+      "regression": true, "status": "new",
+      "closure": "the guide says snapshots are banned in these layers and keeps one exclusion"
+    },
+    {
+      "id": "T1", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-rules-floor.sh", "line": 81,
+      "problem": "the second half of SR20 tests bash substitution and cannot fail",
+      "scenario": "a broken check still passes its own proof",
+      "regression": true, "status": "new",
+      "closure": "the real check runs on a copy with one phrase deleted and is seen failing"
+    },
+    {
+      "id": "T2", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 4359,
+      "problem": "SR10 does not read a citation written with an arrow, as in refactor/split.md:18",
+      "scenario": "renaming File size thresholds breaks /refactor:split and SR10 stays green",
+      "regression": true, "status": "new",
+      "closure": "SR10 fails when that heading is renamed"
+    },
+    {
+      "id": "T3", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-kit-doctor.sh", "line": 178,
+      "problem": "no case for a guide present whose tier table does not parse",
+      "scenario": "a reformatted table makes the check silent and no suite says so",
+      "regression": true, "status": "new",
+      "closure": "a case expects MISSING agent-models naming the guide"
+    }
+  ]
+}

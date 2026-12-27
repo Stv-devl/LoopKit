@@ -150,8 +150,8 @@ about the project.
 | File | Role |
 | --- | --- |
 | `rules/01-stack.md` | Stack + data-client table, prefilled for Supabase, API keys |
-| `rules/06-database.md` | Provider, schema workflow, migration rules, **Authorization/RLS**, CLI |
-| `commands/database/migration.md` | `/database:migration`, Supabase flavour |
+| `rules/06-database.md` | Provider, schema workflow, migration rules, **Authorization/RLS**, inspection commands |
+| `commands/database/migration.md` | `/database:migration`, Supabase flavour, local stack and CLI notes |
 | `functions/_shared/**` | Working infra layer + its tests |
 | `functions/deno.json` | Import map and test tasks |
 | `skills/patterns/rls.md` | Policy shape, roles, `SECURITY DEFINER`, views, testing |

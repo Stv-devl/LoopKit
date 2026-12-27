@@ -28,7 +28,7 @@ Each step reads the previous one:
 4. `services/{name}.py`, just enough to pass
 5. `api/{name}.py`, and its registration in `api/router.py`
 6. `alembic revision --autogenerate -m "add {name} table"`, then read the file and
-   correct it (`.claude/rules/06-database.md`); `alembic upgrade head`, then
+   correct it (`/database:migration`, "What autogenerate gets wrong"); `alembic upgrade head`, then
    `alembic downgrade -1`, both work
 7. `tests/api/test_{name}.py`
 

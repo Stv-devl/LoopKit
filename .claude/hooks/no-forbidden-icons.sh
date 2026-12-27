@@ -4,7 +4,7 @@
 # Hook: no-forbidden-icons
 # Event: PreToolUse (Write|Edit)
 # Purpose: Block forbidden icons/emojis (stars, rockets, lightning).
-#          See .claude/rules/09-icons.md
+#          See `forbidden_icons` in .claude/project.json
 #
 
 set -e
@@ -61,7 +61,7 @@ deny() {
 if echo "$CONTENT" | LC_ALL=C grep -qF \
     -e $'\xe2\xad\x90' -e $'\xe2\x9c\xa8' -e $'\xf0\x9f\x8c\x9f' -e $'\xf0\x9f\x92\xab' \
     -e $'\xf0\x9f\x8c\xa0' -e $'\xf0\x9f\x9a\x80' -e $'\xe2\x9a\xa1' -e $'\xf0\x9f\x8c\xa9'; then
-    deny "Forbidden icon/emoji detected (star, rocket or lightning). See .claude/rules/09-icons.md.\n\nUse words for emphasis, not decorative emoji."
+    deny "Forbidden icon/emoji detected (star, rocket or lightning).\n\nUse words for emphasis, not decorative emoji."
 fi
 
 # 2) Icon-component check — only in JS/TS source files. The component names come from
@@ -71,11 +71,11 @@ if [[ "$FILE_PATH" =~ \.(ts|tsx|js|jsx)$ ]]; then
     ICONS="${CWK_CFG_ICONS_ERE:-$CWK_NEVER_RE}"
     # JSX usage: <Star ... />, <Zap>, </Rocket>
     if echo "$CONTENT" | grep -qE "</?(${ICONS})\\b"; then
-        deny "Forbidden icon component used in JSX (star/rocket/lightning). See .claude/rules/09-icons.md.\n\nPick a neutral, descriptive icon from the lib already in use."
+        deny "Forbidden icon component used in JSX (star/rocket/lightning). See forbidden_icons in .claude/project.json.\n\nPick a neutral, descriptive icon from the lib already in use."
     fi
     # Named import of a forbidden icon (line mentioning lucide / heroicons)
     if echo "$CONTENT" | grep -E '(lucide-react|heroicons)' | grep -qE "\\b(${ICONS})\\b"; then
-        deny "Forbidden icon imported (star/rocket/lightning). See .claude/rules/09-icons.md.\n\nPick a neutral, descriptive icon from the lib already in use."
+        deny "Forbidden icon imported (star/rocket/lightning). See forbidden_icons in .claude/project.json.\n\nPick a neutral, descriptive icon from the lib already in use."
     fi
 fi
 

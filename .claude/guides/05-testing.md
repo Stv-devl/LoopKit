@@ -12,11 +12,23 @@ On a component it costs ten times more, for a contract still moving between
 `/loop:interface` and `/loop:review`. The ordering rule is priced, not doctrinal: it is
 applied where it is cheap and where the contract is already settled by `/loop:plan`.
 
-The two exclusions follow the same logic. A snapshot is written *from* the
-output, so ordering one first is incoherent. `src/lib/result.ts` and
-`src/lib/errors.ts` are copied verbatim from `templates/lib-core.md`, which ships
-their test file — TDD against a copy-paste is theatre. Neither exclusion touches
-the coverage floor, which still applies in full.
+Snapshots are banned in these layers: a snapshot is written *from* the output, so
+it can specify nothing. The one exclusion from the ordering is `src/lib/result.ts`
+and `src/lib/errors.ts`, copied verbatim from `templates/lib-core.md`, which ships
+their test file — TDD against a copy-paste is theatre. It does not touch the
+coverage floor, which still applies in full.
+
+## Matcher and freeze details
+
+The hooks match a filename boundary, anywhere in the tree: bare or prefixed
+`utils`, `mapper`, `repository`, `services`. `microservices.ts` does not match.
+Foreign toolchains use their own cycle (Python: the FastAPI addon's trio).
+
+On a frozen file, allowed: a byte-identical re-save, or a pure new case outside
+existing bodies with its own assertion. Denied: rewriting an assertion or a title,
+deleting, inserting inside a case, control flow that skips it, shadowing the module
+under test. A correction is a plan-level exception recorded in
+`.claude/.tdd-unfrozen`. The deny texts of `tdd-freeze-tests.sh` are the full list.
 
 ## Why the freeze needs the isolation, and vice versa
 
@@ -68,9 +80,9 @@ and it is why the audit is never a gate: it produces work, not a verdict.
 
 ## The excuses, in full
 
-`05-testing.md` lists the seven sentences and one line each. The rebuttals live
-here because they are an argument, not a trap — by the time you need them, you
-already know the rule and you are looking for permission to leave it.
+The seven sentences and their rebuttals live here, not in the rule, because they
+are an argument, not a trap — by the time you need them, you already know the rule
+and you are looking for permission to leave it.
 
 The shape they all share: each one is **locally reasonable**. None of them is
 laziness, which is why "be more disciplined" has never worked on any of them.

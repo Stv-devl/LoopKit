@@ -384,6 +384,10 @@ par valeur. Ici : `components` et `strings` (feedback), `names` (guards) — les
 de composants et de helpers du projet. Un agent qui ne trouve pas `<State>` en
 invente un — et c'est un composant de plus à maintenir, né d'un fichier périmé.
 
+Un agent que ton projet ajoute reçoit son palier au même endroit : une ligne de
+tableau dans la section `agent-tiers` de `.claude/overlays/guides/11-token-budget.md`,
+au format du tableau « Model tiers » du guide ; `/kit:doctor` la compare à son frontmatter.
+
 ## 10. `.claude/overlays/skills/e2e-playwright/SKILL.md` → `backend-case`
 
 Sections `drivers`, `harness` et `backend-case` de cet overlay. `backend-case` est la
@@ -398,11 +402,15 @@ de **muter des données** (absente, l'agent s'arrête et demande). Trois cas, un
 
 Dans le doute, tu es dans le troisième cas.
 
-## 11. `.claude/rules/09-icons.md`
+## 11. L'interdiction d'icônes → `CLAUDE.md`, « Non-negotiables »
 
-Liste d'interdits maison (étoile, fusée, éclair), doublée par `forbidden_icons`
-dans `.claude/project.json`, que lit `no-forbidden-icons.sh`. À garder, modifier
-ou vider — mais les deux ensemble, jamais l'un sans l'autre.
+Liste d'interdits maison (étoile, fusée, éclair) : une ligne de `CLAUDE.md`,
+doublée par `forbidden_icons` dans `.claude/project.json`, que lit
+`no-forbidden-icons.sh`. À garder, modifier ou vider — mais les deux ensemble,
+jamais l'un sans l'autre.
+
+Projet installé avant ce changement : l'ancienne règle d'icônes reste en place,
+`install.sh` nomme le fichier et les deux retouches à faire.
 
 ## 12. `.claude/overlays/guides/10-worktrees.md` → `foundations`
 

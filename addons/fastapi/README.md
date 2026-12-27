@@ -76,14 +76,13 @@ in addopts, the two-pass `scripts/test-all.sh` of `patterns/pytest-backend.md`),
 `mypy app` or `pyright` (typecheck), `ruff check .` (lint), **`uv audit --frozen
 --no-dev` (dependency audit)**, `docker build` (build), `uvicorn --reload` (dev). A gate
 cannot invent a script that does not exist. If a format command is added
-alongside these, write `ruff format app/`, never `ruff format .` — the warning
-in `07-backend.md` explains why the scope matters.
+alongside these, write `ruff format app/`, never `ruff format .` — `guides/07-backend.md`
+("Command notes") explains why the scope matters.
 
 > **Six, not five — the dependency audit is the one that used to be dropped
-> here.** `07-backend.md` states it in the same breath as the others ("a repo
-> carrying this addon has **two** dependency trees, and `pnpm audit` says
-> nothing about the Python one. **Both run at `/loop:ship`, or the gate covers half
-> of what it claims**"), and on a backend-only repo it is the *only* CVE check
+> here.** `07-backend.md` lists it with the others: a repo carrying this addon has
+> **two** dependency trees, `pnpm audit` says nothing about the Python one, and both
+> are audited at `/loop:ship`. On a backend-only repo it is the *only* CVE check
 > that would run at all. `/backend:security dependencies` digs deeper on
 > demand; it does not replace the gate.
 
@@ -153,15 +152,9 @@ the isolation key · async everywhere. Details in
 
 ### 6. `.claude/rules/05-testing.md` → nothing to do
 
-It already points here. `05-testing.md` carries the block that says it describes
-the TypeScript cycle, that a repo with this addon has a Python twin, and that
-`07-backend.md` is the only copy of what differs. It also names what does **not**
-change and is therefore not repeated on the backend side: the ordering inside a
-file, "the test name is the spec", "assert the behaviour, not the call", and the
-single `.claude/.tdd-unfrozen` shared by both cycles.
-
-This used to be a manual edit, which put the one line tying the two cycles
-together in the list of things nobody does.
+`05-testing.md` states the principle for both cycles: a real RED, the freeze, "assert
+the behaviour, not the call", the single `.claude/.tdd-unfrozen`. `07-backend.md` is
+the only copy of what differs on Python, and both are loaded.
 
 ### 7. `.claude/project.json` → the `fastapi` block
 
@@ -239,9 +232,9 @@ before you run one:
 | File | Role |
 | ---- | ---- |
 | `rules/07-backend.md` | Layers, non-negotiables, commands, size thresholds |
-| `guides/07-backend.md` | The rationale: three measured pytest behaviours, the scope argument, why the floor is a review criterion. Copied to `.claude/guides/`, **never loaded at startup** |
-| `rules/06-database.md` | Postgres + SQLAlchemy + Alembic, autogenerate traps |
-| `commands/database/migration.md` | Alembic flavour of `/database:migration` |
+| `guides/07-backend.md` | Command notes, the three TDD hooks, and the rationale: three measured pytest behaviours, the scope argument, why the floor is a review criterion. Copied to `.claude/guides/`, **never loaded at startup** |
+| `rules/06-database.md` | Postgres + SQLAlchemy + Alembic, conventions, isolation, inspection |
+| `commands/database/migration.md` | Alembic flavour of `/database:migration`, autogenerate traps |
 | `skills/patterns/fastapi-architecture.md` | Endpoint/service/model/schema shapes, isolation, background work |
 | `skills/patterns/fastapi-auth.md` | Hashing, JWT access/refresh, the identity dependency, reset flows |
 | `skills/patterns/config-settings.md` | Settings, required secrets, environment flags, startup checks |

@@ -1864,4 +1864,65 @@ ret_kept IN118 "$IN118" "$in118_f"
 ret_silent IN118 "$IN118_OUT"
 if grep -Fxq "$in118_f" "$IN118/.claude/kit-manifest"; then fail_in "IN118: $in118_f is listed"; fi
 
+# SR16 (slim-rules) a fresh install of each profile loads only rules that exist, all of them, and holds
+# every text that left a rule. The five installs are independent: they run side by side.
+sr_rules_match() { # <project>: the @ lines of CLAUDE.md and the rules on disk are the same list
+    diff <(grep -oE '@\.claude/rules/[A-Za-z0-9.-]+\.md' "$1/CLAUDE.md" | sed 's/^@//' | sort -u) \
+        <(cd "$1" && find .claude/rules -name '*.md' | sort)
+}
+sr_holds() { grep -Fq -- "$3" "$2" || fail_in "$1: $2 does not hold '$3'"; }
+SR16="$SCRATCH/sr16"
+sr_pids=()
+for sr_p in core react-ts fastapi supabase nextjs; do
+    mkdir -p "$SR16/$sr_p"
+    sr_flag=()
+    if [[ "$sr_p" != core ]]; then sr_flag=("--$sr_p"); fi
+    "$ROOT/install.sh" "$SR16/$sr_p" --no-ci "${sr_flag[@]}" >"$SR16/$sr_p.log" 2>&1 &
+    sr_pids+=("$!")
+done
+for sr_pid in "${sr_pids[@]}"; do wait "$sr_pid" || fail_in 'SR16: an install failed'; done
+for sr_p in core react-ts fastapi supabase nextjs; do
+    sr_t="$SR16/$sr_p"
+    sr_rules_match "$sr_t" >&2 || fail_in "SR16 $sr_p: the @ lines and the rules on disk differ"
+    [[ ! -e "$sr_t/.claude/rules/09-icons.md" ]] || fail_in "SR16 $sr_p: 09-icons.md is still installed"
+    sr_holds "SR16 $sr_p" "$sr_t/CLAUDE.md" 'No star, rocket or lightning'
+    sr_holds "SR16 $sr_p" "$sr_t/.claude/guides/11-token-budget.md" '## Model tiers'
+    sr_holds "SR16 $sr_p" "$sr_t/.claude/guides/11-token-budget.md" '## Automatic thresholds'
+    sr_holds "SR16 $sr_p" "$sr_t/.claude/guides/05-testing.md" '## Matcher and freeze details'
+    if grep -Fq '09-icons.md' "$SR16/$sr_p.log"; then fail_in "SR16 $sr_p: a fresh install names the retired rule"; fi
+done
+sr_t="$SR16/fastapi/.claude"
+sr_holds 'SR16 fastapi' "$sr_t/skills/patterns/fastapi-architecture.md" '## Layout'
+sr_holds 'SR16 fastapi' "$sr_t/skills/patterns/pytest-backend.md" '[tool.coverage.run]'
+sr_holds 'SR16 fastapi' "$sr_t/guides/07-backend.md" '## Command notes'
+sr_holds 'SR16 fastapi' "$sr_t/guides/07-backend.md" '## The three Python TDD hooks'
+sr_holds 'SR16 fastapi' "$sr_t/commands/database/migration.md" 'already agree'
+sr_holds 'SR16 supabase' "$SR16/supabase/.claude/commands/database/migration.md" '## Supabase CLI'
+
+# SR17 an update of a project that still loads 09-icons.md, with its own 07 and 06: nothing of its own
+# moves, no @ line is left without its rule, and the output says what to merge.
+SR17="$SR16/fastapi"
+printf '# Our icons\n\nNo star, and no crown either.\n' >"$SR17/.claude/rules/09-icons.md"
+printf '@.claude/rules/09-icons.md\n' >>"$SR17/CLAUDE.md"
+printf '\n- Our own backend rule.\n' >>"$SR17/.claude/rules/07-backend.md"
+printf '\nPostgreSQL 15, container `db`.\n' >>"$SR17/.claude/rules/06-database.md"
+sr_own=(CLAUDE.md .claude/rules/09-icons.md .claude/rules/07-backend.md .claude/rules/06-database.md)
+sr_before="$(cd "$SR17" && cksum "${sr_own[@]}")"
+SR17_OUT="$("$ROOT/install.sh" "$SR17" --no-ci --fastapi 2>&1)" || fail_in 'SR17: the update failed'
+[[ "$(cd "$SR17" && cksum "${sr_own[@]}")" == "$sr_before" ]] || fail_in 'SR17: a file of the project changed'
+sr_rules_match "$SR17" >&2 || fail_in 'SR17: the @ lines and the rules on disk differ'
+sr_note="$(grep -A6 -F 'règle retirée du kit' <<<"$SR17_OUT" || true)"
+for sr_n in '.claude/rules/09-icons.md' 'CLAUDE.md.new' '@.claude/rules/09-icons.md' 'Non-negotiables' "n'a pas été touché"; do
+    grep -Fq -- "$sr_n" <<<"$sr_note" || fail_in "SR17: the retired-rule message does not name '$sr_n'"
+done
+sr_skipped="$(sed -n '/^Déjà présents/,/^$/p' <<<"$SR17_OUT")"
+for sr_n in CLAUDE.md .claude/rules/07-backend.md .claude/rules/06-database.md; do
+    grep -Fq "$sr_n" <<<"$sr_skipped" || fail_in "SR17: $sr_n is not listed as a .new to merge"
+    [[ -f "$SR17/$sr_n.new" ]] || fail_in "SR17: no $sr_n.new"
+done
+
+# SR18 an update of a project without 09-icons.md says nothing about it.
+SR18_OUT="$("$ROOT/install.sh" "$SR16/core" --no-ci 2>&1)" || fail_in 'SR18: the update failed'
+if grep -Eq '09-icons|règle retirée' <<<"$SR18_OUT"; then fail_in 'SR18: a retired rule is announced for nothing'; fi
+
 echo 'install fixtures: green.'

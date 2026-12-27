@@ -7,7 +7,7 @@
 #          CREATED until its test file has been observed failing. This is the
 #          blocking half of the cycle; `tdd-prove-red.sh` is the half that
 #          observes and leaves the marker.
-#          Scope + rationale: .claude/rules/05-testing.md ("Test-first").
+#          Scope + rationale: .claude/rules/05-testing.md ("Test-first cycle").
 #
 # Two cases, two different questions:
 #

@@ -240,7 +240,7 @@ with the reference screens in `bootstrap`>
 <the tag table actually applied, cf. 03-conventions.md>
 
 ## Iconography
-<lib in use + the hard ban in .claude/rules/09-icons.md>
+<lib in use + the hard ban, `forbidden_icons` in .claude/project.json>
 
 ## Missing
 <primitives the product needs that do not exist yet, marked NEW, one line each>
@@ -261,7 +261,7 @@ mirror of this file, never its source>
 - No invented component in `extract`: if it isn't in the repo, it goes under
   `Missing`, not in the primitives table.
 - No React component written by this command, in either mode.
-- Respect `.claude/rules/09-icons.md` in the document, the previews and the cards
+- Respect the icon ban (`forbidden_icons` in `.claude/project.json`) in the document, the previews and the cards
   alike — the `no-forbidden-icons` hook rejects the write, so a star in a mockup
   costs you the file.
 - Code is the source of truth as soon as code exists. The Claude Design project is

@@ -1,7 +1,36 @@
-# Token budget — rationale
+# Token budget — tiers, thresholds, rationale
 
-Read when changing `.claude/rules/11-token-budget.md`, or when auditing where a
-session's time and tokens actually went. Not loaded at session start.
+Read when changing `.claude/rules/11-token-budget.md`, an agent's `model:` or
+`effort:`, or a context threshold, or when auditing where a session's time and
+tokens actually went. Not loaded at session start. `/kit:doctor` compares the
+table and the thresholds below with their enforced copies.
+
+## Model tiers
+
+| Tier | For | Effort | Agents |
+| --- | --- | --- | --- |
+| `inherit` | gates: judgement that can stop the loop | set at the call | `reviewer`, `verifier`, `story-critic`, `plan-critic`, `security-auditor`, `arbiter` |
+| `sonnet` | tests from a validated plan | `high` | `test-writer` |
+| `sonnet` | bounded production from a validated entry, and external-doc relevance | `medium` | `doc-researcher`, `story-writer`, `e2e-tester`, `designer`, `github`, `implementer` |
+| `haiku` | bounded extraction/transcription | default | `explorer` |
+
+**Project slot `agent-tiers`** — `## agent-tiers` in `.claude/overlays/guides/11-token-budget.md`; absent → no project agent has a tier.
+
+Agent `model:`/`effort:` lines are the enforced copy of this table.
+`/database:migration` forks on `opus`: destructive data changes are `critical`
+work. The session runs Opus medium (`./workflow.sh`, `--critical` for high).
+
+## Automatic thresholds
+
+`.token-delegate` at 70%, `.token-warning` at 90%, `.token-stop-agents` at 95%,
+`.restart-ready` at 97%, `.token-context` at 200000 tokens. `token-statusline.py`
+is the enforced copy: change both together. These measure context, unlike
+`.quota-warning`.
+
+- At 70, GREEN layers go to `implementer`.
+- At 95, start no agent; checkpoint.
+- At 97, start no phase; the supervisor restarts Claude on the handoff, twice per feature at most.
+- From 200000 tokens, a phase boundary asks for a fresh session, uncounted · `/loop:orchestrate`.
 
 ## Dead time is not free, and sleeping is how it gets created
 

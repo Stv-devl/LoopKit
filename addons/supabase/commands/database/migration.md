@@ -93,8 +93,9 @@ COMMIT;
 
    `db push` applies every pending file, including ones another session wrote.
    Never push without reading that list.
-5. Provide verification queries + `supabase db advisors` (CLI v2.81.3+, else MCP
-   `get_advisors`) to catch the security and performance findings the queries miss
+5. Provide verification queries + `supabase db advisors --linked` (CLI v2.81.3+, else MCP
+   `get_advisors`) to catch the security and performance findings the queries miss. Run it
+   after `db push`; for a migration applied only to the local stack, `--local`
 
 ## Drift
 
@@ -107,6 +108,24 @@ confirm that. Never add `--yes`, which answers in their place:
 supabase db pull <descriptive_name>          # writes the drift into a new migration
 supabase migration list                       # verify histories now agree
 ```
+
+## Supabase CLI
+
+The read-only inspection commands are in `.claude/rules/06-database.md`. The rest:
+
+```bash
+supabase start                          # Boot the local stack
+supabase stop                           # Stop it
+supabase db reset                       # Rebuild the LOCAL DB from migrations + seed.sql
+supabase status                         # Local URLs and keys
+supabase functions list                 # Deployed edge functions
+```
+
+- The CLI structure changes between versions: `supabase <group> --help` rather than
+  guessing a flag.
+- `supabase db advisors` needs v2.81.3+, else the MCP tool `get_advisors`.
+- Installed as a project dependency? Prefix every command (`pnpm supabase …` /
+  `npx supabase …`).
 
 ## Patterns
 

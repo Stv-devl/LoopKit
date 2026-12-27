@@ -2191,8 +2191,8 @@ for n in 'ARBITER VERDICT' 'kind: frozen-case' 'sha256:' 'verdict: unfreeze | re
          'case-hash.sh'; do
     pk "AMC5 $n" has "$ARBITER" "$n"
 done
-pk AMC6 grep -Eq '^\| `inherit` \|.*`arbiter`' "$BUDGET_RULE"
-pk AMC6.2 test "$(wc -l <"$BUDGET_RULE")" -le 42
+pk AMC6 grep -Eq '^\| `inherit` \|.*`arbiter`' "$ROOT/.claude/guides/11-token-budget.md"
+pk AMC6.2 test "$(wc -l <"$BUDGET_RULE")" -le 21
 pk AMC7 has "$SPEC_CMD" '`Validation : moi | auto`'
 pk AMC7.2 has "$SPEC_CMD" 'in the same call'
 for n in '`arbiter`' '2 rounds' 'arbiter go'; do pk "AMC8 $n" has "$PLAN" "$n"; done
@@ -3224,10 +3224,8 @@ pk 'FA5 Base from core.database' fa_absent 'core\.database import [A-Za-z_, ]*\b
 fa_conftest="$(fa_block "$fa_pat/pytest-backend.md" tests/conftest.py)"
 pk 'FA5 conftest factory' in_order "$fa_conftest" 'os.environ' 'from app.' 'create_session_factory('
 pk 'FA5 conftest own options' lacks "$fa_pat/pytest-backend.md" 'async_sessionmaker('
-for n in "$fa_dir/rules/07-backend.md" "$fa_pat/pytest-backend.md"; do
-    for fa_scope in fixture test; do
-        pk "FA5 session $fa_scope loop (${n##*/})" grep -Eq "^asyncio_default_${fa_scope}_loop_scope *= *\"session\"" "$n"
-    done
+for fa_scope in fixture test; do
+    pk "FA5 session $fa_scope loop" grep -Eq "^asyncio_default_${fa_scope}_loop_scope *= *\"session\"" "$fa_pat/pytest-backend.md"
 done
 
 # FA6 login attempts are limited, and the refusal is a 429.
@@ -3976,7 +3974,7 @@ rp_heads="$(section "$rp_auditor" '| Surface | Sections |' 'A Python backend wit
 pk 'RP6 heading list not empty' test -n "$rp_heads"
 while IFS= read -r n; do [[ -z "$n" ]] || pk "RP6 heading $n" grep -Fxq "### $n" "$rp_sec"; done <<<"$rp_heads"
 pk 'RP6 data-exposure reads Errors' grep -Eq '^\|[^|]*`data-exposure`[^|]*\|[^|]*Errors' "$rp_auditor"
-pk 'RP6 rule budget' test "$(wc -l <"$rp_rule")" -le 290
+pk 'RP6 rule budget' test "$(wc -l <"$rp_rule")" -le 145
 
 # RP7 a story has no state, and no section, that nothing writes.
 pk 'RP7 Dev Agent Record' rp_absent 'Dev Agent Record'
@@ -4213,7 +4211,7 @@ pk 'SM11 missing await' fa_absent '`await` \(`RUF006`\)'
 pk 'SM11 missing await, right' rp_has "$fa_dir/rules/07-backend.md" 'unused-coroutine'
 pk 'SM11 score' lacks "$rp_sec" '75-125'
 pk 'SM11 severity' rp_has "$rp_sec" 'without an account'
-pk 'SM11 rule length' test "$(wc -l <"$fa_dir/rules/07-backend.md")" -le 290
+pk 'SM11 rule length' test "$(wc -l <"$fa_dir/rules/07-backend.md")" -le 145
 
 # SM12 the loop commands: the record, the stories, the ignored files, and what a prompt names exists.
 sm_cmd="$ROOT/.claude/commands"
@@ -4304,5 +4302,177 @@ pk 'SM11 reset limiter' has "$fa_auth" 'reset_limiter = SlidingWindowLimiter('
 pk 'SM11 reset imports' has "$fa_auth" 'from fastapi import APIRouter, BackgroundTasks, Request'
 pk 'SM11 unencodable email' has "$fa_auth" 'async def test_login_refuses_an_email_utf8_cannot_carry('
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'SM1-SM12: failing, see above' >&2; exit 1; }
+
+# SR5-SR21 (slim-rules): shorter loaded rules, no obligation lost, every moved text named where it is needed.
+# SR5-SR6 the token-budget rule keeps its bans; the tier table and the thresholds are in the guide.
+sr_tb="$ROOT/.claude/rules/11-token-budget.md"
+sr_tbg="$ROOT/.claude/guides/11-token-budget.md"
+pk 'SR5 no tier row' cp_no_re "$(cat "$sr_tb")" '^\|'
+pk 'SR5 no percent but 95' cp_no_re "$(sed 's/95%//g' "$sr_tb")" '[0-9]+ ?%'
+pk 'SR6 never poll' rp_has "$sr_tb" 'Never sleep/poll for agents, builds, servers or migrations' 'ends the turn'
+pk 'SR6 95%' rp_has "$sr_tb" 'At 95%' 'start no agent'
+pk 'SR6 gate effort' rp_has "$sr_tb" 'never runs below the session model' '`effort: medium`' '`high` on a `critical` profile'
+pk 'SR6 critical cases' rp_has "$sr_tb" 'only for payment, authorization, destructive data changes, or explicit user request' 'arms ship security'
+# SR12 each cut rule names the file that received its text, and the receiver holds it.
+pk 'SR12 11 names its guide' has "$sr_tb" '.claude/guides/11-token-budget.md'
+pk 'SR12 11 tiers received' rp_has "$sr_tbg" '| `haiku` | bounded extraction/transcription | default | `explorer` |' 'Opus medium (`./workflow.sh`, `--critical` for high)'
+pk 'SR12 11 thresholds received' rp_has "$sr_tbg" '`.token-stop-agents` at 95%' '`.token-context` at 200000 tokens' 'unlike `.quota-warning`'
+# SR21 no file attributes the moved text to the rule that lost it.
+for f in .claude/hooks/token-statusline.py .claude/commands/kit/doctor.md .claude/commands/audit/part.md AGENTS.md .gitignore; do
+    pk "SR21 $f" has "$ROOT/$f" 'guides/11-token-budget.md'
+done
+for f in .claude/hooks/token-statusline.py AGENTS.md .gitignore; do
+    pk "SR21 $f, old" lacks "$ROOT/$f" 'rules/11-token-budget.md'
+done
+# SR7 the icon ban is one loaded line of CLAUDE.md: every enforced name, every scope.
+sr_icons="$(sed -n '/^- No star, rocket or lightning/,/^- \|^$/p' "$ROOT/CLAUDE.md" | sed '1!{/^- /d}' | tr -s ' \n' '  ')"
+sr_icon_names() {
+    local n
+    [[ -n "$sr_icons" ]] || return 1
+    while IFS= read -r n; do
+        has_in "$sr_icons" "\`$n\`" || { echo "  missing: $n" >&2; return 1; }
+    done < <(jq -r '.forbidden_icons[]' "$ROOT/.claude/project.json")
+}
+pk 'SR7 nine names' sr_icon_names
+pk 'SR7 list is nine' test "$(jq '.forbidden_icons | length' "$ROOT/.claude/project.json")" -eq 9
+for n in 'emoji' 'UI' 'text' 'logs' 'comments' 'commits' 'docs' 'chat' 'forbidden_icons' 'neutral'; do
+    pk "SR7 $n" has_in "$sr_icons" "$n"
+done
+# SR9 nothing names the retired rule but the two RETIRED_RULES lists, their messages and the suites.
+sr_retired() {
+    local hits
+    [[ ! -e "$ROOT/.claude/rules/09-icons.md" ]] || { echo '  the file is still there' >&2; return 1; }
+    hits="$({ rp_shipped; find "$ROOT/docs" -type f -name '*.md' ! -path '*/docs/work/*' ! -path '*/docs/specs/*' \
+        ! -path '*/docs/measurements/*' ! -path '*/docs/audits/*' ! -name 'refonte-loopkit.md'; } | sort -u | grep -v '/kit-doctor\.py$' \
+        | tr '\n' '\0' | xargs -0 grep -lF '09-icons' || true)"
+    [[ -z "$hits" ]] || { printf '  still named in: %s\n' $hits >&2; return 1; }
+}
+pk 'SR9 retired rule' sr_retired
+sr_retired_twin() {
+    local a b
+    a="$(sed -n '/^RETIRED_RULES = {/,/}/p' "$ROOT/.claude/hooks/kit-doctor.py" | grep -oE '[0-9]{2}-[a-z-]+\.md' | sort)"
+    b="$(sed -n '/^RETIRED_RULES=(/,/^)/p' "$ROOT/install.sh" | grep -oE '[0-9]{2}-[a-z-]+\.md' | sort)"
+    [[ -n "$a" && "$a" == "$b" ]]
+}
+pk 'SR9 twin lists' sr_retired_twin
+# SR10 a section title cited from the cut rules or their guides exists in the cited file (kit/doctor.md also
+# quotes the phrase it parses).
+sr_titles() {
+    rp_shipped | sort -u | python3 -I -c '
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+cite = re.compile(r"((?:[\w.-]+/)*)(05-testing|06-database|07-backend|11-token-budget)\.md`{0,2}\s*(?:,\s*|\(|\u2192\s*){1,2}(?:\*\*)?[\"\u00ab]\s*([^\"\u00bb]{3,90}?)\s*[\"\u00bb]")
+def flat(text):
+    text = re.sub(r"(?m)^\s*(?:#|>|//|-- )+ ?", "", text.replace("\\\"", "\""))
+    return re.sub(r"\s+", " ", text)
+def targets(prefix, name):
+    kind = "guides" if "guides/" in prefix else "rules"
+    return [p for d in (".claude", "addons/*") for p in root.glob(f"{d}/{kind}/{name}.md")]
+bad = seen = 0
+for line in sys.stdin:
+    path = pathlib.Path(line.strip())
+    for prefix, name, title in cite.findall(flat(path.read_text(encoding="utf-8", errors="replace"))):
+        seen += 1
+        texts = [p.read_text(encoding="utf-8") for p in targets(prefix, name)]
+        heads = {h.replace("`", "").strip() for t in texts for h in re.findall(r"(?m)^#+ (.+)$", t)}
+        heads |= {h.split(" — ")[0] for h in heads}
+        quoted = path.name == "doctor.md" and any(title in flat(t) for t in texts)
+        if title.replace("`", "") not in heads and not quoted:
+            bad += 1
+            print(f"  {path.relative_to(root)}: {name}.md has no section \"{title}\"", file=sys.stderr)
+least = int(sys.argv[2])
+if seen < least:
+    print(f"  only {seen} citation(s) found, the reader is broken", file=sys.stderr)
+sys.exit(1 if bad or seen < least else 0)
+' "${1:-$ROOT}" "${2:-8}"
+}
+pk 'SR10 cited titles' sr_titles
+# A citation written with an arrow is read too: /refactor:split on a root whose 07 heading is renamed.
+sr_arrow() { # <heading of the scratch 07-backend.md>
+    local dir rc=0
+    dir="$(mktemp -d)"
+    mkdir -p "$dir/.claude/commands/refactor" "$dir/.claude/rules"
+    cp "$ROOT/.claude/commands/refactor/split.md" "$dir/.claude/commands/refactor/split.md"
+    printf '## %s\n' "$1" > "$dir/.claude/rules/07-backend.md"
+    printf '%s\n' "$dir/.claude/commands/refactor/split.md" | {
+        rp_shipped() { cat; }
+        sr_titles "$dir" 1
+    } 2>/dev/null || rc=$?
+    rm -r "$dir"
+    return "$rc"
+}
+sr_arrow_renamed_fails() { ! sr_arrow 'Renamed'; }
+pk 'SR10 arrow citation read' sr_arrow 'File size thresholds'
+pk 'SR10 arrow citation checked' sr_arrow_renamed_fails
+pk 'SR10 seven sentences' sm_lacks "$ROOT/.claude/guides/05-testing.md" 'lists the seven sentences'
+# SR11 the testing rule keeps what no hook says; its matcher and freeze details are in the guide.
+sr_t="$ROOT/.claude/rules/05-testing.md"
+sr_tg="$ROOT/.claude/guides/05-testing.md"
+pk 'SR11 snapshots' rp_has "$sr_t" 'No snapshot in these layers' 'no snapshot update that bypasses Write/Edit'
+pk 'SR11 mocks' rp_has "$sr_t" 'Never mock a pure function' 'mock only the layer directly below'
+pk 'SR11 bugfix' rp_has "$sr_t" '## A bugfix opens with the test that reproduces the bug' 'At every layer, including UI' 'observe it fail'
+pk 'SR11 shell' rp_has "$sr_t" 'never write tests or test-first source from the shell'
+pk 'SR11 cycle' rp_has "$sr_t" 'One layer at a time' 'from the user-approved plan without reading the implementation' 'failing run' 'frozen' 'adding a case is allowed'
+pk 'SR11 exception list' rp_has "$sr_t" '`.claude/.tdd-unfrozen` is the only exception list' 'plus a reason'
+pk 'SR11 gate' rp_has "$sr_t" 'success and failure' 'a gateway needs a test once it builds a query' 'never watch mode'
+pk 'SR11 expected value' rp_has "$sr_t" 'Never compute the expected value with the module/helper under test' 'name an implementation defect that would make it fail'
+pk 'SR11 floor' rp_has "$sr_t" 'lines 90 / functions 90 / branches 85' 'three wiring files and only three' 'keep layers inside it' 'assertionless/focused/disabled/conditional/duplicate-title'
+pk 'SR12 05 names its guide' has "$sr_t" '.claude/guides/05-testing.md'
+pk 'SR12 05 matcher moved' rp_has "$sr_tg" '## Matcher and freeze details' '`microservices.ts` does not match' 'Foreign toolchains use their own cycle' 'byte-identical re-save'
+pk 'SR12 05 matcher left' sm_lacks "$sr_t" 'microservices.ts' 'byte-identical'
+# SR12-SR14, SR21 FastAPI: the receivers hold the text and are named; the rules keep every trap, ban and number.
+sr_b="$ROOT/addons/fastapi/rules/07-backend.md"
+sr_bg="$ROOT/addons/fastapi/guides/07-backend.md"
+sr_d="$ROOT/addons/fastapi/rules/06-database.md"
+sr_dc="$ROOT/addons/fastapi/commands/database/migration.md"
+pk 'SR12 07 names its receivers' rp_has "$sr_b" 'patterns/fastapi-architecture.md' 'patterns/pytest-backend.md' '.claude/guides/07-backend.md'
+pk 'SR12 07 tree' rp_has "$fa_pat/fastapi-architecture.md" '## Layout' 'get_db, get_current_user, get_admin_user' 'One module per external client'
+pk 'SR12 07 coverage config' rp_has "$fa_pat/pytest-backend.md" '[tool.coverage.run]' 'omit = ["app/main.py", "*/alembic/*", "*/tests/*"]' '[tool.coverage.report]' 'exclude_also'
+pk 'SR12 07 guide' rp_has "$sr_bg" '## Command notes' 'extend-exclude = ["tests/services"]' '## The three Python TDD hooks' '`tdd-freeze-tests-py.py` | Pre' 'mutmut' 'A floor is a floor, not a target'
+pk 'SR12 07 cut' sm_lacks "$sr_b" 'pyproject.toml' 'tdd-prove-red-py.py' '├──'
+pk 'SR12 06 FastAPI names the command' has "$sr_d" '/database:migration'
+pk 'SR12 06 FastAPI received' rp_has "$sr_dc" 'short and imperative' '## Schema conventions: why' 'a cast at every boundary'
+pk 'SR13 commands' rp_has "$sr_b" '`python -m pytest`, never bare `pytest`' '`ruff format` on `app/` only' '`--fix`' 'exit 1' 'Never bare `uvx pip-audit`' \
+    'Two dependency trees' 'both audited at `/loop:ship`' '`ruff check` belongs to the ship gate' 'uv audit --frozen --no-dev' 'reported, never invented' 'scripts/test-all.sh'
+pk 'SR13 non-negotiables' rp_has "$sr_b" 'No `Any`' 'No business logic in `api/`' 'No HTTP in `services/`' '`HTTP_NAMES`' 'only in `core/{client}.py`' 'never in `api/`' \
+    '`Depends(get_current_user)`' 'filters by the isolation key' 'Never write SQL by hand' 'parameters **and** return' '`async def` + `await`' 'Pydantic v2'
+pk 'SR13 tests' rp_has "$sr_b" '`@pytest.mark.skip` has no lint' '`/audit:mutation` does not cover Python' 'cross-tenant test' 'test-first, then frozen' \
+    '`fastapi.test_first_dirs`' 'tests/services/test_project.py' '= FAIL' 'the test file is not frozen' 'the only statement'
+pk 'SR13 coverage numbers' rp_has "$sr_b" '| `app/services/`, `app/core/` | 90 | 85 |' '| `app/api/` | 80 | 75 |' '85 % overall'
+pk 'SR13 size limits' cp_re "$(tr -s ' ' <"$sr_b" | tr '\n' ' ')" '`api/\{domain\}\.py` \| 200 .*`services/\{name\}\.py` \| 300 .*`models/\{entity\}\.py` \| 150 .*`schemas/\{domain\}\.py` ?\| 200 '
+pk 'SR13 flow' rp_has "$sr_b" 'importing `fastapi` is a bug' 'importing a service is a cycle' 'do not copy them'
+sr_fill() { [[ "$(grep -c 'FILL' "$1")" -ge "$2" ]] || { echo "  $(grep -c 'FILL' "$1") FILL marker(s), $2 wanted" >&2; return 1; }; }
+pk 'SR13 FILL markers' sr_fill "$sr_b" 3
+pk 'SR13 stack placeholders' rp_has "$sr_b" '<bcrypt + JWT / OAuth provider — name it>' '<provider + models, or "none">' '<Qdrant / pgvector / none>' '<user language>'
+pk 'SR14 forbidden' rp_has "$sr_d" 'Writing a revision file by hand' 'with SQL outside a migration' 'Applying an autogenerated migration without reading it'
+pk 'SR14 isolation' rp_has "$sr_d" 'the DB will not do it for you' 'Every vector-store query carries the same filter' 'Cross-tenant access must be tested'
+pk 'SR14 conventions' rp_has "$sr_d" '`uuid4_str`' '`Mapped[str]`' '`TenantMixin`' '`TimestampMixin`' '`(tenant_id, <frequently filtered column>)`' '`String(N)`' '`ondelete=`' '`Mapped[T | None]`'
+pk 'SR14 inspection' rp_has "$sr_d" 'psql "$DATABASE_URL" -c "\dt"' 'select count(*)' 'alembic current'
+pk 'SR14 FILL markers' sr_fill "$sr_d" 3
+pk 'SR14 empty revision' grep -Eq '^\| an empty revision \|.*already agree' "$sr_dc"
+pk 'SR21 pytest config' cp_no_re "$(rp_flat "$fa_pat/pytest-backend.md")" '`pyproject\.toml` config live in \*\*`\.claude/rules/07-backend\.md`'
+pk 'SR21 prover messages' cp_no_re "$(tr -s ' \n' '  ' <"$ROOT/addons/fastapi/hooks/tdd-prove-red-py.py")" 'tool\.pytest\.ini_options\] " "\(`\.claude/rules/07-backend\.md`'
+pk 'SR21 README' sm_lacks "$fa_dir/README.md" 'carries the block that says it describes' 'the warning in `07-backend.md` explains'
+pk 'SR21 two rules' lacks "$sr_bg" 'Two rules of `05-testing.md`'
+# SR15 Supabase: the authorization section byte for byte, the traps with no hook, the commands /loop:research runs.
+sr_s="$ROOT/addons/supabase/rules/06-database.md"
+sr_sc="$ROOT/addons/supabase/commands/database/migration.md"
+sr_auth_hash="$(awk '/^## /{on=($0=="## Authorization")} on' "$sr_s" | python3 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
+pk 'SR15 authorization unchanged' test "$sr_auth_hash" = 67b81e6ba900bdadabb2439a7c73201e571c31376fcdc981d57422a07f80554f
+pk 'SR15 pending first' rp_has "$sr_s" '`supabase db push` applies **every** pending migration' '`supabase migration list` first'
+pk 'SR15 forbidden' rp_has "$sr_s" 'Creating a migration filename by hand' 'Hand-writing a migration on a declarative-schema project' 'without capturing it in a migration'
+pk 'SR15 inspection' rp_has "$sr_s" 'supabase db dump --schema public' 'supabase migration list' 'supabase db diff --linked' 'supabase inspect db table-stats' \
+    'index-stats' 'bloat' 'locks' 'calls' 'outliers' 'supabase db advisors --linked' 'supabase db query --linked' 'SELECT only' 'v2.79.0' '`execute_sql`' '`psql`'
+pk 'SR15 deprecated inspect names' sm_lacks "$sr_s" 'table-sizes' 'index-sizes' 'unused-indexes'
+pk 'SR15 types' rp_has "$sr_s" 'supabase gen types --linked > src/types/database.types.ts' 'codegen_commands' 'in the same change as the migration'
+pk 'SR15 folders' rp_has "$sr_s" '`supabase/migrations/`' '`supabase/schemas/`'
+pk 'SR15 skills' rp_has "$sr_s" '`supabase-postgres-best-practices`'
+pk 'SR15 FILL markers' sr_fill "$sr_s" 3
+pk 'SR15 cut' sm_lacks "$sr_s" 'supabase start' 'functions list' 'YYYYMMDDHHMMSS'
+pk 'SR12 06 Supabase names the command' in_order "$(tr -s ' \n' '  ' <"$sr_s")" 'supabase inspect db table-stats' '`/database:migration`, "Supabase CLI"'
+pk 'SR12 06 Supabase received' rp_has "$sr_sc" '## Supabase CLI' 'supabase start' 'supabase stop' 'supabase db reset' 'supabase status' 'supabase functions list' \
+    'v2.81.3' '`get_advisors`' '--help' 'pnpm supabase'
+pk 'SR21 Supabase template' lacks "$sb_mig" 'See `.claude/rules/06-database.md`'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'SR5-SR21: failing, see above' >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'

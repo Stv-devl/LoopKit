@@ -60,7 +60,7 @@ credentials.*
 .claude/.token-restart-request
 
 # Written by workflow.py when the CLI reports subscription usage. A different
-# quantity from the three above (.claude/rules/11-token-budget.md).
+# quantity from the ones above (.claude/guides/11-token-budget.md).
 .claude/.quota-warning
 
 # Written by tdd-prove-red.sh (RED markers). It also drops its own .gitignore

@@ -48,7 +48,7 @@ Load these before proposing anything:
 3. `.claude/rules/08-feedback.md` — loading / error / empty / refetch are mandatory
 4. `.claude/rules/03-conventions.md` — semantic HTML, and which language the
    user-facing copy is written in
-5. `.claude/rules/09-icons.md` — hard icon ban (no star, no rocket, no lightning —
+5. `forbidden_icons` in `.claude/project.json` — hard icon ban (no star, no rocket, no lightning —
    glyphs and lucide names alike)
 6. `.claude/skills/patterns/a11y.md`, `patterns/forms.md`, `patterns/feedback.md`
 
@@ -166,7 +166,7 @@ Hard constraints on that file:
 - The page carries both themes: a `:root` palette and a `prefers-color-scheme`
   override, per the interview's answer on which comes first.
 - Semantic HTML (`.claude/rules/03-conventions.md`), user-facing copy in the
-  project's user language, and the icon ban of `.claude/rules/09-icons.md` — a
+  project's user language, and the icon ban (`forbidden_icons` in `.claude/project.json`) — a
   `PreToolUse` hook will reject the write if you break the last one.
 - No React, no build step, no framework: plain HTML and CSS.
 

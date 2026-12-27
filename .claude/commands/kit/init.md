@@ -103,7 +103,7 @@ For every section, re-read that section immediately before editing it:
    `.claude/overlays/skills/patterns/feedback.md` and `.claude/overlays/skills/patterns/guards.md`.
 10. E2E backend choice, only if that skill is installed: write the `backend-case`, `drivers`
     and `harness` sections of `.claude/overlays/skills/e2e-playwright/SKILL.md`.
-11. icon rule `09-icons.md`, and `forbidden_icons` for `.claude/project.json` (step 14) together.
+11. the icon ban of `CLAUDE.md`, and `forbidden_icons` for `.claude/project.json` (step 14) together.
 12. worktree base and branch convention: the `foundations` section of
     `.claude/overlays/guides/10-worktrees.md`, the `branches` section of
     `.claude/overlays/agents/github.md`, and the protected branches in the

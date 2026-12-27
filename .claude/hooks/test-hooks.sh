@@ -1783,11 +1783,11 @@ pc_shell_reject() {
 }
 
 # PC21-PC32 (project-config step 1): schema 2, the `shell` records, `defaults`. Expected values
-# are hand-written; the icon names come from .claude/rules/09-icons.md, never from the reader.
+# are hand-written; the icon names come from the icon line of CLAUDE.md, never from the reader.
 run_project_config_v2_cases() {
     local tmp out want icons v2 py
     tmp="$(mktemp -d)"
-    icons="$(sed -n '/heroicons names:/,/\.$/p' "$PROJECT_ROOT/.claude/rules/09-icons.md" \
+    icons="$(sed -n '/^- No star, rocket or lightning/,/forbidden_icons/p' "$PROJECT_ROOT/CLAUDE.md" \
         | grep -o '`[A-Za-z]*`' | tr -d '`' | paste -sd'|' -)"
     py="(^|[/[:space:]\"'])(app/(services)(/[A-Za-z0-9_./-]*)?\\.py|tests/((services)/[A-Za-z0-9_./-]*)?test_[A-Za-z0-9_]*\\.py)"
     want="#status=0

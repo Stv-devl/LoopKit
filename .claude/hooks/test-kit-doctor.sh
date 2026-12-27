@@ -20,7 +20,7 @@ rm "$SCRATCH/.claude/VERSION"
 UNKNOWN_OUTPUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
 grep -q 'version: unknown (tag: unknown)' <<<"$UNKNOWN_OUTPUT"
 
-mkdir -p "$SCRATCH/.claude/commands/loop" "$SCRATCH/.claude/rules" "$SCRATCH/templates/github"
+mkdir -p "$SCRATCH/.claude/commands/loop" "$SCRATCH/.claude/rules" "$SCRATCH/.claude/guides" "$SCRATCH/templates/github"
 printf '### 1. Gates\n```bash\npnpm audit --audit-level=high\n```\n' > "$SCRATCH/.claude/commands/loop/ship.md"
 printf '```bash\npnpm audit --prod --audit-level=high\n```\n' > "$SCRATCH/.claude/rules/00-project.md"
 printf '      - run: pnpm audit --prod --audit-level=high\n' > "$SCRATCH/templates/github/ci.yml"
@@ -142,7 +142,7 @@ rm "$SCRATCH/.claude/project.json" "$SCRATCH/install.sh"; rmdir "$SCRATCH/addons
 
 mkdir -p "$SCRATCH/.claude/agents"
 printf '| Tier | For | Effort | Agents |\n| --- | --- | --- | --- |\n| `inherit` | gates | set at the call | `reviewer` |\n| `sonnet` | tests | `high` | `test-writer` |\n| `sonnet` | production | `medium` | `github` |\n' \
-    > "$SCRATCH/.claude/rules/11-token-budget.md"
+    > "$SCRATCH/.claude/guides/11-token-budget.md"
 printf -- '---\nname: reviewer\nmodel: inherit\n---\n' > "$SCRATCH/.claude/agents/reviewer.md"
 printf -- '---\nname: test-writer\nmodel: sonnet\neffort: high\n---\n' > "$SCRATCH/.claude/agents/test-writer.md"
 printf -- '---\nname: github\nmodel: sonnet\neffort: high\n---\n' > "$SCRATCH/.claude/agents/github.md"
@@ -157,13 +157,13 @@ grep -q 'reviewer' <<<"$(grep -A3 'agent-efforts' <<<"$EFFORT_OUTPUT")"
 printf -- '---\nname: reviewer\nmodel: inherit\n---\n' > "$SCRATCH/.claude/agents/reviewer.md"
 EFFORT_OUTPUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
 grep -q 'ok          agent-efforts' <<<"$EFFORT_OUTPUT"
-rm -r "$SCRATCH/.claude/agents" "$SCRATCH/.claude/rules/11-token-budget.md"
+rm -r "$SCRATCH/.claude/agents" "$SCRATCH/.claude/guides/11-token-budget.md"
 
 # PR36-PR37 (phase-boundary-restart): the token threshold of the phase restart is compared like the percentages.
 cp "$HOOKS_DIR/token-statusline.py" "$SCRATCH/.claude/hooks/token-statusline.py"
 tt_run() {
     printf '`.token-delegate` at 70%%, `.token-warning` at 90%%, `.token-stop-agents` at 95%%, `.restart-ready` at 97%%.\n%s\n' "$1" \
-        > "$SCRATCH/.claude/rules/11-token-budget.md"
+        > "$SCRATCH/.claude/guides/11-token-budget.md"
     KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
 }
 tt_run '`.token-context` at 200000 tokens.'
@@ -172,7 +172,113 @@ tt_run '`.token-context` at 150000 tokens.'
 grep -q 'DIVERGENCE  token-thresholds' <<<"$KD_OUT" || { echo 'PR36: a different token threshold not reported' >&2; exit 1; }
 tt_run 'No token threshold here.'
 grep -Eq '(DIVERGENCE|MISSING) +token-thresholds' <<<"$KD_OUT" || { echo 'PR37: a rule without the token threshold not reported' >&2; exit 1; }
-rm "$SCRATCH/.claude/hooks/token-statusline.py" "$SCRATCH/.claude/rules/11-token-budget.md"
+
+# SR1-SR4 (slim-rules): tiers, efforts and thresholds are read in the guide, and every message names it.
+sr_guide='.claude/guides/11-token-budget.md'
+sr_block() { grep -A4 -E "(DIVERGENCE|MISSING) +$1" <<<"$KD_OUT" || true; }
+sr_write() { # <model tier of github> <effort of github> <stop-agents percent> <restart tokens>
+    printf '| Tier | For | Effort | Agents |\n| --- | --- | --- | --- |\n| `%s` | production | `%s` | `github` |\n\n`.token-delegate` at 70%%, `.token-warning` at 90%%, `.token-stop-agents` at %s%%, `.restart-ready` at 97%%, `.token-context` at %s tokens.\n' "$@" \
+        > "$SCRATCH/$sr_guide"
+    KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
+}
+mkdir -p "$SCRATCH/.claude/agents"
+printf -- '---\nname: github\nmodel: sonnet\neffort: medium\n---\n' > "$SCRATCH/.claude/agents/github.md"
+sr_write sonnet medium 95 200000
+for k in agent-models agent-efforts token-thresholds; do
+    grep -q "ok          $k" <<<"$KD_OUT" || { echo "SR1-SR3: $k not ok on equal copies" >&2; exit 1; }
+done
+sr_write haiku medium 95 200000
+grep -Fq "github: $sr_guide → haiku" <<<"$(sr_block agent-models)" || { echo 'SR1: a tier that differs is not reported against the guide' >&2; exit 1; }
+sr_write sonnet high 95 200000
+grep -Fq "github: $sr_guide → high" <<<"$(sr_block agent-efforts)" || { echo 'SR2: an effort that differs is not reported against the guide' >&2; exit 1; }
+sr_write sonnet medium 94 200000
+grep -Fq "$sr_guide" <<<"$(sr_block token-thresholds)" || { echo 'SR3: a percent threshold that differs is not reported against the guide' >&2; exit 1; }
+sr_write sonnet medium 95 150000
+grep -Fq "$sr_guide" <<<"$(sr_block token-thresholds)" || { echo 'SR3: a token threshold that differs is not reported against the guide' >&2; exit 1; }
+rm "$SCRATCH/$sr_guide"
+KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
+for k in agent-models agent-efforts token-thresholds; do
+    ! grep -q "ok          $k" <<<"$KD_OUT" || { echo "SR4: $k is ok with no guide" >&2; exit 1; }
+    sr_row="$(grep -E " $k +" <<<"$KD_OUT" || true)"
+    grep -Fq "$sr_guide" <<<"$sr_row" || { echo "SR4: $k does not name the missing guide" >&2; exit 1; }
+done
+# SR8 a rule the kit retired, its `@` line gone: "retired", never "add its @ line"; still imported: no finding.
+SR8="$SCRATCH/sr8"
+mkdir -p "$SR8/.claude/rules"
+printf '# Project icons\n' > "$SR8/.claude/rules/09-icons.md"
+printf '# Extra\n' > "$SR8/.claude/rules/20-extra.md"
+printf '# Project\n@.claude/rules/20-extra.md\n' > "$SR8/CLAUDE.md"
+KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$SR8" || true)"
+sr_row="$(grep -E 'MISSING +rules-loaded' <<<"$KD_OUT" || true)"
+grep -Fq '09-icons.md' <<<"$sr_row" && grep -Fq 'retired by the kit' <<<"$sr_row" && grep -Fq 'Non-negotiables' <<<"$sr_row" \
+    || { echo 'SR8: an orphan 09-icons.md is not reported as retired' >&2; exit 1; }
+! grep -Fq 'add its @ line' <<<"$sr_row" || { echo 'SR8: the doctor asks to load a retired rule' >&2; exit 1; }
+grep -Fq 'check it is there' <<<"$sr_row" && ! grep -Fq 'is now in' <<<"$sr_row" \
+    || { echo 'SR8: the doctor claims the line has moved without asking to check it' >&2; exit 1; }
+printf '# Project\n@.claude/rules/09-icons.md\n' > "$SR8/CLAUDE.md"
+KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$SR8" || true)"
+sr_row="$(grep -E 'MISSING +rules-loaded' <<<"$KD_OUT" || true)"
+! grep -Fq '09-icons.md' <<<"$sr_row" || { echo 'SR8: an imported 09-icons.md is reported' >&2; exit 1; }
+grep -Fq '20-extra.md' <<<"$sr_row" && grep -Fq 'add its @ line' <<<"$sr_row" \
+    || { echo 'SR8: an ordinary orphan rule lost its advice' >&2; exit 1; }
+rm -r "$SR8"
+# SR22-SR25 an installed project tiers its own agent in the `agent-tiers` section of the guide's overlay.
+SR22="$SCRATCH/sr22"
+sr_overlay='.claude/overlays/guides/11-token-budget.md'
+mkdir -p "$SR22/.claude/agents" "$SR22/.claude/guides" "$SR22/.claude/overlays/guides"
+printf 'profile=core\n' > "$SR22/.claude/INSTALL_PROFILE"
+printf '| Tier | For | Effort | Agents |\n| --- | --- | --- | --- |\n| `sonnet` | production | `medium` | `github` |\n' \
+    > "$SR22/$sr_guide"
+printf -- '---\nname: github\nmodel: sonnet\neffort: medium\n---\n' > "$SR22/.claude/agents/github.md"
+printf -- '---\nname: my-auditor\nmodel: sonnet\neffort: high\n---\n' > "$SR22/.claude/agents/my-auditor.md"
+sr_run() {
+    KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$SR22" || true)"
+}
+sr_rows() { # <row>...: the project section of the overlay
+    { printf '## agent-tiers\n\n'; printf '%s\n' "$@"; printf '\n## Local rules\n'; } > "$SR22/$sr_overlay"
+    sr_run
+}
+sr_untiered() { # <case>: my-auditor is reported untiered, with the overlay as its home
+    local block
+    block="$(sr_block agent-models)"
+    grep -Eq 'MISSING +agent-models' <<<"$block" && grep -Fq 'my-auditor' <<<"$block" && grep -Fq "$sr_overlay" <<<"$block" \
+        || { echo "$1: an untiered project agent is not sent to the overlay" >&2; exit 1; }
+}
+sr_run
+sr_untiered 'SR22 (no overlay)'
+cp "$HOOKS_DIR/../../templates/overlays/guides/11-token-budget.md" "$SR22/$sr_overlay" 2>/dev/null \
+    || [[ ! -d "$HOOKS_DIR/../../addons" ]] || { echo 'SR22: the kit ships no overlay template for the tiers' >&2; exit 1; }
+sr_run
+sr_untiered 'SR22 (template left as shipped)'
+sr_rows '<!-- FILL: one row per agent. -->' '| `sonnet` | audits | `high` | `my-auditor` |'
+sr_untiered 'SR22 (row beside the FILL note)'
+grep -Fq 'FILL note removed' <<<"$(sr_block agent-models)" \
+    || { echo 'SR22: a row ignored because of a leftover FILL note is not explained' >&2; exit 1; }
+sr_rows '| `sonnet` | audits | `high` | `my-auditor` |'
+for k in agent-models agent-efforts; do
+    grep -q "ok          $k" <<<"$KD_OUT" || { echo "SR23: $k not ok with a matching overlay row" >&2; exit 1; }
+done
+sr_rows '| `haiku` | audits | `high` | `my-auditor` |'
+grep -Fq "my-auditor: $sr_overlay → haiku" <<<"$(sr_block agent-models)" \
+    || { echo 'SR24: a model that differs is not reported against the overlay' >&2; exit 1; }
+sr_rows '| `sonnet` | audits | `low` | `my-auditor` |'
+grep -Fq "my-auditor: $sr_overlay → low" <<<"$(sr_block agent-efforts)" \
+    || { echo 'SR24: an effort that differs is not reported against the overlay' >&2; exit 1; }
+sr_rows '| `sonnet` | audits | `high` | `my-auditor`, `gone-agent` |'
+grep -Fq "($sr_overlay assigns sonnet)" <<<"$(sr_block agent-models)" \
+    || { echo 'SR24: a row with no agent file does not name the overlay' >&2; exit 1; }
+sr_rows '| `sonnet` | audits | `high` | `my-auditor` |' '| `haiku` | cheaper | `low` | `github` |'
+for k in agent-models agent-efforts; do
+    grep -q "ok          $k" <<<"$KD_OUT" || { echo "SR25: an overlay row overrides the guide for $k" >&2; exit 1; }
+done
+# SR26 a guide that is there but whose tier table no longer parses is said, never silent.
+printf '# Token budget\n\nTier: sonnet, agents: github.\n' > "$SR22/$sr_guide"
+sr_run
+sr_row="$(grep -E 'MISSING +agent-models' <<<"$KD_OUT" || true)"
+grep -Fq "$sr_guide" <<<"$sr_row" || { echo 'SR26: an unparsable tier table is not reported against the guide' >&2; exit 1; }
+rm -r "$SR22"
+rm -r "$SCRATCH/.claude/agents"
+rm "$SCRATCH/.claude/hooks/token-statusline.py"
 
 printf 'Fork `.claude/worktrees/small-<name>`, list `.claude/worktrees/small-*`, read `.claude/nonexistent-x.md`.\n' \
     > "$SCRATCH/.claude/commands/loop/small-probe.md"
@@ -715,11 +821,11 @@ for k in agent-models agent-efforts agent-refs; do
 done
 mkdir -p "$SCRATCH/.claude/agents"
 printf '| Tier | For | Effort | Agents |\n| --- | --- | --- | --- |\n| `inherit` | gates | set at the call | `reviewer`, `arbiter` |\n' \
-    > "$SCRATCH/.claude/rules/11-token-budget.md"
+    > "$SCRATCH/.claude/guides/11-token-budget.md"
 printf -- '---\nname: reviewer\nmodel: inherit\n---\n' > "$SCRATCH/.claude/agents/reviewer.md"
 printf -- '---\nname: arbiter\nmodel: inherit\neffort: high\n---\n' > "$SCRATCH/.claude/agents/arbiter.md"
 KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
 kd_blk="$(grep -A3 'DIVERGENCE  agent-efforts' <<<"$KD_OUT")" && grep -q arbiter <<<"$kd_blk" || { echo 'KD27: effort: high on arbiter not reported' >&2; exit 1; }
-rm -r "$SCRATCH/.claude/agents" "$SCRATCH/.claude/rules/11-token-budget.md"
+rm -r "$SCRATCH/.claude/agents" "$SCRATCH/.claude/guides/11-token-budget.md"
 
 echo 'kit-doctor version fixtures: green.'
