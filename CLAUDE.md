@@ -80,6 +80,8 @@ A kit script (`.claude/hooks/kit-*.py`, `.claude/scripts/*`) runs first in its o
   function · `05-testing.md`
 - SOLID's O, L, I have **one** enforcer, `/loop:review`'s `correctness` — no hook
   decides them from an Edit delta · `03-conventions.md`
+- No star, rocket or lightning icon or emoji anywhere: UI, imports, user text, labels, toasts, logs, comments, commits, docs, chat (`Star`, `Stars`, `Sparkle`,
+  `Sparkles`, `Rocket`, `RocketLaunch`, `Zap`, `Bolt`, `LightningBolt`). Take a neutral icon, stress with words · `forbidden_icons` in `.claude/project.json`
 
 ## Routing
 
@@ -135,6 +137,4 @@ has a line budget; where a new line goes · `.claude/guides/rules-index.md`.
 @.claude/rules/02-architecture.md @.claude/rules/03-conventions.md
 @.claude/rules/04-state.md @.claude/rules/05-testing.md
 @.claude/rules/06-database.md
-
-@.claude/rules/08-feedback.md @.claude/rules/09-icons.md
-@.claude/rules/11-token-budget.md
+@.claude/rules/08-feedback.md @.claude/rules/11-token-budget.md

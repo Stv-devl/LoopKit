@@ -170,7 +170,7 @@ Write it once, in the invocation, so the skill does not have to ask or rediscove
 | the retained proposal — screens, components, states, copy | otherwise it designs its own thing, and the gate stops comparing anything to the proposals you just paid for |
 | **static mockups, not a clickable prototype** | the skill asks this exact question when the request is silent. Answering it up front saves a round trip; a prototype is not what `/loop:plan` reads |
 | working directory `docs/work/<slug>/canvas/`, one artboard per screen, `Main.dc.html` = the entry screen | keeps the artboards next to the artifact that cites them. **Keep them**: every later change re-seeds from those files |
-| the mandatory states (`.claude/rules/08-feedback.md`), the user language (`03-conventions.md`) and the icon ban (`09-icons.md`) | an artboard with no empty state renders a design that is not the one you validated. And say the icon ban **in the design brief**: `no-forbidden-icons` sees the `.dc.html` sources because they are written with `Write`, but the published page is assembled by the skill's helper through `node` — no hook reads those bytes |
+| the mandatory states (`.claude/rules/08-feedback.md`), the user language (`03-conventions.md`) and the icon ban (`forbidden_icons` in `.claude/project.json`) | an artboard with no empty state renders a design that is not the one you validated. And say the icon ban **in the design brief**: `no-forbidden-icons` sees the `.dc.html` sources because they are written with `Write`, but the published page is assembled by the skill's helper through `node` — no hook reads those bytes |
 
 ### How many artboards
 
@@ -264,7 +264,7 @@ on `amended:`, and copies the line into `## Gate`.>
 - **Compose, don't invent**: a new primitive must be argued against
   `docs/design-system.md`. Default answer is "reuse".
 - Mandatory states — a design that ignores empty/error is incomplete, not "minimal".
-- Semantic HTML per `.claude/rules/03-conventions.md`; icon ban per `09-icons.md`.
+- Semantic HTML per `.claude/rules/03-conventions.md`; icon ban per `forbidden_icons` in `.claude/project.json`.
 - User copy in the project's user language, technical notes in English.
 - No code here: `/loop:plan` sequences it, EXECUTE writes it.
 

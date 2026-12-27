@@ -292,7 +292,7 @@ cwk_segments() {
 
 # --------------------------------------------------------- CWK_TDD_LAYERS
 # THE FOUR TEST-FIRST LAYER WORDS, DECLARED ONCE.
-# Rule: .claude/rules/05-testing.md, "Test-first — scope and rules".
+# Rule: .claude/rules/05-testing.md, "Test-first cycle".
 #
 # Before this block the list lived in seven places: three TDD hooks, two rules
 # inside prevent-destructive-commands.sh, and two globs in
@@ -301,7 +301,7 @@ cwk_segments() {
 # coverage floor are required to cover *the same set* of files, and a list
 # retyped seven times is the one that drifts silently — a word added to the
 # hooks and not to the globs produces a file that is frozen and unmeasured,
-# which 05-testing.md calls the worst combination available.
+# which guides/05-testing.md calls the worst combination available.
 #
 # The seventh copy cannot be shared: tooling-config.md emits a vite config, and
 # a TS file cannot read a bash variable. It is marked there as the only copy

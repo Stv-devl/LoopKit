@@ -177,11 +177,11 @@ templates/          github/ (ci, deploy + publish targets, dependabot, CODEOWNER
 addons/             supabase/ · fastapi/ · nextjs/  (opt-in, see below)
 ```
 
-Session floor: **518 lines / ~5,600 tokens**, loaded once per session and per
-subagent — down 58% from 1,245 lines. `test-rules-floor.sh` holds the core at
-520; an addon rule declares its extra (`addon +N` in its budget header, checked
-against the core rule it replaces), so FastAPI may add 375 lines and Supabase
-145. Contextual detail is routed through `.claude/skills/project-rules/`; traps
+Session floor: **469 lines / ~5,300 tokens**, loaded once per session and per
+subagent — down 62% from 1,245 lines. `test-rules-floor.sh` holds the core at
+471; an addon rule declares its extra (`addon +N` in its budget header, checked
+against the core rule it replaces), so FastAPI may add 184 lines and Supabase
+94. Contextual detail is routed through `.claude/skills/project-rules/`; traps
 and enforced twins stay hot.
 
 The kit's own CI (`.github/workflows/kit-ci.yml`, never installed) runs every

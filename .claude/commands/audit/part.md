@@ -40,7 +40,7 @@ and delete a row this repo does not have.
 | `feedback-ui` | loading/error/empty, a11y, semantic HTML, design system | `patterns/feedback.md`, `patterns/a11y.md`, `templates/page.md`, `templates/component.md`, `rules/08-feedback.md`, `rules/03-conventions.md` |
 | `database` | schema, migrations, authorization barrier | `rules/06-database.md`, `commands/database/migration.md`, `supabase/migrations/**` |
 | `workflow` | the commands and agents themselves | `.claude/commands/**`, `.claude/agents/**`, `docs/Claude_Workflows.md` |
-| `token-budget` | profiles, arity, model tiers | `rules/11-token-budget.md`, the `model:` lines, `hooks/token-statusline.py` |
+| `token-budget` | profiles, arity, model tiers | `rules/11-token-budget.md`, `guides/11-token-budget.md`, the `model:` lines, `hooks/token-statusline.py` |
 | `addons` | an installed addon vs the vendor-neutral core | `addons/<name>/**` and the core files it replaces |
 
 `--all` runs them in waves, riskiest first, one register each. It is the same

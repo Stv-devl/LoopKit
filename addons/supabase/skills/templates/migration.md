@@ -17,7 +17,7 @@ or with a format the CLI later refuses.
 > Project on **declarative schemas** (`supabase/schemas/` exists, or
 > `config.toml` sets `schema_paths`)? Do not write a migration by hand at all —
 > edit the desired end state in `supabase/schemas/` and generate the migration.
-> See `.claude/rules/06-database.md`.
+> See `/database:migration`, "Step 0".
 
 ## ⚠️ Critical rule about the DOWN section
 
@@ -205,5 +205,5 @@ SELECT indexname FROM pg_indexes WHERE tablename = 'notifications';
 Then run the advisors — they catch what these queries do not:
 
 ```bash
-supabase db advisors            # CLI v2.81.3+, else MCP get_advisors
+supabase db advisors --linked   # CLI v2.81.3+, else MCP get_advisors
 ```

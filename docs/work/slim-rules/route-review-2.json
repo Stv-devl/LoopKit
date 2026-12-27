@@ -1,0 +1,22 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "D5", "severity": "Minor", "dimension": "db", "class": "correctness",
+      "path": "addons/supabase/commands/database/migration.md", "line": 96,
+      "problem": "step 5 runs db advisors --linked without saying it is right only after db push",
+      "scenario": "a migration applied only to the local stack: the advisors read a remote schema without the new table, and its missing RLS reads as clean",
+      "regression": true, "status": "new",
+      "closure": "step 5 says after db push, and --local when the migration is applied only to the local stack"
+    },
+    {
+      "id": "C5", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/kit-doctor.py", "line": 889,
+      "problem": "a real row beside a leftover FILL note is ignored and the message asks for the row already there",
+      "scenario": "the user adds the my-auditor row under the template's comment without deleting it: MISSING, add its row, exit 1",
+      "regression": true, "status": "new",
+      "closure": "the message says the FILL note must be removed"
+    }
+  ]
+}

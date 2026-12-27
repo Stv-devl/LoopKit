@@ -43,6 +43,9 @@ never through hand-written `.sql`.
    `models/__init__.py`. An unexported model produces an **empty revision**, and
    an empty revision looks exactly like "nothing to do".
 
+   Alembic names the file `<revision_hash>_description.py`: keep the message short and
+   imperative (`-m "add lots table"`, `-m "index documents on tenant_id"`).
+
 3. **Read the generated file and fix it.** This is the step that matters; the
    list of what autogenerate gets wrong is below.
 
@@ -75,10 +78,20 @@ never through hand-written `.sql`.
 | nothing | server defaults, `CHECK`, partial and expression indexes | write them by hand with `op.execute` |
 | nothing | extensions, views, triggers, `pg_cron` jobs | write them by hand |
 | `drop_table` / `drop_index` on objects it did not create | anything made outside the models is invisible to it | delete those lines |
-| an empty revision | models not imported in `env.py`, or the DB is not the one you think | check `target_metadata` and the URL |
+| an empty revision | models not imported in `env.py`, the DB is not the one you think, or models and DB already agree | check `target_metadata` and the URL before concluding "no change needed" |
 
 Nothing here is exotic: it is the same list on every Alembic project, and it is
 why a generated revision is a **draft**, not a migration.
+
+## Schema conventions: why
+
+The conventions are in `.claude/rules/06-database.md`. The reasons:
+
+- **One id type for the repo.** The patterns take `tenant_id: str` and
+  `get_current_user` returns a `User` whose `.id` is a `str`. Native `uuid.UUID`
+  columns are a legitimate choice, made once in that rule with the patterns changed in
+  the same pass: half the codebase on each is a cast at every boundary.
+- **A composite index.** A lone `tenant_id` index is not enough for a filtered list query.
 
 ## Shapes
 

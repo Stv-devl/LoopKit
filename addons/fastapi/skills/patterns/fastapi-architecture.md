@@ -2,6 +2,27 @@
 
 Layer rules live in `.claude/rules/07-backend.md`. This file is the shapes.
 
+## Layout
+
+```
+app/
+├── main.py               # FastAPI app, middlewares, exception handlers
+├── api/
+│   ├── deps.py           # get_db, get_current_user, get_admin_user
+│   ├── router.py         # Root APIRouter — every sub-router registers here
+│   └── {domain}.py       # One file per domain
+├── services/
+│   ├── {domain}.py       # Simple service
+│   └── {pipeline}/       # pipeline.py + one file per step (ingestion/parse_pool.py)
+├── models/
+│   ├── base.py           # DeclarativeBase, TenantMixin, TimestampMixin, uuid4_str
+│   └── {entity}.py
+├── schemas/{domain}.py
+└── core/
+    ├── config.py, database.py, auth.py, exceptions.py, middleware.py, rate_limit.py
+    └── {client}.py       # One module per external client (LLM, vector DB, storage)
+```
+
 ## Endpoint (`api/`)
 
 ```python

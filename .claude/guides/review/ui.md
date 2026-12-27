@@ -51,7 +51,7 @@ Read by a `reviewer` assigned `ui` (`.claude/agents/reviewer.md`). Design confor
       features" in `.claude/skills/patterns/motion.md`, and `patterns/gsap.md` when
       GSAP is declared. Still captures cannot show animation feel: review the code,
       say what was not observed.
-- [ ] **Forbidden icons** (`.claude/rules/09-icons.md`): no star, rocket or
+- [ ] **Forbidden icons** (`forbidden_icons` in `.claude/project.json`): no star, rocket or
       lightning icon/emoji anywhere in the diff — UI, imports (`Star`, `Stars`,
       `Sparkle`, `Sparkles`, `Rocket`, `RocketLaunch`, `Zap`, `Bolt`,
       `LightningBolt`), user-facing text, labels, toasts. **Major.**

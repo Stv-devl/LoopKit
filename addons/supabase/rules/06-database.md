@@ -1,4 +1,4 @@
-<!-- budget: 140 lines · addon +115 · /kit:doctor rules-budget -->
+<!-- budget: 89 lines · addon +64 · /kit:doctor rules-budget -->
 # Database & Migrations
 
 <!-- OVERRIDE of `.claude/rules/06-database.md`: install.sh copies this file OVER the core one.
@@ -20,31 +20,12 @@ Supabase (PostgreSQL)
 
 ## Migration Rules
 
-**Always use the command:**
-
-```
-/database:migration
-```
-
-**Forbidden:**
+**Always use `/database:migration`.** Forbidden:
 
 - Creating a migration filename by hand — `supabase migration new <name>` owns
   the timestamp and the history entry
 - Hand-writing a migration on a declarative-schema project
 - Modifying the DB directly without capturing it in a migration
-
-**Naming format (handled by the CLI):**
-
-```
-supabase/migrations/YYYYMMDDHHMMSS_description.sql
-```
-
-**The command provides:**
-
-- The migration file (UP only — the CLI runs every statement; see below)
-- Rollback instructions, **commented out line by line**
-- Execution commands (`supabase migration list` → `supabase db push`)
-- Verification queries + `supabase db advisors`
 
 > `supabase db push` applies **every** pending migration, including ones another
 > session wrote. `supabase migration list` first, always.
@@ -70,50 +51,24 @@ dimensions read.
 - Policy shape, roles, `SECURITY DEFINER`, views, and the performance rules:
   `.claude/skills/patterns/rls.md`.
 
-## Supabase CLI
+## Inspection commands (read-only)
 
 ```bash
-# Local stack
-supabase start                          # Boot the local stack
-supabase stop                           # Stop it
-supabase db reset                       # Rebuild local DB from migrations + seed.sql
-supabase status                         # Local URLs and keys
-
-# Schema
 supabase db dump --schema public        # Current schema
 supabase migration list                 # Migration state (local vs remote)
 supabase db diff --linked               # Drift between remote and migrations
-supabase db pull <name>                 # Capture drift; also writes the remote history, the user confirms
-supabase gen types --linked > src/types/database.types.ts   # Generated DB types
-# The redirect needs ["supabase","gen","types"] in .claude/project.json codegen_commands (/kit:init proposes it), else the shell guard denies it.
-
-# Inspection (read-only)
-supabase inspect db table-sizes         # Table sizes
-supabase inspect db index-sizes         # Index sizes
-supabase inspect db unused-indexes      # Unused indexes
-supabase inspect db bloat               # Table/index bloat
-supabase inspect db locks               # Active locks
-supabase inspect db calls               # Most-called queries
-supabase inspect db outliers            # Slowest queries
-supabase db advisors                    # Security + performance findings (v2.81.3+)
-
-# Edge functions
-supabase functions list                 # Deployed edge functions
+supabase db query --linked "select count(*) from <table>;"  # SELECT only, runs any SQL; v2.79.0+, else MCP `execute_sql` or `psql`
+supabase inspect db table-stats         # also index-stats, bloat, locks, calls, outliers
+supabase db advisors --linked           # Security + performance findings
 ```
 
-> The CLI structure changes between versions. `supabase <group> --help` rather
-> than guessing a flag. `supabase db query` needs v2.79.0+, `supabase db
-> advisors` needs v2.81.3+ — otherwise fall back to the MCP tools (`execute_sql`,
-> `get_advisors`) or `psql`.
->
-> Installed as a project dependency? Prefix every command
-> (`pnpm supabase …` / `npx supabase …`).
+Local stack, CLI versions and fallbacks: `/database:migration`, "Supabase CLI"; drift capture: its "Drift".
 
 ## Generated types
 
-`supabase gen types --linked` writes the DB types the data layer builds on.
-Regenerate it **in the same change as the migration** — a gateway typed against
-last week's schema is how `any` gets back in (see `03-conventions.md`).
+`supabase gen types --linked > src/types/database.types.ts`, regenerated **in the same
+change as the migration**. The redirect needs `["supabase","gen","types"]` in
+`codegen_commands` of `.claude/project.json`, else the shell guard denies it.
 
 <!-- FILL: the exact output path and the script that wraps it, e.g.
      "pnpm db:types" → supabase gen types --linked > src/types/database.types.ts -->
@@ -131,7 +86,4 @@ last week's schema is how `any` gets back in (see `03-conventions.md`).
 
 ## Depth beyond this file
 
-This file is the project's contract. For Postgres and Supabase depth — RLS
-edge cases, index strategy, query plans, connection limits, logs — use the
-official `supabase` skill and `supabase-postgres-best-practices` skill rather
-than duplicating them here. They are maintained upstream; this file is not.
+Postgres and Supabase depth: the official `supabase` and `supabase-postgres-best-practices` skills.

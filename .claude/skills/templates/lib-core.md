@@ -226,7 +226,7 @@ export const queryClient = new QueryClient({
 ```
 
 > **No test file, on purpose.** `src/lib/queryClient.ts` is one of the three
-> wiring files excluded from the coverage floor (`05-testing.md`, "Floor scope";
+> wiring files excluded from the coverage floor (`05-testing.md`, "Suite integrity and coverage";
 > the enforced copy is in `templates/tooling-config.md`) — a test on it would
 > restate the object. The `retry` predicate is the one thing here that *is*
 > logic; if it grows past this list, move it to a `*.utils.ts`, where the floor

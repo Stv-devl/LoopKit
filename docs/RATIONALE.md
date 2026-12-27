@@ -245,7 +245,7 @@ dropped into `.claude/rules/` without an `@` line **never reaches a session**;
 Those files are re-read in full by every session **and by every subagent**, so
 each one declares a `<!-- budget: N lines -->` ceiling that `/kit:doctor`'s
 `rules-budget` enforces, and the run prints the **session floor** — the floor
-is currently 518 lines (ceiling 520), reduced from 1,245 lines by
+is currently 469 lines (ceiling 471), reduced from 1,245 lines by
 routing contextual material through `.claude/skills/project-rules/` while
 keeping traps and enforced twins in the hot rules. That is the cost paid
 unconditionally, before any work. Three exits for what does not fit,

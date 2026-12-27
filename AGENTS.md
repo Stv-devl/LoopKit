@@ -21,7 +21,7 @@ This project uses a disk-backed Claude/Codex workflow.
   the whole rest of the loop, not just `execute-green`/`review-fixes`): match
   reasoning effort to what each task actually is, not one level for
   everything. The mapping follows the Claude agent tiers of
-  `.claude/rules/11-token-budget.md` (`inherit → high`, `sonnet → low`,
+  `.claude/guides/11-token-budget.md` (`inherit → high`, `sonnet → low`,
   `haiku → minimal`):
 
   | Task you're covering | Effort |

@@ -19,7 +19,16 @@ asyncio_default_test_loop_scope = "session"
 # as this addon prescribes exits 2 on `No module named 'app'` — and the very
 # first import of the conftest below is `from app.api.deps import ...`.
 pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/main.py", "*/alembic/*", "*/tests/*"]
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 ```
+
+`addopts` (the workers, `--cov` and its floor) is in "Parallel runs" below.
 
 With `asyncio_mode = "auto"`, drop the markers. Without it, every async test
 file needs `pytestmark = pytest.mark.asyncio` at the top.
@@ -597,9 +606,10 @@ A service, `tests/services/`:
 Business logic added or changed = tests added, and `python -m pytest` green. Missing tests
 on new logic = **FAIL**, not a Minor.
 
-Which layers are mandatory, the coverage floor and its `pyproject.toml` config
-live in **`.claude/rules/07-backend.md`, "Tests — order, freeze, floor"** — the
-only copy. Read the thing that changes how you write the file before you write
+Which layers are mandatory and the coverage numbers live in
+**`.claude/rules/07-backend.md`, "Tests — order, freeze, floor"** — the only
+copy; the `pyproject.toml` config is in this file, "Configuration" and "Parallel
+runs". Read the thing that changes how you write the file before you write
 it: **`tests/services/` is test-first and then frozen**, `tests/api/`,
 `tests/core/` and the rest are test-after. The kit's core TDD hooks key on
 TypeScript filenames and never see a `.py`; this addon ships a Python trio that

@@ -197,6 +197,11 @@ RETIRED_PROMPTS=(
     "fastapi .claude/commands/backend/sse-stream.md"
     "fastapi .claude/commands/backend/test.md"
 )
+# Règles que le kit ne livre plus : « <fichier> <où est passée sa ligne> ». Annoncées, jamais
+# supprimées : rien ne prouve que le kit a écrit le fichier. Même liste que RETIRED_RULES de kit-doctor.py.
+RETIRED_RULES=(
+    "09-icons.md CLAUDE.md, Non-negotiables"
+)
 # Retirés par ce run ; laissés en place (« <chemin> : <raison> ») ; sortis du manifeste sans être
 # supprimés ; en attente d'un run --fastapi, à garder dans un manifeste neuf.
 RETIRED_DONE=()
@@ -1168,6 +1173,14 @@ if [[ ${#RETIRED_LEFT[@]} -gt 0 ]]; then
     printf '  %s\n' "${RETIRED_LEFT[@]}"
     echo
 fi
+for entry in "${RETIRED_RULES[@]}"; do
+    rel=".claude/rules/${entry%% *}"
+    [[ -e "$TARGET/$rel" || -L "$TARGET/$rel" ]] || continue
+    echo "règle retirée du kit : $rel. Ton fichier n'a pas été touché. À faire à la main :"
+    echo "  1. reprends dans CLAUDE.md la ligne de CLAUDE.md.new qui la remplace (${entry#* }), avec ce que tu avais changé ;"
+    echo "  2. enlève @$rel de CLAUDE.md, puis supprime le fichier."
+    echo
+done
 if [[ ${#PROMPT_KEPT[@]} -gt 0 ]]; then
     echo "prompts laissés en place (deux addons installés, aucun choisi par ce run) : ton fichier est gardé tel quel."
     printf '  %s\n' "${PROMPT_KEPT[@]}"

@@ -1,0 +1,9 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F10", "severity": "Minor", "claim": "the icon line's two lines are paid by the @ merge and the blank line, not by the merge alone", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F11", "severity": "Minor", "claim": "measuring-the-loop.md cites the rule for the sleep ban, which stays there", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F12", "severity": "Minor", "claim": "SR15 still expects both version floors in the command", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

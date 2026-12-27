@@ -493,8 +493,8 @@ against the current test file, and you launch one fresh `arbiter` per queued cas
 with it; then one `.tdd-unfrozen` Edit for the `unfreeze` verdicts only (the hook lets
 in a line only on a ledgered `unfreeze` verdict); a `refuse` keeps the case frozen and
 the work bends to it; an `amended` line decided by the arbiter says so. On a Python service layer the `-py` hooks
-play the same roles (`.claude/rules/07-backend.md`); hand the `test-writer` the
-`.py` path.
+play the same roles (`.claude/guides/07-backend.md`, shipped with the FastAPI addon); hand
+the `test-writer` the `.py` path.
 
 Load what you need from `.claude/skills/patterns/` and `templates/`.
 

@@ -494,7 +494,7 @@ success and the failure test. Assert on:
   filter is the entire barrier, and a pipeline writing `payload["tenant_id"] = document.uploader_tenant` — the
   wrong variable — satisfies a presence check completely. The only
   implementation change a presence check can fail is deleting or renaming the
-  key: the change detector `05-testing.md` defines, on the one assertion the
+  key: the change detector `guides/05-testing.md` defines, on the one assertion the
   isolation rests on. Ingest for a **second** tenant in the same test, or the
   equality has nothing to disagree with:
 
