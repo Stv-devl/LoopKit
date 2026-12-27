@@ -1,0 +1,84 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "the Stop hook is never registered in a core install: install.sh filters settings.json hooks through an allow-list the plan does not extend",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the core filter names phase-restart.py in the plan's install.sh edit, and a core-install case finds exactly one phase-restart.py entry under Stop after two installs",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Minor",
+      "claim": "the Contexte question is promised at the interface gate, but interface.md is not in Files and no case names it",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "interface.md is in Files with the Contexte question and PR39 asserts it in that file",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "the session opened on a blocked record is supervised but outside the restart loop: an accepted phase request ends it with no successor",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the contract states one behaviour for this session and a named supervisor case proves it; a session that stays blocked still ends with one session only",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "criterion 2 says the reason is printed below the threshold and with a missing handoff, and the prescribed path prints nothing",
+      "p1_class": "a",
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the loop text prints one line with the reason when a supervised boundary does not restart, and a case asserts that text",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F7",
+      "severity": "Major",
+      "claim": "nothing withdraws a request that is no longer valid: the supervisor ends the session at the bound in the middle of the next phase",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a refusal or a Stop with no valid request removes the request file, the supervisor drops its wait when the request or .restart-ready disappears, and two cases prove it",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F8",
+      "severity": "Major",
+      "claim": "a pass driven through EnterWorktree has its handoff outside the main root, so a request there strands an auto pass",
+      "p1_class": "b",
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the contract states the behaviour for a pass inside an entered worktree and a case proves it",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

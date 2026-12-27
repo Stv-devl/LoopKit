@@ -82,7 +82,7 @@ mkrepo() {
     local f
     for f in .tdd-unfrozen .loop-record.json .loop-record.lock .token-warning .token-delegate .token-stop-agents \
              .restart-ready .codex-ready .quota-warning .kit-health.jsonl .hook-timings.log .eslint-queue \
-             .eslint-queue.1 settings.local.json; do
+             .eslint-queue.1 settings.local.json .token-context .token-restart-request; do
         printf 'runtime\n' > "$root/.claude/$f"
     done
     printf 'claude\n' > "$root/CLAUDE.md"
@@ -187,6 +187,7 @@ for f in .claude/worktrees .claude/kit-backup .claude/.tdd-red .claude/hooks/__p
          .claude/.loop-record.json .claude/.loop-record.lock .claude/.token-warning .claude/.token-delegate \
          .claude/.token-stop-agents .claude/.restart-ready .claude/.codex-ready .claude/.quota-warning \
          .claude/.kit-health.jsonl .claude/.hook-timings.log .claude/.eslint-queue .claude/.eslint-queue.1 \
+         .claude/.token-context .claude/.token-restart-request \
          .claude/settings.local.json docs/work/old/handoff.md docs/work/old/codex-last-message.txt \
          docs/work/old/pr-body.md .env .env.local x.pem x.key credentials.json; do
     [[ ! -e "$WT/$f" ]] || fail KT7 "$f was copied"

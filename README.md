@@ -130,7 +130,8 @@ PR still shows what the auto segment decided. A kit-code write that auto mode wo
 first gate and its acceptance cases carry ids that frozen tests cite. After
 `/loop:ship`, `/clear` reopens on the next feature (a `SessionStart` hook names
 it), and at 97% context `./workflow.sh` restarts Claude on the disk handoff —
-twice per feature at most.
+twice per feature at most. Above 200,000 tokens it also opens a fresh session at the
+end of a phase, by itself, once the running agents are done.
 
 ## What makes it different
 

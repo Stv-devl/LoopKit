@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 
@@ -32,6 +33,45 @@ def marker(project: Path, name: str) -> Path:
     return project / ".claude" / name
 
 
+PHASE_RESTART_TOKENS = 200_000
+PROFILE_RE = re.compile(r"^Token profile:[ \t]*(economy|standard|critical)[ \t]*$", re.M)
+ENTRY_RE = re.compile(r"\(entry:[ \t]*([^\s·)]+)")
+
+
+def recorded_profile(project: Path, artifact: Path) -> str:
+    """The token profile the pass's own artifacts record, or `unknown`.
+
+    Twin of workflow.py's recorded_profile: a guessed `economy` would drop the
+    security audit a `critical` pass arms at ship.
+    """
+    texts: list[str] = []
+    for path in (*(artifact.parent / name for name in ("plan.md", "design.md", "research.md")), artifact):
+        if path.is_file():
+            texts.append(path.read_text(encoding="utf-8", errors="replace"))
+    for text in list(texts):
+        entry = ENTRY_RE.search(text)
+        source = (project / entry.group(1)).resolve() if entry else None
+        if source and source.is_relative_to(project.resolve()) and source.is_file():
+            texts.append(source.read_text(encoding="utf-8", errors="replace"))
+    return next((found.group(1) for text in texts if (found := PROFILE_RE.search(text))), "unknown")
+
+
+def write_context(project: Path, session: object, tokens: object) -> None:
+    """Record the context size for the loop, or remove a record no payload backs.
+
+    `restart: yes` means a phase boundary continues in a fresh session. The
+    threshold is the enforced copy of `.token-context` in
+    .claude/rules/11-token-budget.md; kit-doctor compares the two.
+    """
+    path = marker(project, ".token-context")
+    if not isinstance(tokens, int) or isinstance(tokens, bool) or tokens <= 0:
+        path.unlink(missing_ok=True)
+        return
+    restart = "yes" if tokens >= PHASE_RESTART_TOKENS else "no"
+    supervised = "yes" if os.environ.get("CLAUDE_WORKFLOW_SUPERVISED") == "1" else "no"
+    path.write_text(f"session: {session}\ntokens: {tokens}\nrestart: {restart}\nsupervised: {supervised}\n")
+
+
 try:
     payload = json.load(sys.stdin)
 except (json.JSONDecodeError, OSError):
@@ -41,6 +81,7 @@ except (json.JSONDecodeError, OSError):
 workspace = payload.get("workspace") or {}
 project = Path(workspace.get("project_dir") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
 context = payload.get("context_window") or {}
+write_context(project, payload.get("session_id"), context.get("total_input_tokens"))
 used = context.get("used_percentage")
 if not isinstance(used, (int, float)):
     remaining = context.get("remaining_percentage")
@@ -68,7 +109,7 @@ if used >= 90:
         if not handoff.exists():
             handoff.write_text(
                 "# Handoff: automatic context checkpoint\n"
-                f"Token profile: economy\n"
+                f"Token profile: {recorded_profile(project, current)}\n"
                 f"Entry: {current.relative_to(project)}\n"
                 "Current phase: infer from the entry and adjacent artifacts\n\n"
                 "## Completed\n"

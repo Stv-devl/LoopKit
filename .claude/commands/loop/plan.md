@@ -255,6 +255,13 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    amends and asks step 7 again. Every pipeline takes this, `full` and `BUG`
    included.
 
+   **A large context, not supervised** (`moi` only). When `.claude/.token-context` says
+   `restart: yes` and `supervised: no`, the same call carries one more question, header
+   `Contexte`, options `continuer` and `/clear puis go`; drop it when the call already holds four
+   questions. On `/clear puis go`, once the go is recorded, refresh the handoff
+   (`phase: execute`) and end the turn with those two words to type. `go` finds the pass by its
+   `IN LOOP` board line: without one, give the full `/loop:orchestrate <handoff>` command in its place.
+
    `full` and `BUG` keep this step exactly as written, contract and proposed
    answers aside; `## Gate` is still written on their go.
 

@@ -1046,6 +1046,27 @@ grep -qxF '.claude/.loop-record.json' "$IN62/.gitignore" || fail_in 'IN62: an ex
 "$ROOT/install.sh" "$IN62" --no-ci >/dev/null 2>&1
 [[ "$(grep -cxF '.claude/.loop-record.json' "$IN62/.gitignore")" -eq 1 ]] || fail_in 'IN62: the record line is not written exactly once'
 
+# PR34 (phase-boundary-restart): both restart files are ignored on a fresh install, and added once to an older block.
+for f in .claude/.token-context .claude/.token-restart-request; do
+    grep -qxF "$f" "$IN61/.gitignore" || fail_in "PR34: a fresh install does not ignore $f"
+    [[ "$(grep -cxF "$f" "$IN62/.gitignore")" -eq 1 ]] || fail_in "PR34: $f is not once in an older block"
+done
+# PR47 a core install, run twice (IN62), has the Stop hook once and no eslint batch.
+stop_hooks() { jq -c '[(.hooks.Stop // [])[].hooks[].command | split("/") | last] | sort' "$1/.claude/settings.json"; }
+[[ "$(stop_hooks "$IN62")" == '["phase-restart.py"]' ]] || fail_in "PR47: Stop is $(stop_hooks "$IN62")"
+[[ -f "$IN62/.claude/hooks/phase-restart.py" ]] || fail_in 'PR47: the hook is not installed'
+# PR35 a kit tree holding both files gives neither to the target; --react-ts, run twice, has each Stop hook once.
+printf 'session: s\n' >"$IN61_KIT/.claude/.token-context"
+printf '{}\n' >"$IN61_KIT/.claude/.token-restart-request"
+PR35="$SCRATCH/pr35"
+mkdir -p "$PR35"
+"$IN61_KIT/install.sh" "$PR35" --react-ts --no-ci >/dev/null 2>&1
+"$IN61_KIT/install.sh" "$PR35" --react-ts --no-ci >/dev/null 2>&1
+for f in .claude/.token-context .claude/.token-restart-request; do
+    [[ ! -e "$PR35/$f" ]] || fail_in "PR35: $f was installed"
+done
+[[ "$(stop_hooks "$PR35")" == '["eslint-batch.sh","phase-restart.py"]' ]] || fail_in "PR35: Stop is $(stop_hooks "$PR35")"
+
 # IN63 (auto-mode) a core install keeps the `^arbiter$` SubagentStop entry beside eslint-batch.sh, the two
 # new loop-record allows, the record lock ignored, and lists arbiter.md in the manifest.
 IN63="$SCRATCH/in63"

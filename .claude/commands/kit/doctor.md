@@ -57,7 +57,7 @@ Exit 0 = no divergence. Exit 1 = at least one.
 | `shared-dirs` | `02-architecture.md`'s **Forbidden** list, plus `CLAUDE.md` | `data_client.shared_dirs` in `.claude/project.json`. One line per copy; the reviewer checklist reads the project.json list and restates neither it nor its count; the "Allowed from anywhere" list of `02-architecture.md` stays manual |
 | `coverage-floor` | `05-testing.md`, lines/functions/branches | `thresholds` in `templates/tooling-config.md` |
 | `coverage-holes` | `05-testing.md`, "three wiring files and only three" | the coverage `exclude` array in `tooling-config.md` |
-| `token-thresholds` | `11-token-budget.md`, the context markers | the `used >=` blocks in `token-statusline.py` |
+| `token-thresholds` | `11-token-budget.md`, the context markers in percent and `.token-context` in tokens | the `used >=` blocks and `PHASE_RESTART_TOKENS` in `token-statusline.py` |
 | `tdd-layers` | — | `tdd_layers` in `.claude/project.json`, `TEST_FIRST`, the `mutate` globs of `/audit:mutation` |
 | `gate-allowlist` | the `pnpm` calls in `/loop:ship`'s gate fence | `permissions.allow` in `settings.json` |
 | `ci-scripts` | `00-project.md`, the command fence | the `run:` lines of `.github/workflows/ci.yml` |

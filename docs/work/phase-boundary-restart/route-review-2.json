@@ -1,0 +1,38 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "N1", "severity": "Major", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/phase-restart.py", "line": 129,
+      "problem": "after /clear the supervised session has a new id and is foreign to its own pending request, so the request is never withdrawn",
+      "scenario": "a request waits with running: 1, the user types /clear: at the 900 s bound the supervisor ends the fresh conversation, possibly mid-turn, and opens another session",
+      "regression": true, "status": "new",
+      "closure": "a SessionStart clear in a supervised session removes the request file and sets a requesting handoff to none, date kept; the same clear in an unsupervised session changes neither"
+    },
+    {
+      "id": "N2", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": "workflow.py", "line": 441,
+      "problem": "the request file of an ended session stays on disk until the next supervised launch and silences every other session's Stop",
+      "scenario": "/exit while a request waits, then a plain claude requests by mistake: no refusal, the pass is stranded",
+      "regression": true, "status": "new",
+      "closure": "after workflow.py returns on a user exit, a usage limit or a blocked record, .token-restart-request does not exist"
+    },
+    {
+      "id": "N3", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/phase-restart.py", "line": 134,
+      "problem": "a blocked record with a requesting handoff and .restart-ready writes no saturation request",
+      "scenario": "an unattended session at 97% on a blocked record idles for the whole 900 s bound before the supervisor exits",
+      "regression": true, "status": "new",
+      "closure": "with those three conditions and no task, one supervised Stop leaves a saturation request with running: 0"
+    },
+    {
+      "id": "N4", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 625,
+      "problem": "no case covers a session id that changes inside one supervised process",
+      "scenario": "N1 passes the suite",
+      "regression": true, "status": "new",
+      "closure": "the N1 case exists and was seen red on the current code"
+    }
+  ]
+}

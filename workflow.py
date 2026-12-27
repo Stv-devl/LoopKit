@@ -14,9 +14,11 @@ import sys
 import termios
 import time
 import tty
+from typing import NamedTuple
 
 PROJECT = Path(__file__).resolve().parent
 READY = PROJECT / ".claude" / ".restart-ready"
+REQUEST = PROJECT / ".claude" / ".token-restart-request"
 STOP_AGENTS = PROJECT / ".claude" / ".token-stop-agents"
 WARNING = PROJECT / ".claude" / ".token-warning"
 DELEGATE = PROJECT / ".claude" / ".token-delegate"
@@ -154,6 +156,28 @@ def update_frontmatter(path: Path, updates: dict[str, str]) -> None:
     os.utime(path, ns=(times.st_atime_ns, times.st_mtime_ns))
 
 
+PROFILE_RE = re.compile(r"^Token profile:[ \t]*(economy|standard|critical)[ \t]*$", re.M)
+ENTRY_RE = re.compile(r"\(entry:[ \t]*([^\s·)]+)")
+
+
+def recorded_profile(project: Path, artifact: Path) -> str:
+    """The token profile the pass's own artifacts record, or `unknown`.
+
+    Twin of token-statusline.py's recorded_profile: a guessed `economy` would
+    drop the security audit a `critical` pass arms at ship.
+    """
+    texts: list[str] = []
+    for path in (*(artifact.parent / name for name in ("plan.md", "design.md", "research.md")), artifact):
+        if path.is_file():
+            texts.append(path.read_text(encoding="utf-8", errors="replace"))
+    for text in list(texts):
+        entry = ENTRY_RE.search(text)
+        source = (project / entry.group(1)).resolve() if entry else None
+        if source and source.is_relative_to(project.resolve()) and source.is_file():
+            texts.append(source.read_text(encoding="utf-8", errors="replace"))
+    return next((found.group(1) for text in texts if (found := PROFILE_RE.search(text))), "unknown")
+
+
 def handoff_for(artifact: str) -> Path | None:
     source = PROJECT / artifact
     if source.relative_to(PROJECT).parts[:2] != ("docs", "work"):
@@ -175,7 +199,7 @@ def write_handoff_checkpoint(title: str, progress_line: str) -> Path | None:
     if not handoff.exists():
         handoff.write_text(
             f"# Handoff: {title}\n"
-            "Token profile: economy\n"
+            f"Token profile: {recorded_profile(PROJECT, PROJECT / artifact)}\n"
             f"Entry: {artifact}\n\n"
             "## In progress\n"
             f"- {progress_line}\n\n"
@@ -207,8 +231,78 @@ def ensure_error_checkpoint() -> None:
     )
 
 
-def run_claude(arguments: list[str]) -> tuple[int, bool, bool, bool]:
+class Restart(NamedTuple):
+    """A context restart: `handoff` is set for a phase boundary, None for a saturation."""
+
+    handoff: Path | None
+    running: int | None
+
+
+REQUESTED_HANDOFF_RE = re.compile(r"docs/work/[A-Za-z0-9][A-Za-z0-9._-]*/handoff\.md")
+announced_refusals: set[str] = set()
+
+
+def restart_wait() -> float:
+    """Seconds a restart waits for running tasks: CLAUDE_WORKFLOW_RESTART_WAIT, else 900."""
+    try:
+        return max(0.0, float(os.environ.get("CLAUDE_WORKFLOW_RESTART_WAIT", "900")))
+    except ValueError:
+        return 900.0
+
+
+def pending_restart() -> Restart | None:
+    """The restart the session's files ask for right now, or None.
+
+    phase-restart.py writes the request at each Stop and removes it when it no
+    longer holds. An unreadable request counts as absent. A phase request also
+    needs its handoff to say `requested` still.
+    """
+    try:
+        request = json.loads(REQUEST.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        request = None
+    saturated = READY.exists()
+    if not isinstance(request, dict):
+        return Restart(None, None) if saturated else None
+    count = request.get("running")
+    running = count if isinstance(count, int) and not isinstance(count, bool) else None
+    if request.get("kind") == "saturation":
+        return Restart(None, running)
+    if request.get("kind") == "phase":
+        name = str(request.get("handoff"))
+        if REQUESTED_HANDOFF_RE.fullmatch(name) and (PROJECT / name).is_file():
+            fields = read_frontmatter((PROJECT / name).read_text(encoding="utf-8", errors="replace"))
+            if fields.get("phase_restart") == "requested":
+                return Restart(PROJECT / name, running)
+        elif name not in announced_refusals:
+            announced_refusals.add(name)
+            print(f"\n[workflow] Redémarrage ignoré : {name} n'est pas un handoff de docs/work.\n",
+                  file=sys.stderr, flush=True)
+    return Restart(None, running) if saturated else None
+
+
+def clear_requests() -> None:
+    """Remove the request file and set every leftover `phase_restart: requested` to `none`, keeping its date.
+
+    A request belongs to the session that wrote it. An unreadable handoff is skipped.
+    """
+    REQUEST.unlink(missing_ok=True)
+    for path in sorted(PROJECT.glob("docs/work/*/handoff.md")):
+        try:
+            fields = read_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
+            if fields.get("phase_restart") == "requested":
+                update_frontmatter(path, {"phase_restart": "none"})
+        except (OSError, UnicodeError):
+            continue
+
+
+def run_claude(arguments: list[str]) -> tuple[int, Restart | None, bool, bool]:
+    """One session. The restart is returned only when this supervisor ended the session for it.
+
+    Only a boundary restart on an unblocked record keeps its handoff's request.
+    """
     claude_bin = os.environ.get("CLAUDE_WORKFLOW_CLAUDE_BIN", "claude")
+    clear_requests()
     READY.unlink(missing_ok=True)
     STOP_AGENTS.unlink(missing_ok=True)
     WARNING.unlink(missing_ok=True)
@@ -219,6 +313,7 @@ def run_claude(arguments: list[str]) -> tuple[int, bool, bool, bool]:
     if pid == 0:
         env = os.environ.copy()
         env["CLAUDE_PROJECT_DIR"] = str(PROJECT)
+        env["CLAUDE_WORKFLOW_SUPERVISED"] = "1"
         os.execvpe(claude_bin, [claude_bin, *arguments], env)
 
     old_settings = None
@@ -227,7 +322,9 @@ def run_claude(arguments: list[str]) -> tuple[int, bool, bool, bool]:
         tty.setraw(sys.stdin.fileno())
 
     tail = b""
-    threshold = False
+    restart: Restart | None = None
+    wait = restart_wait()
+    waiting_since: float | None = None
     quota = False
     error = False
     api_error_announced = False
@@ -307,9 +404,23 @@ def run_claude(arguments: list[str]) -> tuple[int, bool, bool, bool]:
                 if data:
                     os.write(master, data)
 
-            if READY.exists():
-                threshold = True
-            if (threshold or quota or error) and interrupt_at is None:
+            if interrupt_at is None and not (quota or error):
+                pending = pending_restart()
+                now = time.monotonic()
+                if pending is None:
+                    waiting_since = None
+                else:
+                    waiting_since = now if waiting_since is None else waiting_since
+                    if pending.running == 0:
+                        restart = pending
+                    elif now - waiting_since >= wait:
+                        restart = pending
+                        print(
+                            f"\n[workflow] Tâches toujours en cours après {wait:g} s : "
+                            "la session est redémarrée sans les attendre.\n",
+                            flush=True,
+                        )
+            if (restart or quota or error) and interrupt_at is None:
                 interrupt_at = time.monotonic()
                 os.write(master, b"\x03")
                 os.write(master, b"/exit\r")
@@ -327,7 +438,10 @@ def run_claude(arguments: list[str]) -> tuple[int, bool, bool, bool]:
         if old_settings is not None:
             termios.tcsetattr(sys.stdin, termios.TCSADRAIN, old_settings)
         os.close(master)
-    return status, threshold, quota, error
+    at_boundary = restart is not None and restart.handoff is not None and not (quota or error)
+    if not at_boundary or blocked_record() is not None:
+        clear_requests()
+    return status, restart, quota, error
 
 
 def run_codex(artifact: str) -> int:
@@ -361,28 +475,39 @@ def session_arguments(arguments: list[str]) -> list[str]:
     return [*pinned, *rest]
 
 
-# Carried into a restart: what shapes the session's environment. A prompt,
-# `-c`/`--resume` and anything unknown are not: the restart is a fresh session
-# whose only input is the handoff.
-RESTART_VALUE_FLAGS = ("--model", "--effort", "--add-dir", "--mcp-config", "--settings",
-                       "--permission-mode", "--allowedTools", "--disallowedTools")
-RESTART_SWITCHES = ("--dangerously-skip-permissions", "--verbose")
+RESTART_VARIADIC_FLAGS = ("--add-dir", "--mcp-config", "--allowedTools", "--allowed-tools",
+                          "--disallowedTools", "--disallowed-tools", "--tools")
+RESTART_LAST_FLAGS = ("--model", "--effort")
+RESTART_VALUE_FLAGS = (*RESTART_LAST_FLAGS, "--settings", "--permission-mode", "--setting-sources")
+RESTART_SWITCHES = ("--dangerously-skip-permissions", "--verbose", "--strict-mcp-config", "--restricted")
 
 
 def restart_arguments(arguments: list[str], handoff: Path) -> list[str]:
-    """The saturated session's environment, resumed on its handoff."""
+    """The saturated session's environment, resumed on its handoff.
+
+    What shapes or restricts the session is carried. A prompt, `-c`/`--resume`
+    and anything unknown are not: the restart is a fresh session whose only
+    input is the handoff. A variadic flag would read the prompt as one more
+    value, so the single-value `--model` and `--effort` go last.
+    """
     kept: list[str] = []
+    last: list[str] = []
     index = 0
     while index < len(arguments):
         argument = arguments[index]
         name = argument.split("=", 1)[0]
-        if argument in RESTART_SWITCHES or (name in RESTART_VALUE_FLAGS and "=" in argument):
-            kept.append(argument)
-        elif name in RESTART_VALUE_FLAGS and index + 1 < len(arguments):
-            kept += [argument, arguments[index + 1]]
+        taken = [argument]
+        if name in RESTART_VARIADIC_FLAGS and "=" not in argument:
+            while index + 1 < len(arguments) and not arguments[index + 1].startswith(("-", "/loop:orchestrate ")):
+                index += 1
+                taken.append(arguments[index])
+        elif name in RESTART_VALUE_FLAGS and "=" not in argument and index + 1 < len(arguments):
             index += 1
+            taken.append(arguments[index])
+        if argument in RESTART_SWITCHES or name in (*RESTART_VARIADIC_FLAGS, *RESTART_VALUE_FLAGS):
+            (last if name in RESTART_LAST_FLAGS else kept).extend(taken)
         index += 1
-    return [*kept, f"/loop:orchestrate {handoff.relative_to(PROJECT)}"]
+    return [*kept, *last, f"/loop:orchestrate {handoff.relative_to(PROJECT)}"]
 
 
 def restart_after_saturation() -> Path | None:
@@ -405,6 +530,13 @@ def restart_after_saturation() -> Path | None:
         )
         return None
     update_frontmatter(handoff, {"restarts": str(restarts + 1)})
+    return handoff
+
+
+def restart_at_boundary(handoff: Path) -> Path:
+    """Record the phase restart on the handoff; the two saturation restarts are not spent."""
+    phase = read_frontmatter(handoff.read_text()).get("phase", "")
+    update_frontmatter(handoff, {"phase_restart": "none", "phase_restarted": phase})
     return handoff
 
 
@@ -456,8 +588,8 @@ def refuse_if_blocked() -> bool:
     return True
 
 
-def open_release_session(at: str, arguments: list[str]) -> int:
-    """First launch on a blocked record: one session on its handoff, which asks `Release`; no restart, no relay."""
+def release_arguments(at: str, arguments: list[str]) -> list[str] | None:
+    """First launch on a blocked record: the arguments of the session that asks `Release`, None without a handoff."""
     handoff = blocked_handoff()
     if handoff is None:
         print(
@@ -465,32 +597,43 @@ def open_release_session(at: str, arguments: list[str]) -> int:
             "No handoff to open, so no session can ask you one yes/no (Release): lift it yourself with python3 .claude/hooks/loop-record.py --release.\n",
             file=sys.stderr,
         )
-        return BLOCKED_EXIT
+        clear_requests()
+        return None
     relative = handoff.relative_to(PROJECT)
     print(
         f"\n[workflow] loop record blocked ({at}): the session opens on {relative} "
         "and asks you one yes/no (Release).\n",
         file=sys.stderr,
     )
-    return run_claude(restart_arguments(arguments, handoff))[0]
+    return restart_arguments(arguments, handoff)
 
 
 def main() -> int:
+    """Run the sessions. One opened on a blocked record stays alone unless the user
+    released it and a phase boundary ended it: no saturation restart, no relay."""
+    arguments = session_arguments(sys.argv[1:])
     at = blocked_record()
     if at is not None:
-        return open_release_session(at, session_arguments(sys.argv[1:]))
-    arguments = session_arguments(sys.argv[1:])
-    status, threshold, quota, error = run_claude(arguments)
-    while threshold and not (quota or error):
+        release = release_arguments(at, arguments)
+        if release is None:
+            return BLOCKED_EXIT
+        arguments = release
+    status, restart, quota, error = run_claude(arguments)
+    if at is not None:
+        at_boundary = restart is not None and restart.handoff is not None and not (quota or error)
+        if not at_boundary or blocked_record() is not None:
+            return status
+    while restart is not None and not (quota or error):
         if refuse_if_blocked():
             return BLOCKED_EXIT
-        handoff = restart_after_saturation()
+        reason = "Contexte saturé" if restart.handoff is None else "Fin de phase"
+        handoff = restart_after_saturation() if restart.handoff is None else restart_at_boundary(restart.handoff)
         if handoff is None:
             return status or 1
-        print(f"\n[workflow] Contexte saturé : nouvelle session Claude sur {handoff.relative_to(PROJECT)}\n",
+        print(f"\n[workflow] {reason} : nouvelle session Claude sur {handoff.relative_to(PROJECT)}\n",
               flush=True)
         arguments = restart_arguments(arguments, handoff)
-        status, threshold, quota, error = run_claude(arguments)
+        status, restart, quota, error = run_claude(arguments)
     if quota or error:
         if refuse_if_blocked():
             return BLOCKED_EXIT

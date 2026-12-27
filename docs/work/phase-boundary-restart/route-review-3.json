@@ -1,0 +1,22 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "R1", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/next-feature-on-clear.py", "line": 117,
+      "problem": "a supervised /clear drops the request but leaves .restart-ready, so a saturation wait can go on against the cleared conversation",
+      "scenario": "at 97% with a task running, the user types /clear and sends nothing: the supervisor ends the fresh idle session at the bound",
+      "regression": false, "status": "new",
+      "closure": "after a supervised SessionStart clear, .restart-ready does not exist; an unsupervised one leaves it"
+    },
+    {
+      "id": "R2", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/settings.json", "line": 285,
+      "problem": "/resume inside a supervised session leaves a pending request nobody withdraws, as /clear did",
+      "scenario": "a request waits with running: 1, the user resumes another conversation: it is ended at the 900 s bound",
+      "regression": false, "status": "new",
+      "closure": "a supervised SessionStart resume with another session id drops the request and sets the handoff to none; with the same id nothing changes"
+    }
+  ]
+}
