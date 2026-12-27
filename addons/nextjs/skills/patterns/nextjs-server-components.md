@@ -12,23 +12,40 @@ data client or a gateway.
 ```tsx
 // src/app/projects/page.tsx
 import { redirect } from "next/navigation";
-import { listProjects } from "@/features/projects/projects.repository";
+import { listProjects } from "@/features/projects/services/projects.repository";
+import { projectSearchSchema } from "@/features/projects/types/schemas";
 import { ProjectList } from "@/features/projects/components/ProjectList";
 import { getSessionUser } from "@/lib/session";
 
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.ReactElement> {
   const user = await getSessionUser();
   if (!user) redirect("/login");
-  const { q } = await searchParams;
-  const result = await listProjects(user.id, { query: q ?? "" });
+  const { q } = projectSearchSchema.parse(await searchParams);
+  const result = await listProjects(user.id, { query: q });
   if (!result.success) throw new Error(result.error.code);
   return <ProjectList projects={result.data} />;
 }
 ```
+
+```ts
+// src/features/projects/types/schemas.ts
+import { z } from "zod";
+
+const first = (value: unknown): unknown => (Array.isArray(value) ? value[0] : value);
+
+/** The page's query string. A missing or refused value means "no filter". */
+export const projectSearchSchema = z.object({
+  q: z.preprocess(first, z.string().trim().max(80)).catch(""),
+});
+```
+
+- The query string is typed by nobody: `?q=a&q=b` gives an array, `?q=` anything of any
+  length. Parse it with a schema whose every field has a `.catch`, so that a hand-made
+  URL shows the page and never `error.tsx`.
 
 - `params`, `searchParams`, `cookies()` and `headers()` are Promises: `await` them.
 - An unexpected failure throws to `error.tsx`; an expected one (not found, empty)
@@ -61,7 +78,9 @@ export default async function RootLayout({
   return (
     <html lang="fr">
       <body>
-        <Providers userId={user?.id ?? null}>{children}</Providers>
+        <Providers userId={user?.id ?? null}>
+          <main id="main-content" tabIndex={-1}>{children}</main>
+        </Providers>
       </body>
     </html>
   );

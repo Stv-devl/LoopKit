@@ -22,7 +22,7 @@ pnpm add -D @rolldown/plugin-babel @babel/core@^7.29.0 babel-plugin-react-compil
 ```
 
 Keep the `@babel/core` range: unpinned, it installs Babel 8, which needs a
-higher Node floor (22.18+) than `01-stack.md` declares.
+higher Node floor (22.18+) than `01-stack.md` declares. Vite 8 is ESM-only.
 
 `tanstackRouter` generates `src/routeTree.gen.ts`, which `main.tsx` imports
 (`patterns/guards.md`); it must come before the React plugin.
@@ -194,7 +194,7 @@ Six things that bite:
   here. It does not report every bail-out: the `todo`, `syntax` and
   `invariant` categories are off, so a component can be skipped in silence.
 - **TypeScript 6, not 7**: `typescript-eslint` caps its peer at `<6.1.0`
-  (`01-stack.md`, "Version floors that are not cosmetic"). On TS 7 the linter
+  (`.claude/guides/01-stack.md`, "TypeScript 7"). On TS 7 the linter
   does not degrade — it fails to run, and takes the ship gate with it.
 
 ### What `jsx-a11y` actually catches here

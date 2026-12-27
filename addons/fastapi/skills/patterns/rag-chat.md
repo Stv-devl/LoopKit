@@ -30,6 +30,32 @@ constant fails before it exists. A new field to filter on starts at index time:
 
 ## The turn, end to end
 
+The conversation id comes from the client: it is looked up under the caller's tenant
+**and** the project of the route, or one project's history feeds another's answer.
+
+```python
+# app/services/chat/conversation.py
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import NotFoundError
+from app.models.conversation import Conversation
+
+
+async def get_conversation(
+    db: AsyncSession, tenant_id: str, project_id: str, conversation_id: str,
+) -> Conversation:
+    stmt = select(Conversation).where(
+        Conversation.tenant_id == tenant_id,
+        Conversation.project_id == project_id,
+        Conversation.id == conversation_id,
+    )
+    conversation = (await db.execute(stmt)).scalar_one_or_none()
+    if conversation is None:
+        raise NotFoundError("Conversation", conversation_id)
+    return conversation
+```
+
 ```python
 # app/services/chat/stream.py
 import asyncio
@@ -97,12 +123,13 @@ async def _turn(
     conversation_id: str | None,
 ) -> AsyncGenerator[str, None]:
     """1. check project, resolve conversation  2. persist question  3. load history
-    4. rewrite + classify  5. retrieve  6. build context  7. stream  8. persist."""
+    4. rewrite + classify  5. retrieve  6. build context  7. stream  8. persist
+    9. side frames."""
 
     # Before any write: the caller's tenant owns this project, or nothing happens
     await project_service.get_by_id(db, tenant_id, project_id)
     conv = (
-        await get_conversation(db, tenant_id, conversation_id)
+        await get_conversation(db, tenant_id, project_id, conversation_id)
         if conversation_id
         else await create_conversation(db, tenant_id, project_id, user_id, question[:60])
     )
@@ -139,8 +166,8 @@ async def _turn(
     )
     messages = build_messages(context_block, question, history, scope)
 
-    if not context_block:
-        sources = []       # no context = no citations, ever
+    # No context = no citations, ever. Serialised now: a failure here costs no answer
+    cited = [s.model_dump(mode="json") for s in sources] if context_block else []
 
     # 7. Side extraction runs *while* the answer streams
     table_task = (
@@ -159,24 +186,28 @@ async def _turn(
                 answer += token
                 yield sse("token", content=token)
 
-        if table_task is not None:
-            try:
-                table = await table_task
-            except Exception:       # the answer is complete: keep it
-                logger.exception("Table extraction failed")
-            else:
-                if table:
-                    yield sse("structured", content=table.model_dump())
-
-        if sources:
-            yield sse("sources", content=[s.model_dump(mode="json") for s in sources])
-
-        # 8. Persist only once the stream is complete
+        # 8. Persist right after the last token: the user has read the whole answer,
+        # and nothing below may lose it, a slow extraction or a closed tab included
         db.add(Message(
             conversation_id=conv.id, role="assistant", content=answer,
-            sources_json=json.dumps([s.model_dump(mode="json") for s in sources]),
+            sources_json=json.dumps(cited),
         ))
         await db.commit()
+
+        # 9. Side frames
+        if table_task is not None:
+            structured_frame = None
+            try:
+                table = await table_task
+                if table:
+                    structured_frame = sse("structured", content=table.model_dump(mode="json"))
+            except Exception:       # an extra: its failure ends nothing
+                logger.exception("Table extraction failed")
+            if structured_frame:
+                yield structured_frame
+
+        if cited:
+            yield sse("sources", content=cited)
     finally:
         # Also runs when the client hangs up: a plain cancel, nothing awaited or yielded
         if table_task is not None:
@@ -293,8 +324,8 @@ headers `Cache-Control: no-cache`, `Connection: keep-alive` and
 unknown project is an `error` frame inside a 200: a route that wants a real 404
 reads it (`project_service.get_by_id`) before returning the `StreamingResponse`.
 
-`get_conversation` filters on the tenant only, so conversations are shared inside
-it: a private one also filters on `user_id`, and both kinds on `project_id`.
+`get_conversation` filters on the tenant and the project, so conversations are shared
+by everyone who can open that project: a private one also filters on `user_id`.
 
 Wire format — `data: {json}\n\n`, double newline mandatory. Event vocabulary,
 declared once and shared with the frontend:
@@ -322,8 +353,9 @@ Traps:
   sent with the first byte. Catch, emit an `error` event, terminate. One `try`
   around the whole turn decides `error` and `done`: a step allowed to fail alone,
   like the side extraction, logs and goes on, and sends neither.
-- **Persist after the stream, not during.** A commit per token is a commit per
-  token.
+- **Persist after the last token, not during, and before anything else.** A commit
+  per token is a commit per token; a commit after the side frames loses a finished
+  answer whenever one of them fails or the tab closes.
 - **Run side extraction with `asyncio.create_task` before the stream loop**, and
   await it after. Sequentially, the user waits for both.
 - **Never share the request's `AsyncSession` across `asyncio.gather`.** An
@@ -332,8 +364,8 @@ Traps:
 - **A client that hangs up stops the generator where it stands.** It gets
   `CancelledError` at the current `await`, or is closed later with
   `GeneratorExit` at its `yield`. Neither is caught by `except Exception`, and
-  everything after — the `sources` frame, the assistant message, the token
-  accounting — never runs. Cleanup goes in a `finally` with no `yield` and no
+  everything after never runs: before the last token, that includes saving the
+  assistant message. Cleanup goes in a `finally` with no `yield` and no
   `await` (see `patterns/sse-stream.md`). If the turn must survive the disconnect,
   hand the generation and its persistence to a task that does not live on the
   stream.
@@ -363,5 +395,8 @@ and it is the only way a prompt change shows up as a prompt change in git.
 - `search_merged` with a mocked vector client: assert `tenant_id` is in the
   filter, assert dedup keeps the newest, assert the low-threshold retry fires
 - `chat_stream` with both mocked: collect the yielded strings and assert the
-  event sequence; when the model fails mid-stream, one `error` then one `done`
+  event sequence; when the model fails mid-stream, one `error` then one `done`;
+  when the extraction fails, the assistant message is in the database all the same
+- a conversation of another tenant, and one of another project of the same tenant:
+  `NotFoundError`, and no message written
 - Never call a real provider in the suite

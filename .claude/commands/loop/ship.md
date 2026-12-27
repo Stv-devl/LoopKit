@@ -264,7 +264,7 @@ Via the `github` agent:
    and the exact merge command, and **wait for the go-ahead**. Merging is as gated
    as pushing. A refused amendment first re-adds its
    `.tdd-unfrozen` entry (`<path>  # <id>: <reason>`), then goes back to EXECUTE and `/loop:review`.
-3. After the merge, clean up. No worktree → `git branch -d feat/<slug>`, done.
+3. After the merge, clean up. No worktree → `python3 .claude/hooks/loop-record.py --clear`, then `git branch -d feat/<slug>`, done.
    A **kit-local** worktree (its `.claude/.kit-snapshot` exists) → from a main-tree session, never the
    track's own: `python3 .claude/scripts/kit-track.py close <slug>` copies the track's docs back, reports kit
    drift and removes the tree, before step 5; then the main-tree handoff → `phase: shipped` and
@@ -280,17 +280,18 @@ Via the `github` agent:
    carries the body — so the user sees them before they go. Tracked `docs/` reach the main tree
    only through the merge and the `--ff-only` sync, whose conflicts stop rather than overwrite.
    Then **mind who is standing where**:
-   - the session is **inside** the worktree → `ExitWorktree` with `keep`, then
-     `git worktree remove .claude/worktrees/<slug>`, then `git branch -d feat/<slug>`
-     (a `remove` exit would delete the tree around a record that stays valid in it).
+   - the session is **inside** the worktree → `python3 .claude/hooks/loop-record.py --clear` there
+     first, then `ExitWorktree` with `keep`, then
+     `git worktree remove .claude/worktrees/<slug>`, then `git branch -d feat/<slug>`.
      Git cannot delete the tree you are standing in, and the `github` agent has no
      such tool: leaving it is the main thread's job.
    - the worktree belongs to **another** track → `git worktree remove
-     .claude/worktrees/<slug>` then `git branch -d feat/<slug>`.
+     .claude/worktrees/<slug>` then `git branch -d feat/<slug>`. Its record is an ignored
+     file and goes with the tree: never clear the main tree's in its place.
 
-   Never `--force`, never `rm -rf` (the Bash hook denies or asks on both). A refusal means
-   uncommitted work: report it, don't override it. Then
-   `python3 .claude/hooks/loop-record.py --clear`: the record authorised this pass only.
+   The record authorised this pass only, and `--clear` deletes the record of the tree it runs
+   in: once outside, it would delete another pass's. Never `--force`, never `rm -rf` (the Bash
+   hook denies or asks on both). A refusal means uncommitted work: report it, don't override it.
 
 A red gate or a failed review means the track stays in its worktree and loops on
 the fix. It does not merge. **Not fixing it today → give the line back**: board

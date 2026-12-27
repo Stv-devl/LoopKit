@@ -33,6 +33,10 @@ SESSION_IDENTIFIERS = (
 )
 SESSION_TRIGGERS = SESSION_IDENTIFIERS + (
     "queryClient.clear(", ".resetQueries(", ".removeQueries(",
+    "getBrowserQueryClient", "<QueryClientProvider", "onUserChange", "resetUserStores", "subscribeToAuthState",
+    "gcTime: 0,", "signUp", "SignUp", "sign_up", "updatePassword", "UpdatePassword", "update_password",
+    "resetPassword", "ResetPassword", "reset_password", "changePassword", "ChangePassword", "change_password",
+    "forgotPassword", "ForgotPassword", "forgot_password", "auth.updateUser(",
     "localStorage", "sessionStorage", "indexedDB", "document.cookie", "persist(",
     "accessToken", "refreshToken", "access_token", "refresh_token", "Authorization", "Bearer ",
 )

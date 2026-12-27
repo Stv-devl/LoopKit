@@ -62,7 +62,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.notifications TO service_role;
 -- Policy shape, three non-negotiable parts:
 --   TO authenticated          → without it the policy is also evaluated for anon
 --   (select auth.uid())       → evaluated once, not once per row
---   WITH CHECK on UPDATE      → without it a user can reassign user_id to someone else
+--   WITH CHECK on UPDATE      → what the new row may be, said apart from which rows are targeted
 CREATE POLICY "Users can view own notifications"
   ON public.notifications FOR SELECT
   TO authenticated
@@ -102,9 +102,9 @@ Full policy rules (roles, views, `SECURITY DEFINER`, the traps):
 Supabase CLI (v2.92.1+) wraps each migration in a pipeline — a migration
 containing it is rejected with `SQLSTATE 25001`. Two options, pick one:
 
-1. **Plain `CREATE INDEX`** inside the migration. Takes an `ACCESS EXCLUSIVE`
-   lock for the duration of the build: fine on a small or cold table, an outage
-   on a hot one. Announce the expected duration.
+1. **Plain `CREATE INDEX`** inside the migration. It blocks writes for the whole
+   build, reads go on: fine on a small or cold table, an outage for whoever writes
+   to a hot one. Announce the expected duration.
 2. **Out of band**: keep the index out of the migration entirely, run it
    yourself against the database, then record it in a follow-up migration
    guarded by `IF NOT EXISTS` so a fresh environment still gets it.
@@ -127,17 +127,20 @@ COMMIT;
 ## Add NOT NULL column (safe)
 
 Three separate migrations, not three statements in one — the backfill must be
-committed and verified before the constraint lands.
+committed and verified before the constraint lands. The default comes first: a row
+inserted between two migrations by code that ignores the column would otherwise be
+NULL, after the backfill, and the constraint would fail. `SET NOT NULL` makes reads and writes wait
+while the whole table is checked.
 
 ```sql
--- Migration 1: add nullable
+-- Migration 1: add nullable, new rows already filled
 ALTER TABLE public.users ADD COLUMN role TEXT;
+ALTER TABLE public.users ALTER COLUMN role SET DEFAULT 'user';
 
 -- Migration 2: backfill (batch it if the table is large)
 UPDATE public.users SET role = 'user' WHERE role IS NULL;
 
 -- Migration 3: constrain
-ALTER TABLE public.users ALTER COLUMN role SET DEFAULT 'user';
 ALTER TABLE public.users ALTER COLUMN role SET NOT NULL;
 ```
 
@@ -180,6 +183,20 @@ SELECT rowsecurity FROM pg_tables WHERE tablename = 'notifications';
 -- and nothing raises an error to tell you so.
 SELECT policyname, cmd, roles, qual, with_check
 FROM pg_policies WHERE tablename = 'notifications';
+
+-- Grants: one line per role and verb. Nothing for anon unless the table is public; service_role
+-- must be there too, or the backend gets 42501.
+SELECT grantee, privilege_type FROM information_schema.role_table_grants
+WHERE table_schema = 'public' AND table_name = 'notifications'
+  AND grantee IN ('PUBLIC', 'anon', 'authenticated', 'service_role')
+ORDER BY grantee, privilege_type;
+
+-- A grant on some columns only is missing from the list above. This one has a line per column,
+-- table-wide grants included.
+SELECT grantee, column_name, privilege_type FROM information_schema.column_privileges
+WHERE table_schema = 'public' AND table_name = 'notifications'
+  AND grantee IN ('PUBLIC', 'anon', 'authenticated', 'service_role')
+ORDER BY grantee, column_name, privilege_type;
 
 -- Indexes
 SELECT indexname FROM pg_indexes WHERE tablename = 'notifications';

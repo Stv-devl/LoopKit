@@ -43,10 +43,11 @@ The document row is the progress bar. Set it before the work, not after.
 | `processing` | row created or re-ingestion started: no SQL chunk yet          |
 | `ready`      | indexed, `chunk_count > 0`; `0` for a type that is not indexed |
 | `empty`      | pipeline succeeded but produced **0 chunks**                   |
-| `error`      | `error_message` says why: no text, or `Type: message`, truncated |
+| `error`      | nothing indexed; `error_message`: no text, or the exception's type |
 
-`error_message` is for operators: it can quote SQL or a provider's host, so never
-return it as is.
+`error_message` never holds an exception's text: it can quote SQL, a host or the
+document itself. The type tells the UI which sentence to show; the full error is in
+the log, next to the document id.
 
 `empty` earns its own state: it is not a failure (nothing crashed) and it is not
 success (nothing is searchable). Folded into `ready`, it becomes a silent hole
@@ -107,8 +108,10 @@ async def mark_failed(document_id: str, tenant_id: str, error: Exception) -> Non
         if document is None:
             logger.warning("Document %s is gone: no status to write", document_id)
             return
-        document.status = "error"
-        document.error_message = f"{type(error).__name__}: {error}"[:500]
+        # The vectors go next: SQL chunks of an earlier run would point at nothing
+        await db.execute(delete(Chunk).where(Chunk.document_id == document.id))
+        document.status, document.chunk_count = "error", 0
+        document.error_message = type(error).__name__
         await db.commit()
 
 
@@ -201,8 +204,8 @@ Non-negotiables in those functions:
   large files leave no connection for any request, or for `mark_failed`.
 - **`Chunk.document_id` is `ForeignKey("documents.id", ondelete="CASCADE")`,
   indexed.** `Chunk` has no `tenant_id`: it is reached through its document.
-- **`Document.ingested_at` is `DateTime(timezone=True)`.** The pipeline writes an
-  aware date, which Postgres refuses in a naive column.
+- **`Document.ingested_at` and `updated_at` are `DateTime(timezone=True)`.** The
+  pipeline writes aware dates in both, which Postgres refuses in a naive column.
 - **The tenant is re-checked after the load.** `db.get` bypasses every WHERE
   clause by construction; the id arrives from a task queue, so this check is the
   only thing between a mis-queued id and another tenant's file.
@@ -324,6 +327,8 @@ def _kill(worker: ProcessPoolExecutor) -> None:
   only its document; the slot starts a new one on its next call.
 - **The timeout covers the parse, not the wait for a free slot.** Count that wait
   in "your longest ingestion" above.
+- **One user can hold every parse slot** with a few slow files, and everybody else
+  waits. Cap the documents a tenant may have in `processing` if that matters.
 - **`shutdown_parse_pool()` kills busy workers too.** uvicorn first waits for the
   running background tasks; past `--timeout-graceful-shutdown` it cancels them,
   and their rows stay `processing`.
@@ -467,7 +472,11 @@ store is a migration nobody wants to write.
 - **One ingestion per document at a time.** A re-ingest route claims the row
   before it deletes the vectors, and refuses when no row changed:
   `update(Document).where(Document.id == document_id, Document.tenant_id == tenant_id,
-  Document.status != "processing").values(status="processing")`, then commit.
+  Document.status != "processing").values(status="processing")`, then commit, then
+  delete the vectors. If that delete raises, log it with the document id and call
+  `mark_failed(document_id, tenant_id, exc)`: the claim is taken, no ingestion runs,
+  and the row would stay `processing` for ever. It ends as the status table says
+  `error`, and on the list of "What no `except` can cover".
 - **`ensure_collection()`** at index time, idempotent — creating the collection
   with the wrong vector size fails at the first upsert, which is the good case;
   the bad case is a silent dimension mismatch on a second embedding model.

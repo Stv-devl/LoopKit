@@ -84,7 +84,7 @@ jobs:
       # conditionnel, un test sans assertion / `.only` / `.skip`, et une partie
       # des composants que le React Compiler saute (pas tous) — `test:run`
       # reste VERT sur les trois.
-      # Détail : `.claude/rules/01-stack.md`, "La lint sur les tests".
+      # Détail : `.claude/rules/05-testing.md`, "Suite integrity and coverage".
       - name: Lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm lint

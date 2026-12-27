@@ -166,9 +166,10 @@ export function useCreateItem(): UseMutationResult<Item, Error, CreateItemInput>
 > hand (`MutationContext` below).
 
 ```typescript
-/** What `onMutate` hands to `onError` — the snapshot to roll back to. */
+/** What `onMutate` hands to `onError`: the snapshot, and the value that replaced it. */
 interface MutationContext {
   previous: Item | undefined;
+  optimistic: Item | undefined;
 }
 
 export function useUpdateItem(): UseMutationResult<
@@ -182,20 +183,25 @@ export function useUpdateItem(): UseMutationResult<
     mutationFn: async ({ id, ...input }: { id: string } & UpdateItemInput) =>
       unwrap(await repository.update(id, input)),
     onMutate: async (updated): Promise<MutationContext> => {
-      await queryClient.cancelQueries({ queryKey: itemKeys.detail(updated.id) });
-      const previous = queryClient.getQueryData<Item>(itemKeys.detail(updated.id));
+      const key = itemKeys.detail(updated.id);
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<Item>(key);
       // Merge, and drop keys carried as an explicit `undefined`: a spread does
       // NOT skip them, so a form submitting `{ description: undefined }` blanks
       // the field for the whole flight, then the refetch restores it ("it
       // flickers"; TypeScript sees nothing).
-      queryClient.setQueryData<Item>(itemKeys.detail(updated.id), (old) =>
+      const optimistic = queryClient.setQueryData<Item>(key, (old) =>
         old ? { ...old, ...definedOnly(updated) } : old,
       );
-      return { previous };
+      return { previous, optimistic };
     },
-    onError: (err, updated, context) => {
-      if (context?.previous)
-        queryClient.setQueryData(itemKeys.detail(updated.id), context.previous);
+    // Restore only over the value this mutation wrote. A sign-out empties the cache
+    // while the request is in flight: an unconditional restore would write the
+    // previous user's row back, for the next one to read.
+    onError: (_error, updated, context) => {
+      const key = itemKeys.detail(updated.id);
+      if (context?.previous && queryClient.getQueryData(key) === context.optimistic)
+        queryClient.setQueryData(key, context.previous);
     },
     // The two surfaces touched, not `itemKeys.all` (it would refetch every OTHER
     // open detail; `templates/feature.md`, "`lists()` and `detail(id)`, not
@@ -429,4 +435,7 @@ export function useItemName(id: string): UseQueryResult<string> {
 
 It also types `getQueryData(itemDetailQuery(id).queryKey)` as `Item`, and is what a
 router loader takes: `queryClient.ensureQueryData(itemDetailQuery(params.id))`.
+A loader only warms the query cache: the page reads the row with `useQuery`, never
+from `useLoaderData`. The router keeps its own copy of what a loader returned, and
+`AuthProvider` does not empty that one when the user changes.
 **A query with exactly one caller does not need it** (`useItems` stays inline).

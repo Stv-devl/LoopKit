@@ -1525,6 +1525,19 @@ for in103_f in .claude/skills/templates/webhook.md .claude/skills/patterns/api-t
     [[ ! -e "$IN103/$in103_f.new" ]] || fail_in "IN103: $in103_f.new written"
 done
 
+# IN120 a --supabase install gets the short stack rule, and its doctor is green once the one manual
+# step it names (README, step 1: the server roots line) is done.
+IN120="$SCRATCH/in120"
+mkdir -p "$IN120"
+"$ROOT/install.sh" "$IN120" --supabase --no-ci >/dev/null 2>&1 </dev/null || fail_in 'IN120: the --supabase install failed'
+cmp -s "$ROOT/addons/supabase/rules/01-stack.md" "$IN120/.claude/rules/01-stack.md" || fail_in 'IN120: the stack rule is not the addon copy'
+grep -Eq '^\| Which files may import it\? \|.*composition root' "$IN120/.claude/rules/01-stack.md" \
+    || fail_in 'IN120: the installed stack rule has no composition root'
+sed -i 's/^Server roots: none\.$/Server roots: `supabase`./' "$IN120/.claude/rules/02-architecture.md"
+IN120_OUT="$(python3 "$IN120/.claude/hooks/kit-doctor.py" 2>&1)" \
+    || fail_in "IN120: the doctor is not green: $(grep -E -A3 'DIVERGENCE|MISSING' <<<"$IN120_OUT" | tr '\n' ' ')"
+grep -Eq 'ok +data-client +lib/supabase\.ts' <<<"$IN120_OUT" || fail_in 'IN120: the data client row does not parse'
+
 # IN104 (core-patterns-fixes, T-08) git ignores the end-to-end session file and the reports, once
 # each: on a new .gitignore, on an existing one, and on a block written by an older kit.
 in104_ignored() { # <repo> <case>
@@ -1566,6 +1579,22 @@ printf '.env' >>"$IN104/.gitignore"
 git -C "$IN104" -c core.excludesFile=/dev/null check-ignore -q .env \
     || fail_in 'IN104: no-newline: git does not ignore .env'
 in104_ignored "$IN104" no-newline
+
+# IN119 an ignore line does not untrack a file: a session file git already holds is named, and left as it is.
+IN119="$SCRATCH/in119"
+mkdir -p "$IN119/web/e2e/.auth"
+git -C "$IN119" init -q
+printf '{"cookies":[]}\n' >"$IN119/web/e2e/.auth/user one.json"
+IN119_OUT="$("$ROOT/install.sh" "$IN119" --no-ci 2>&1 </dev/null)" || fail_in 'IN119: the first install failed'
+if grep -Eq 'git suit déjà des fichiers de session|e2e/\.auth/user' <<<"$IN119_OUT"; then
+    fail_in 'IN119: warned while no session file is tracked'
+fi
+git -C "$IN119" add -f 'web/e2e/.auth/user one.json'
+IN119_OUT="$("$ROOT/install.sh" "$IN119" --no-ci 2>&1 </dev/null)" || fail_in 'IN119: the second install failed'
+grep -Fq 'git suit déjà des fichiers de session' <<<"$IN119_OUT" || fail_in 'IN119: no warning'
+grep -Fq 'web/e2e/.auth/user one.json' <<<"$IN119_OUT" || fail_in 'IN119: the tracked session file is not named'
+[[ "$(cat "$IN119/web/e2e/.auth/user one.json")" == '{"cookies":[]}' ]] || fail_in 'IN119: the session file changed'
+[[ -n "$(git -C "$IN119" ls-files -- 'web/e2e/.auth')" ]] || fail_in 'IN119: the installer untracked the file'
 
 # IN105 (core-patterns-fixes, P-19) the two animation caches arrive when absent; an existing one is left untouched.
 IN105="$SCRATCH/in105"

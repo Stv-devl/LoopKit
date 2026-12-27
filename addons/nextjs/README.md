@@ -63,8 +63,8 @@ Manual:
    for `Providers` (in the browser, one client per signed-in user) and `getQueryClient`
    for Server Components only (a new client per call), built from the lib-core
    `defaultOptions`. It replaces the module singleton of `src/lib/queryClient.ts` and now
-   carries those defaults itself: `staleTime`, `gcTime`, the `retry` predicate, `mutations.retry`. `05-testing.md`'s
-   coverage exclusion names only `lib/queryClient.ts`: adapt it for the new file.
+   carries those defaults itself: `staleTime`, `gcTime`, the `retry` predicate, `mutations.retry`.
+   `getQueryClient.ts` stays inside the coverage floor: it holds logic, test it.
 
 ## Files
 

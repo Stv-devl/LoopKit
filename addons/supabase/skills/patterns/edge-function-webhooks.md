@@ -16,7 +16,8 @@ logic. No Hono, no CORS: a provider is a server, a browser never calls this. No 
 ```
 supabase/functions/
 ├── _shared/utils/
-│   ├── provider-webhook-auth.ts   # signature helpers
+│   ├── provider-webhook-auth.ts   # signature helpers, readBody
+│   ├── failure-label.ts           # what a table keeps of an error
 │   ├── webhook-events.ts          # handleOnce: claim, run, finish
 │   └── webhook-queue.ts           # enqueueEvent
 ├── example-webhook/               # claim flow
@@ -30,6 +31,10 @@ supabase/functions/
 Delivery is **at least once** everywhere: `handleEvent` must be **idempotent**. Upsert on the id
 of the object the event is about (the contact, the invoice), not on the event's id, which is new at
 each change; never a blind insert or an increment. Nothing below gives exactly-once.
+
+Events can arrive out of order, and a retry makes it likely: an older `contact.updated` handled last
+overwrites the newer one. When the object carries a version or an update date, write only if it is
+newer than the stored one; otherwise read the object again from the provider's API.
 
 What decides the flow is who retries, and for how long. The claim flow answers 500 on a failure and
 relies on the provider to come back **after the claim's lease** (10 minutes). A provider that stops
@@ -55,6 +60,14 @@ top of the handler is **the whole defence**, not one layer of it.
 - A secret that is unset or empty refuses every request and logs an error. There is no
   "accept until configured" mode: deploy the secret first, then register the webhook.
 - 500 when the server is misconfigured, 401 when the signature is missing or wrong.
+- Anyone can post here, and the body must be read before its signature can be checked: read it with
+  `readBody` only, after the secret and the header, and never past `MAX_BODY_BYTES` (413). The values
+  shown are examples: set each one above the largest payload the provider documents. A real event
+  over the limit is refused, and lost where the provider does not retry.
+- GitHub caps a payload at 25 MB
+  (https://docs.github.com/en/webhooks/webhook-events-and-payloads) and never redelivers by itself:
+  its handler takes `26_214_400`. The cost: anyone can make the function hold up to that size before
+  the signature is checked. Lower it if the project subscribes only to events that stay small.
 
 ### Signature helpers
 
@@ -63,8 +76,10 @@ top of the handler is **the whole defence**, not one layer of it.
 import { createErrorResponse } from "./http.ts";
 import { secureLogger } from "./secure-logger.ts";
 
-export type SignatureFailure = "unconfigured" | "missing" | "invalid";
-export type SignatureResult = { ok: true } | { ok: false; reason: SignatureFailure };
+export type SignatureFailure = "unconfigured" | "missing" | "invalid" | "too-large";
+type Refused = { ok: false; reason: SignatureFailure };
+export type SignatureResult = { ok: true } | Refused;
+export type SignedBody = { ok: true; rawBody: string } | Refused;
 
 const SLACK_WINDOW_SECONDS = 300;
 const encoder = new TextEncoder();
@@ -108,6 +123,20 @@ async function check(expected: string, provided: string | null): Promise<Signatu
   return (await sameValue(expected, provided)) ? { ok: true } : { ok: false, reason: "invalid" };
 }
 
+/** The body as text, or `null` past `maxBytes`: the declared length is only a first filter. */
+export async function readBody(req: Request, maxBytes: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > maxBytes) return null;
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  for await (const chunk of req.body ?? []) {
+    size += chunk.byteLength;
+    if (size > maxBytes) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 /** Shared secret sent as is. Prefer a header: a `?token=` ends up in access logs. */
 export async function verifyProviderSignature(req: Request): Promise<SignatureResult> {
   const secret = readSecret("PROVIDER_WEBHOOK_SECRET");
@@ -118,37 +147,40 @@ export async function verifyProviderSignature(req: Request): Promise<SignatureRe
 }
 
 /** GitHub: `sha256=<hex>` over the raw body. */
-export async function verifyGithubSignature(
-  req: Request,
-  rawBody: string,
-): Promise<SignatureResult> {
+export async function verifyGithubSignature(req: Request, maxBytes: number): Promise<SignedBody> {
   const secret = readSecret("GITHUB_WEBHOOK_SECRET");
   if (!secret) return { ok: false, reason: "unconfigured" };
-  const expected = `sha256=${await hmacHex(secret, rawBody)}`;
-  return await check(expected, req.headers.get("x-hub-signature-256"));
+  const provided = req.headers.get("x-hub-signature-256");
+  if (!provided) return { ok: false, reason: "missing" };
+  const rawBody = await readBody(req, maxBytes);
+  if (rawBody === null) return { ok: false, reason: "too-large" };
+  const signature = await check(`sha256=${await hmacHex(secret, rawBody)}`, provided);
+  return signature.ok ? { ...signature, rawBody } : signature;
 }
 
 /** Slack: `v0=<hex>` over version, timestamp and raw body, refused outside five minutes. */
-export async function verifySlackSignature(
-  req: Request,
-  rawBody: string,
-): Promise<SignatureResult> {
+export async function verifySlackSignature(req: Request, maxBytes: number): Promise<SignedBody> {
   const secret = readSecret("SLACK_SIGNING_SECRET");
   if (!secret) return { ok: false, reason: "unconfigured" };
   const timestamp = req.headers.get("x-slack-request-timestamp");
-  if (!timestamp) return { ok: false, reason: "missing" };
+  const provided = req.headers.get("x-slack-signature");
+  if (!timestamp || !provided) return { ok: false, reason: "missing" };
   const age = Math.abs(Date.now() / 1000 - Number(timestamp));
   if (!/^\d+$/.test(timestamp) || age > SLACK_WINDOW_SECONDS) {
     return { ok: false, reason: "invalid" };
   }
+  const rawBody = await readBody(req, maxBytes);
+  if (rawBody === null) return { ok: false, reason: "too-large" };
   const expected = `v0=${await hmacHex(secret, `v0:${timestamp}:${rawBody}`)}`;
-  return await check(expected, req.headers.get("x-slack-signature"));
+  const signature = await check(expected, provided);
+  return signature.ok ? { ...signature, rawBody } : signature;
 }
 
-/** 500 when the server is misconfigured, 401 for everything the caller got wrong. */
+/** 500 when the server is misconfigured, 413 for a body over the limit, 401 for the rest. */
 export function signatureFailure(reason: SignatureFailure, operation: string): Response {
   if (reason === "unconfigured") return createErrorResponse("Webhook not configured", 500);
-  secureLogger.warn("Webhook signature refused", { operation, reason });
+  secureLogger.warn("Webhook refused", { operation, reason });
+  if (reason === "too-large") return createErrorResponse("Payload too large", 413);
   return createErrorResponse("Invalid signature", 401);
 }
 ```
@@ -156,6 +188,26 @@ export function signatureFailure(reason: SignatureFailure, operation: string): R
 Another HMAC provider is one more function of the same shape: read its secret, build **its** base
 string, `check()`. Read the provider's page for the base string; signing the body alone is right for
 GitHub and wrong for Slack.
+
+### What a table keeps of an error
+
+An error message can quote a row, an address or a token. The tables below store its label only; the
+full error is in the function log, under the same `eventId`. There `secureLogger` masks JWTs, Supabase
+keys and e-mail addresses (the first letter and the domain stay), and the values under a sensitive key
+name. Anything else is logged in clear: never put a token or a row's content in an error a handler
+throws. A database error logged whole can still quote the row, in its `details`.
+
+```typescript
+// _shared/utils/failure-label.ts
+
+/** The `code` of an error, else its `name`. Never its message. */
+export function failureLabel(error: unknown): string {
+  if (typeof error !== "object" || error === null) return "unknown";
+  const { code, name } = error as { code?: unknown; name?: unknown };
+  if (typeof code === "string" && code !== "") return code;
+  return typeof name === "string" && name !== "" ? name : "unknown";
+}
+```
 
 ## Claim flow
 
@@ -169,6 +221,10 @@ For a provider whose documented retries outlast the lease. The state of an event
 | a database error | 500 | the provider retries; an error is never "not seen" |
 
 ### Table and functions
+
+A project may already hold a `webhook_events` or a `webhook_retry_queue` with another shape: earlier
+versions of this page used the same names. Look before creating, and migrate or rename the old one;
+`IF NOT EXISTS` would keep it silently, and the functions below would fail on its columns.
 
 ```sql
 -- To create via /database:migration (never manual SQL).
@@ -270,6 +326,7 @@ run look finished: keep the SQL function.
 ```typescript
 // _shared/utils/webhook-events.ts
 import type { SupabaseClient } from "supabase";
+import { failureLabel } from "./failure-label.ts";
 import { createErrorResponse, createJsonResponse } from "./http.ts";
 import { secureLogger } from "./secure-logger.ts";
 
@@ -340,8 +397,7 @@ export async function handleOnce(
   } catch (error) {
     secureLogger.error("Webhook event failed", { ...context, error });
     if (token) {
-      const reason = error instanceof Error ? error.message : String(error);
-      await finish(supabase, event, token, reason).catch((releaseError) =>
+      await finish(supabase, event, token, failureLabel(error)).catch((releaseError) =>
         secureLogger.error("Webhook claim not released", { ...context, error: releaseError })
       );
     }
@@ -367,10 +423,16 @@ export async function handleOnce(
 // example-webhook/handler.ts
 import { createClient } from "supabase";
 import { createErrorResponse } from "../_shared/utils/http.ts";
-import { signatureFailure, verifyProviderSignature } from "../_shared/utils/provider-webhook-auth.ts";
+import {
+  readBody,
+  signatureFailure,
+  verifyProviderSignature,
+} from "../_shared/utils/provider-webhook-auth.ts";
 import { secureLogger } from "../_shared/utils/secure-logger.ts";
 import { handleOnce } from "../_shared/utils/webhook-events.ts";
 import { handleEvent } from "./handle-event.ts";
+
+const MAX_BODY_BYTES = 1_000_000;
 
 export async function handler(req: Request): Promise<Response> {
   if (req.method !== "POST") return createErrorResponse("Method not allowed", 405);
@@ -378,7 +440,9 @@ export async function handler(req: Request): Promise<Response> {
   const signature = await verifyProviderSignature(req);
   if (!signature.ok) return signatureFailure(signature.reason, "example-webhook");
 
-  const body = await req.json().catch(() => null);
+  const rawBody = await readBody(req, MAX_BODY_BYTES);
+  if (rawBody === null) return signatureFailure("too-large", "example-webhook");
+  const body = parseJson(rawBody);
   if (typeof body?.id !== "string" || body.id === "") {
     secureLogger.warn("Webhook without an event id", { operation: "example-webhook" });
     return createErrorResponse("Missing event id", 400);
@@ -395,6 +459,14 @@ export async function handler(req: Request): Promise<Response> {
     { provider: "example", id: body.id, type, payload: body },
     handleEvent,
   );
+}
+
+function parseJson(text: string): { id?: unknown; type?: unknown } | null {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 ```
 
@@ -422,7 +494,8 @@ export async function handleEvent(supabase: SupabaseClient, event: WebhookEvent)
       const { error } = await supabase
         .from("contacts")
         .upsert({ external_id: contact.id, data: contact }, { onConflict: "external_id" });
-      if (error) throw new Error(`contact upsert failed: ${error.message}`);
+      // The code, not the message: a database message can quote a value of the row.
+      if (error) throw new Error(`contact upsert failed: ${error.code}`);
       return;
     }
     default:
@@ -448,11 +521,12 @@ failed write as done.
 import { createClient } from "supabase";
 import Stripe from "npm:stripe@22";
 import { createErrorResponse } from "../_shared/utils/http.ts";
-import { signatureFailure } from "../_shared/utils/provider-webhook-auth.ts";
+import { readBody, signatureFailure } from "../_shared/utils/provider-webhook-auth.ts";
 import { secureLogger } from "../_shared/utils/secure-logger.ts";
 import { handleOnce } from "../_shared/utils/webhook-events.ts";
 import { handleEvent } from "./handle-event.ts";
 
+const MAX_BODY_BYTES = 1_000_000;
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 
 export async function handler(req: Request): Promise<Response> {
@@ -469,7 +543,8 @@ export async function handler(req: Request): Promise<Response> {
   const header = req.headers.get("stripe-signature");
   if (!header) return signatureFailure("missing", "stripe-webhook");
 
-  const rawBody = await req.text();
+  const rawBody = await readBody(req, MAX_BODY_BYTES);
+  if (rawBody === null) return signatureFailure("too-large", "stripe-webhook");
   let event: Stripe.Event;
   try {
     event = await new Stripe(apiKey).webhooks.constructEventAsync(
@@ -621,15 +696,16 @@ import { signatureFailure, verifyGithubSignature } from "../_shared/utils/provid
 import { secureLogger } from "../_shared/utils/secure-logger.ts";
 import { enqueueEvent } from "../_shared/utils/webhook-queue.ts";
 
+const MAX_BODY_BYTES = 26_214_400; // GitHub's 25 MB cap ("Signature first")
+
 export async function handler(req: Request): Promise<Response> {
   if (req.method !== "POST") return createErrorResponse("Method not allowed", 405);
 
-  const rawBody = await req.text();
-  const signature = await verifyGithubSignature(req, rawBody);
-  if (!signature.ok) return signatureFailure(signature.reason, "github-webhook");
+  const signed = await verifyGithubSignature(req, MAX_BODY_BYTES);
+  if (!signed.ok) return signatureFailure(signed.reason, "github-webhook");
 
   const id = req.headers.get("x-github-delivery");
-  const payload = parseJson(rawBody);
+  const payload = parseJson(signed.rawBody);
   if (!id || payload === null) {
     secureLogger.warn("Webhook without an id or a JSON body", { operation: "github-webhook" });
     return createErrorResponse("Invalid payload", 400);
@@ -666,6 +742,8 @@ import { signatureFailure, verifySlackSignature } from "../_shared/utils/provide
 import { secureLogger } from "../_shared/utils/secure-logger.ts";
 import { enqueueEvent } from "../_shared/utils/webhook-queue.ts";
 
+const MAX_BODY_BYTES = 1_000_000;
+
 interface SlackEnvelope {
   type?: string;
   challenge?: string;
@@ -676,11 +754,10 @@ interface SlackEnvelope {
 export async function handler(req: Request): Promise<Response> {
   if (req.method !== "POST") return createErrorResponse("Method not allowed", 405);
 
-  const rawBody = await req.text();
-  const signature = await verifySlackSignature(req, rawBody);
-  if (!signature.ok) return signatureFailure(signature.reason, "slack-webhook");
+  const signed = await verifySlackSignature(req, MAX_BODY_BYTES);
+  if (!signed.ok) return signatureFailure(signed.reason, "slack-webhook");
 
-  const payload = parseEnvelope(rawBody);
+  const payload = parseEnvelope(signed.rawBody);
   if (payload?.type === "url_verification") {
     return createJsonResponse({ challenge: payload.challenge }, 200);
   }
@@ -717,10 +794,16 @@ Called by `pg_cron` every minute (`edge-function-cron.md`), service role only, `
 It claims one row, runs and settles it, then claims the next, at most `MAX_ROWS_PER_RUN` per
 call: a claim counts an attempt, so never claim a row before it can run.
 
+A call the handler refuses is logged as an error. A call with a missing, malformed or wrongly signed
+token never gets there: the gateway refuses it first (`verify_jwt = true`) and the function logs
+nothing, so it shows only in `net._http_response`. Either way the cron run that made it still reads
+"succeeded" (`edge-function-cron.md`, "Monitoring"), and until somebody looks, every event waits.
+
 ```typescript
 // process-webhook-queue/handler.ts
 import { createClient, type SupabaseClient } from "supabase";
 import { authenticateServiceRole } from "../_shared/utils/auth-helpers.ts";
+import { failureLabel } from "../_shared/utils/failure-label.ts";
 import { createErrorResponse, createJsonResponse } from "../_shared/utils/http.ts";
 import { secureLogger } from "../_shared/utils/secure-logger.ts";
 import { handleEvent } from "./handle-event.ts";
@@ -740,6 +823,7 @@ const MAX_ROWS_PER_RUN = 10;
 
 export async function handler(req: Request): Promise<Response> {
   if (!authenticateServiceRole(req).authorized) {
+    secureLogger.error("Webhook queue drain refused", { operation: "webhook-queue" });
     return createErrorResponse("Service role required", 401);
   }
   const supabase = createClient(
@@ -784,7 +868,7 @@ async function runRow(supabase: SupabaseClient, row: QueueRow): Promise<boolean>
       error,
     });
     await settle(supabase, row, {
-      last_error: error instanceof Error ? error.message : String(error),
+      last_error: failureLabel(error),
       ...(exhausted
         ? { failed_at: new Date(now).toISOString() }
         : { next_retry_at: new Date(now + minutes * 60_000).toISOString() }),
@@ -819,7 +903,8 @@ async function settle(
 ### Events set aside
 
 A row that used its attempts is never drained again. A redelivery of the same event is ignored, so
-fixing the handler is not enough: requeue the row.
+fixing the handler is not enough: requeue the row. `last_error` is a label, often just `Error`: look
+its `event_id` up in the function log to know what happened.
 
 ```sql
 -- What needs a human: given up, or died during its last attempt.
@@ -835,7 +920,8 @@ WHERE provider = 'github' AND event_id = '<delivery id>';
 ```
 
 Keep processed rows as long as the provider, or a person, can send an event again: they are what
-makes a redelivery a no-op. Purge older ones with a cron, payloads hold personal data.
+makes a redelivery a no-op. Purge older ones, payloads hold personal data: `edge-function-cron.md`,
+"Retention", also covers `webhook_events`.
 
 ## Secrets and deployment
 
@@ -876,5 +962,8 @@ supabase functions deploy example-webhook --no-verify-jwt
 - [ ] `handleEvent` is idempotent, checks every supabase-js `error`, throws when the work is not done
 - [ ] Tables: RLS on, grants to `service_role` only; functions: EXECUTE revoked, then granted
 - [ ] Logs via `secureLogger` with `operation`, errors in flat shape
-- [ ] `verify_jwt = false` in `config.toml` **and** deployed with `--no-verify-jwt`
+- [ ] Every body read with `readBody`, under a limit; tables store `failureLabel(error)` only
+- [ ] The receiving function: `verify_jwt = false` in `config.toml` **and** deployed with
+      `--no-verify-jwt`. The drain (`process-webhook-queue`) is the exception: `verify_jwt = true`
+- [ ] The three tables have their purge job
 - [ ] Deployed alone, then verified in the dashboard

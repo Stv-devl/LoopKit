@@ -1,6 +1,6 @@
 # Next.js Page Template (App Router)
 
-`templates/page.md` fixes the landmark contract (one `<main>`, one `<h1>`, the layout
+`templates/page.md` fixes the landmark contract (one `main` element, one `<h1>`, the layout
 owns header/nav/footer); it still applies. This file adds the App Router files and
 maps the four feedback states onto them (`.claude/rules/08-feedback.md`).
 
@@ -30,12 +30,19 @@ export default async function RootLayout({
   return (
     <html lang="fr">
       <body>
-        <Providers userId={user?.id ?? null}>{children}</Providers>
+        <Providers userId={user?.id ?? null}>
+          <main id="main-content" tabIndex={-1}>{children}</main>
+        </Providers>
       </body>
     </html>
   );
 }
 ```
+
+The root layout holds the one `main` element: no page and no nested layout renders another. An
+app whose header or navigation differs by section moves it, once, into each route group's
+layout, and out of here. Its `id` and `tabIndex={-1}` make it the target of the skip link in
+`patterns/a11y.md`.
 
 `userId` comes from the session, never a constant: it picks the query client. Why, and
 what reading it here costs: `nextjs-server-components.md`, "The session".
@@ -45,7 +52,7 @@ what reading it here costs: `nextjs-server-components.md`, "The session".
 ```tsx
 // src/app/projects/page.tsx
 import { redirect } from "next/navigation";
-import { listProjects } from "@/features/projects/projects.repository";
+import { listProjects } from "@/features/projects/services/projects.repository";
 import { ProjectList } from "@/features/projects/components/ProjectList";
 import { getSessionUser } from "@/lib/session";
 

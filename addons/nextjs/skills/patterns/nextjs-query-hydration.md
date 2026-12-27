@@ -137,7 +137,7 @@ import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { redirect } from "next/navigation";
 import { getQueryClient } from "@/lib/getQueryClient";
 import { getSessionUser } from "@/lib/session";
-import { listProjects } from "@/features/projects/projects.repository";
+import { listProjects } from "@/features/projects/services/projects.repository";
 import { projectsKey } from "@/features/projects/projects.keys";
 import { ProjectsLive } from "@/features/projects/components/ProjectsLive";
 
@@ -166,7 +166,8 @@ export default async function Page(): Promise<React.ReactElement> {
 `fetch`es the Route Handler (`nextjs-route-handlers.md`) and never imports
 `src/lib/client.ts`, a repository, or a Server Action. The server prefetch uses the
 repository; the client `queryFn` uses the client gateway; the key is shared.
-Omitting `await` streams the prefetch; then use `useSuspenseQuery`.
+Keep the `await`: a query still pending is not dehydrated by default, and the client
+would fetch it a second time.
 
 ## When not to use Query
 

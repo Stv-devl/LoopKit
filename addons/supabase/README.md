@@ -33,8 +33,8 @@ Run `/kit:doctor` after any manual pass. Steps 2 and 3 are twins — one value
 written in two files — and it reports the pair the day they drift.
 
 1. **`.claude/rules/02-architecture.md` → Backend section.** Replace
-   "None — this repo is front-end only" with the block below, and point the
-   Patterns list at `.claude/skills/patterns/edge-function*.md`.
+   "None — this repo is front-end only" with the block below. Until its
+   `Server roots:` line says `supabase`, `/kit:doctor` reports a divergence.
 2. **`.claude/project.json`** → `data_client.module` `"lib/supabase"`,
    `data_client.own_path` `"lib/supabase.ts"` (read by `enforce-architecture.py`).
    Left at the default it guards a door that does not exist. **Wired by
@@ -105,7 +105,7 @@ helpers the patterns import (`createJsonResponse`, `createErrorResponse`,
 `buildSecurityHeaders`), plus the supporting exports they need
 (`applySecurityHeaders`, `SECURITY_PRESETS`, `extractClientIp`,
 `isAllowedOrigin`, `resolveAllowedOrigin`, `extractUserIdFromToken`,
-`createEmptyResponse`). It typechecks, lints, formats and has **29 tests**:
+`createEmptyResponse`). It typechecks, lints, formats and has **31 tests**:
 
 ```bash
 cd supabase/functions
@@ -158,6 +158,7 @@ about the project.
 | `skills/patterns/supabase-client.md` | Front-end client, generated types, auth session |
 | `skills/patterns/realtime.md` | Channels, publication, cleanup, React Query wiring |
 | `skills/patterns/storage.md` | Buckets, path-based policies, signed URLs |
+| `skills/patterns/msw-supabase.md` | MSW handlers for `supabase-js`, in gateway tests |
 | `skills/patterns/edge-function.md` | Core pattern (plain `Deno.serve` and Hono) |
 | `skills/patterns/edge-function-auth.md` | User JWT vs service-role |
 | `skills/patterns/edge-function-middlewares.md` | CORS, security headers, locks, rate limit |
@@ -191,8 +192,11 @@ A repo that has retired its legacy keys has to add it — and no test will tell 
 
 - **RLS on, zero policy** = a table nobody can read, and no error saying so. RLS
   off in `public` = a table everybody can read, also silently.
-- **An UPDATE policy without `WITH CHECK`** lets a user reassign a row to
-  someone else. `TO authenticated` alone is authentication, not authorization.
+- **An UPDATE policy with no `WITH CHECK`** reuses `USING` for the new row, which is
+  too wide as soon as `USING` is more than ownership. `TO authenticated` alone is
+  authentication, not authorization.
+- **A new table has no grant**: `42501` for every role, `service_role` included.
+- **RLS is not applied to realtime DELETE events**: every subscriber sees the key.
 - **`auth.uid()` unwrapped in a policy** is called once per row. `(select auth.uid())`.
 - **`CREATE INDEX CONCURRENTLY` cannot go in a migration** — it cannot run in a
   transaction block, and the CLI (v2.92.1+) rejects it with `SQLSTATE 25001`.

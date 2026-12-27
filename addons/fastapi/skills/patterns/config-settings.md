@@ -163,8 +163,11 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     await engine.dispose()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, max_body_size=1024 * 1024)   # 1 MB per request body
 ```
+
+`max_body_size` answers 413 past the limit. Keep it small: a route that takes files raises its
+own (`patterns/file-upload.md`).
 
 Without a vector store or file ingestion, drop those imports and calls. Fail here rather than on the first user request. A container that will not start
 is an obvious incident; a container that starts and 500s on one endpoint is a

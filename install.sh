@@ -1189,6 +1189,17 @@ elif [[ "$GITIGNORE_FILLED" -gt 0 ]]; then
     echo "  .gitignore : $GITIGNORE_FILLED chemins ajoutés au bloc existant."
     echo
 fi
+# Une ligne d'ignore n'agit pas sur un fichier déjà suivi. Avertir seulement : l'index appartient au projet.
+AUTH_TRACKED=()
+while IFS= read -r -d '' f; do AUTH_TRACKED+=("$f"); done \
+    < <(git -C "$TARGET" ls-files -z -- ':(glob)**/e2e/.auth/**' 2>/dev/null || true)
+if [[ ${#AUTH_TRACKED[@]} -gt 0 ]]; then
+    echo "  ATTENTION : git suit déjà des fichiers de session de test, malgré le .gitignore :"
+    printf '    %s\n' "${AUTH_TRACKED[@]}"
+    echo "  Ils partent dans chaque clone. Retire-les du suivi (git rm --cached) et ferme les sessions qu'ils"
+    echo "  contiennent : l'historique les garde."
+    echo
+fi
 # Un projet qui ignore `.claude/` entier n'a aucun kit dans une worktree nue : /loop:tracks forke
 # alors par kit-track.py, qui y copie le kit. Avertir seulement — le .gitignore appartient au projet.
 if [[ -f "$TARGET/.gitignore" ]] \

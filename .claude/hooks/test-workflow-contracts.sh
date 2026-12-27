@@ -2011,8 +2011,9 @@ pk PK70 jq -e --arg a "$pk_dsr" '.permissions.allow | index($a) != null' "$SETTI
 pk PK70.2 lacks "$SETTINGS" 'project_config.py detect-server-roots *'
 pk PK70.3 has "$ROOT/install.sh" "\"$pk_dsr\""
 pk_sm4="$(section "$SMALL" '4. Draft the small spec' '5. Ask exactly one' || true)"
-pk WT25 has_in "$pk_sm4" 'kit-track.py fork small-<name>'
-pk WT25.2 in_order "$(cat "$SMALL")" 'kit-track.py fork small-<name>' 'AskUserQuestion'
+pk WT25 has_in "$pk_sm4" '`/loop:small` is not available there: go through `/loop:spec`'
+pk WT25.2 in_order "$(cat "$SMALL")" 'is not available there' 'AskUserQuestion'
+pk WT25.3 lacks "$SMALL" 'kit-track.py fork'
 pk CW7 has "$GITHUB_AGENT" 'git -C <absolute tree>'
 pk CW7.2 lacks "$GITHUB_AGENT" 'which the hook cannot place'
 pk CW7.3 has "$GITHUB_AGENT" 'read-only git and `git fetch`'
@@ -2946,7 +2947,7 @@ pk 'CP1 never persist a user-scoped store' in_order "$(lc_flat "$cp_pat/zustand.
     'Every store holding user-scoped state' 'Never `persist` a user-scoped store' 'drops the state when'
 pk 'CP1 context persisted store is not normal' cp_flat_lacks "$cp_ctx" 'persisted user-scoped store'
 pk 'CP1 supabase persisted store is not normal' cp_flat_lacks "$cp_sbc" 'a persisted one included'
-pk 'CP1 another user in another tab' cp_flat_has "$cp_ctx" 'another user signed in from another tab is not detected'
+pk 'CP1 another user in another tab' cp_flat_has "$cp_ctx" 'another user signed in from another tab is treated like an event'
 pk 'CP1 shared session re-read' cp_flat_has "$cp_ctx" 'when the tab becomes visible'
 pk 'CP1 React floor of useEffectEvent' has "$cp_ctx" '19.2'
 pk 'CP1 boot read cached claim' cp_flat_lacks "$cp_ctx" 'may end up cached'
@@ -3398,7 +3399,7 @@ pk 'RP5 rag query side' rp_has "$fa_pat/rag-chat.md" '## Where a change lands' '
 rp_sec="$ROOT/addons/fastapi/commands/backend/security.md"
 pk 'RP6 scopes' rp_has "$rp_sec" 'one route or service' '`dependencies`' 'everything'
 pk 'RP6 from audit' rp_has "$rp_sec" '### Errors' '### Layering' '### Tests' 'not just GET' 'the same tenant-checked read' '## Not verified'
-pk 'RP6 from deps-audit' rp_has "$rp_sec" '`python-jose`' '`pycrypto`' '#### Licences' '#### Ghosts' '#### Maintenance' 'Never upgrade' 'pip list --outdated'
+pk 'RP6 from deps-audit' rp_has "$rp_sec" '`python-jose`' '`pycrypto`' '#### Licences' '#### Ghosts' '#### Maintenance' 'Never upgrade' 'uv tree --outdated'
 rp_auditor="$ROOT/.claude/agents/security-auditor.md"
 rp_heads="$(section "$rp_auditor" '| Surface | Sections |' 'A Python backend without' \
     | awk -F'|' 'NR > 2 && NF > 3 { print $3 }' | tr ',' '\n' | sed 's/^ *//; s/ *$//' | sed '/^$/d' | sort -u)" || rp_heads=''
@@ -3442,5 +3443,296 @@ pk 'RP10 RATIONALE tree' has "$ROOT/docs/RATIONALE.md" "# $rp_core slash command
 pk 'RP10 backend' has "$ROOT/docs/Claude_Workflows.md" "$rp_back commandes \`/backend:*\`"
 pk 'RP10 forks' has "$rp_fa_readme" "which all $rp_fork addon commands carry"
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'RP1-RP10: failing, see above' >&2; exit 1; }
+
+# SM1-SM12 (docs/work/supabase-stack-minors/plan.md): the Supabase stack rule, and the audit's last defects.
+sm_lacks() { local f="$1" t n; shift; t="$(rp_flat "$f")"; for n in "$@"; do lacks_in "$t" "$n" || { echo "  still there: $n" >&2; return 1; }; done; }
+sm_sup="$ROOT/addons/supabase"
+sm_sp="$sm_sup/skills/patterns"
+
+# SM1 the Supabase stack rule replaces the core one: it says the same thing on everything they share.
+sm_rule="$sm_sup/rules/01-stack.md"
+sm_rows="$(grep -E '^\| [A-Z]' "$STACK" | grep -vE '^\| (Backend|Question) ' | sed '/^| Where does/,$d')"
+pk 'SM1 core rows found' test "$(wc -l <<<"$sm_rows")" -ge 8
+while IFS= read -r n; do pk "SM1 row $n" grep -Fxq -- "$n" "$sm_rule"; done <<<"$sm_rows"
+sm_shared="$(section "$STACK" 'Motion is the default' '## The data client' || true)"
+pk 'SM1 core paragraphs found' has_in "$sm_shared" 'Settled external facts live only in'
+pk 'SM1 same paragraphs' test "$sm_shared" = "$(section "$sm_rule" 'Motion is the default' '## The data client' || true)"
+pk 'SM1 composition root' grep -Eq '^\| Which files may import it\? \|.*composition root' "$sm_rule"
+
+# SM2 short, routed, and nothing the old rule alone said is lost.
+pk 'SM2 length' test "$(wc -l <"$sm_rule")" -le 90
+pk 'SM2 no copy claim' sm_lacks "$sm_rule" 'verbatim'
+for n in supabase-client rls storage realtime 'edge-function*' msw-supabase; do pk "SM2 route $n" has "$sm_rule" "$n.md"; done
+pk 'SM2 secret key row' grep -Eq '^\| Secret .*bypasses RLS' "$sm_rule"
+pk 'SM2 markers' test "$(grep -c '<!-- FILL' "$sm_rule")" -eq 2
+pk 'SM2 key names' rp_has "$sm_sp/edge-function.md" 'SUPABASE_ANON_KEY' 'SUPABASE_SERVICE_ROLE_KEY' 'SUPABASE_PUBLISHABLE_KEYS' \
+    'SUPABASE_SECRET_KEYS' '`SUPABASE_PUBLISHABLE_KEY`' '`SUPABASE_SECRET_KEY`' 'supabase status'
+pk 'SM2 no pointer back' sm_lacks "$sm_sp/edge-function.md" 'see `.claude/rules/01-stack.md`'
+sm_core="$(sed -nE '1s/.*budget: ([0-9]+) lines.*/\1/p' "$STACK")"
+sm_add="$(($(sed -nE '1s/.*addon \+([0-9]+).*/\1/p' "$sm_rule") + $(sed -nE '1s/.*addon \+([0-9]+).*/\1/p' "$sm_sup/rules/06-database.md")))"
+pk 'SM2 core budget read' test "$sm_core" -gt 0
+pk 'SM2 README figure' rp_has "$ROOT/README.md" "and Supabase $sm_add."
+pk 'SM2 dead heading' rp_absent 'Version floors that are not cosmetic'
+pk 'SM2 dead heading, wrapped' sm_lacks "$ROOT/.claude/skills/templates/lib-core.md" '(`01-stack.md`, "'
+
+# SM3 the shown sign-in keeps no password, and logs no provider error.
+sm_login="$(cp_one "$(cp_fn "$(cp_code "$cp_pat/forms.md")" useLogin)")"
+pk 'SM3 login mutation' in_order "$sm_login" 'useMutation({' 'authRepository.signIn(' 'gcTime: 0'
+pk 'SM3 why' rp_has "$cp_pat/forms.md" 'the password stays in the mutation cache' '`resetQueries()` never empties it'
+sm_sbrepo="$(cp_block "$cp_sbc" features/auth/services/auth.repository.ts)"
+for n in getSession signIn signOut; do
+    pk "SM3 core $n logs a label" cp_no_re "$(cp_one "$(cp_fn "$cp_repo" "$n")")" '", error\)'
+    pk "SM3 supabase $n logs a label" cp_no_re "$(cp_one "$(cp_fn "$sm_sbrepo $cp_sbcode" "$n")")" "', error\)"
+done
+pk 'SM3 auditor' rp_has "$ROOT/.claude/agents/security-auditor.md" "on the provider's user-change branch" '`gcTime: 0`'
+pk 'SM3 auditor, old place' sm_lacks "$ROOT/.claude/agents/security-auditor.md" '(or the equivalent) on the sign-out path'
+
+# SM4 nothing of the previous user comes back: an optimistic snapshot, another tab, a loader, a persisted store.
+sm_opt="$(cp_one "$(cp_fn "$(cp_code "$cp_pat/react-query.md")" useUpdateItem)")"
+pk 'SM4 optimistic value kept' cp_re "$sm_opt" 'const optimistic = queryClient\.setQueryData'
+pk 'SM4 restore checks it' cp_re "$sm_opt" 'getQueryData\(key\) === context\.optimistic'
+sm_get="$(cp_one "$(cp_fn "$cp_repo" getSession)")"
+pk 'SM4 compares with the announced user' cp_re "$sm_get" 'userId !== null && userId !== announced && events === startedAt'
+pk 'SM4 then notifies' in_order "$sm_get" 'announced === undefined' 'userId !== announced' 'notify(parsed.data)'
+sm_sub="$(cp_fn "$cp_repo" subscribeToAuthState)"
+pk 'SM4 re-read when visible' in_order "$sm_sub" 'visibilityState === "visible"' 'getSession()' 'addEventListener("visibilitychange"' \
+    'removeEventListener("visibilitychange"'
+pk 'SM4 loaders' rp_has "$cp_pat/react-query.md" 'never from `useLoaderData`'
+sm_owner="$(cp_one "$(cp_code "$cp_pat/zustand.md")")"
+pk 'SM4 persisted store owner' cp_re "$sm_owner" 'ownerId !== null && s\.ownerId === userId'
+
+# SM5 no body without a limit, no raw error text stored or returned.
+sm_wh="$(cp_code "$sb_hook")"
+pk 'SM5 no unlimited read' cp_no_re "$sm_wh" 'await req\.(text|json|arrayBuffer|blob|formData)\('
+sm_read="$(cp_one "$(cp_fn "$sm_wh" readBody)")"
+pk 'SM5 readBody counts' in_order "$sm_read" 'content-length' '> maxBytes' 'return null' 'chunk.byteLength' '> maxBytes' 'return null'
+pk 'SM5 too large is 413' has "$sb_hook" 'if (reason === "too-large") return createErrorResponse("Payload too large", 413);'
+for n in example stripe github slack; do
+    pk "SM5 $n limit" cp_re "$(cp_block "$sb_hook" "$n-webhook/handler.ts")" '^const MAX_BODY_BYTES = '
+done
+for n in verifyGithubSignature verifySlackSignature; do
+    pk "SM5 $n reads last" in_order "$(cp_fn "$sm_wh" "$n")" 'readSecret(' '"missing"' 'readBody(req, maxBytes)' 'check('
+done
+for sb_f in "$sb_hook" "$sb_cron"; do
+    pk "SM5 raw text stored ${sb_f##*/}" cp_no_re "$(cp_code "$sb_f")" '(p_error|last_error|reason|error): ?(String\(|.*instanceof Error \? [a-z]+\.message : String)|const reason = error instanceof'
+    pk "SM5 label stored ${sb_f##*/}" has "$sb_f" 'failureLabel('
+done
+pk 'SM5 label shown once' cp_re "$(cp_block "$sb_hook" _shared/utils/failure-label.ts)" 'export function failureLabel\(error: unknown\): string'
+pk 'SM5 where the detail is' rp_has "$sb_hook" 'the full error is in the function log, under the same `eventId`'
+pk 'SM5 auth.service returns no provider text' cp_no_re "$(cat "$sb_dir/functions/_shared/services/auth.service.ts")" 'error: error\.message|\? error\.message'
+pk 'SM5 auth.service tested' has "$sb_dir/functions/_shared/tests/shared.test.ts" 'authenticateRequest never returns the text of a failure'
+
+# SM6 the queue and its cron say when they fail, and what they keep.
+sm_drain="$(cp_one "$(cp_block "$sb_hook" process-webhook-queue/handler.ts)")"
+pk 'SM6 refused drain logged' in_order "$sm_drain" 'authenticateServiceRole(req).authorized' 'secureLogger.error(' '"Service role required", 401'
+pk 'SM6 purge' in_order "$(lc_flat "$sb_cron")" 'DELETE FROM public.webhook_events' "status = 'done'" 'DELETE FROM public.webhook_retry_queue' \
+    'processed_at <' 'DELETE FROM public.email_queue' "status = 'sent'"
+pk 'SM6 no DELETE grant' sb_absent 'GRANT [A-Z, ]*DELETE[A-Z, ]* ON public\.(webhook_events|webhook_retry_queue|email_queue)'
+pk 'SM6 cron answer' rp_has "$sb_cron" 'net._http_response' '6 hours' 'net.http_request_queue'
+pk 'SM6 order and names' rp_has "$sb_hook" 'can arrive out of order' 'another shape'
+sm_jwt() { rp_has "$1" 'process-webhook-queue' 'verify_jwt = true'; }
+for sb_f in "$sb_hook" "$sb_auth" "$sb_dir/skills/patterns/edge-function-middlewares.md" "$sb_dir/functions/README.md"; do
+    pk "SM6 drain exception ${sb_f##*/}" sm_jwt "$sb_f"
+done
+pk 'SM6 most cron targets' cp_no_re "$(cat "$sb_auth" "$sb_dir/functions/README.md" "$sb_dir/functions/_shared/utils/auth-helpers.ts")" 'most cron targets'
+pk 'SM6 db pull' cp_no_re "$(cat "$sb_dir/rules/06-database.md" "$sb_dir/commands/database/migration.md")" 'db pull [^#]*--yes'
+pk 'SM6 db pull writes the history' rp_has "$sb_dir/commands/database/migration.md" 'remote migration history'
+
+# SM7 the database texts say what the sources say.
+sm_rt="$sb_dir/skills/patterns/realtime.md"
+sm_rls="$sb_dir/skills/patterns/rls.md"
+sm_msw="$sb_dir/skills/patterns/msw-supabase.md"
+pk 'SM7 realtime delete' rp_has "$sm_rt" 'not applied to `DELETE`' 'private: true' 'realtime.messages' 'setAuth()' '`payload.new as Item`'
+pk 'SM7 broadcast' sm_lacks "$sm_rt" 'are **not** covered by RLS'
+pk 'SM7 with check' rp_has "$sm_rls" 'applies `USING` to the new row too'
+pk 'SM7 with check, old reason' sb_prose_absent 'without `WITH CHECK`(, a user can|\*\* lets) '
+pk 'SM7 with check, template' sm_lacks "$sb_mig" 'without it a user can reassign'
+pk 'SM7 per row' rp_has "$sm_rls" 'runs once per row' 'SELECT private.my_team_ids()'
+pk 'SM7 per row, old reason' sm_lacks "$sm_rls" 'the lookup is one indexed call'
+pk 'SM7 index lock' rp_has "$sb_mig" 'blocks writes for the whole build, reads go on'
+pk 'SM7 index lock name' sb_absent 'ACCESS EXCLUSIVE'
+sm_nn="$(tr -s ' \n' '  ' <"$sb_mig")"
+pk 'SM7 default first' in_order "$sm_nn" 'ADD COLUMN role TEXT;' "SET DEFAULT 'user';" '-- Migration 2' '-- Migration 3' 'SET NOT NULL'
+for sb_f in "$sb_mig" "$sm_rls" "$sb_dir/rules/06-database.md" "$sb_dir/commands/database/migration.md"; do
+    pk "SM7 grants ${sb_f##*/}" rp_has "$sb_f" 'service_role' '42501'
+done
+pk 'SM7 grants listed' has "$sb_mig" 'role_table_grants'
+pk 'SM7 grants pointer' rp_has "$cp_sbc" 'a missing grant'
+pk 'SM7 storage way out' rp_has "$sb_store" 'FROM storage.objects' 'already gone'
+pk 'SM7 trustRoleClaim' rp_has "$sb_auth" 'No documentation says' 'forged bearer'
+pk 'SM7 msw assertion outside' cp_no_re "$(cp_one "$(cp_code "$sm_msw")")" 'expect\([^;]*;[^;]*return HttpResponse'
+pk 'SM7 heading of realtime.md' sm_lacks "$cp_sbc" '"What goes wrong"'
+pk 'SM7 addon README' rp_has "$sb_dir/README.md" 'skills/patterns/msw-supabase.md'
+pk 'SM7 addon README list' sm_lacks "$sb_dir/README.md" 'Patterns list'
+
+# SM8 the Next examples validate the query string, import the layers where they live, have one <main>, and test a server-only module.
+sm_npat="$cp_nxa/skills/patterns"
+sm_ntpl="$cp_nxa/skills/templates"
+pk 'SM8 schema' cp_re "$(cp_one "$(cp_block "$cp_nsc" src/features/projects/types/schemas.ts)")" 'Array\.isArray.*z\.preprocess\(.*\.catch\(""\)'
+pk 'SM8 page parses it' in_order "$(cp_one "$(cp_block "$cp_nsc" src/app/projects/page.tsx)")" 'Record<string, string | string[] | undefined>' \
+    'projectSearchSchema.parse(await searchParams)' 'listProjects('
+pk 'SM8 services folder' cp_no_re "$(cat "$sm_npat"/*.md "$sm_ntpl"/*.md)" 'from "(@/features/projects|\.)/projects\.(repository|gateway|mapper)"'
+for sb_f in "$cp_nsc" "$sm_ntpl/nextjs-page.md"; do
+    pk "SM8 no second main ${sb_f##*/}" test "$(cp_block "$sb_f" src/app/layout.tsx | grep -cE '<main[ >]')" -eq 1
+    pk "SM8 one main ${sb_f##*/}" test "$(cp_block "$sb_f" src/app/layout.tsx | grep -c '<main id="main-content" tabIndex={-1}>')" -eq 1
+    pk "SM8 no main in the page ${sb_f##*/}" cp_no_re "$(cp_block "$sb_f" src/app/projects/page.tsx)" '<main'
+done
+for sb_f in "$sm_npat/nextjs-server-actions.md" "$sm_npat/nextjs-route-handlers.md"; do
+    pk "SM8 schema home ${sb_f##*/}" cp_no_re "$(cp_code "$sb_f" | grep -v '^export const')" '^const (input|query) = z\.'
+    pk "SM8 schema imported ${sb_f##*/}" cp_re "$(cp_code "$sb_f")" 'from "(@/features/projects|\.)/types/schemas"'
+done
+pk 'SM8 actions testing' sm_lacks "$sm_npat/nextjs-server-actions.md" 'the validation schema and the outcome mapping in `*.utils.ts`'
+pk 'SM8 streaming aside' sm_lacks "$cp_hyd" 'streams the prefetch'
+pk 'SM8 server-only alias' in_order "$(cp_one "$(cp_code "$sm_ntpl/tooling-config.md")")" 'resolve: {' '/^server-only$/' 'src/test/server-only.ts'
+pk 'SM8 never in tsconfig' rp_has "$sm_ntpl/tooling-config.md" 'Never in `tsconfig.json`'
+pk 'SM8 README coverage' sm_lacks "$cp_nxa/README.md" 'adapt it for the new file'
+pk 'SM8 README coverage, right' rp_has "$cp_nxa/README.md" '`getQueryClient.ts` stays inside the coverage floor'
+
+# SM9 a chat turn stays in its project, and its answer is saved before anything else can fail.
+pk 'SM9 conversation lookup' in_order "$(fa_block "$fa_pat/rag-chat.md" app/services/chat/conversation.py)" 'async def get_conversation(' \
+    'Conversation.tenant_id == tenant_id' 'Conversation.project_id == project_id' 'Conversation.id == conversation_id' 'NotFoundError('
+pk 'SM9 lookup call' has_in "$fa_turn" 'get_conversation(db, tenant_id, project_id, conversation_id)'
+pk 'SM9 answer saved first' in_order "${fa_turn#*async def _turn(}" 'yield sse("token"' 'role="assistant"' 'await db.commit()' 'await table_task' 'yield sse("sources"'
+pk 'SM9 side frame built inside the try' in_order "${fa_turn#*async def _turn(}" 'try: table = await table_task' 'sse("structured", content=table.model_dump(mode="json"))' \
+    'except Exception'
+pk 'SM9 private conversations' rp_has "$fa_pat/rag-chat.md" 'a private one also filters on `user_id`'
+pk 'SM9 old sentence' fa_absent 'filters on the tenant only'
+
+# SM10 a failed ingestion leaves nothing readable and no provider text.
+pk 'SM10 mark_failed' in_order "$fa_mark" 'delete(Chunk)' 'document.chunk_count = "error", 0' 'document.error_message = type(error).__name__' 'await db.commit()'
+pk 'SM10 raw text' fa_absent '\{type\(error\)\.__name__\}: \{error\}|`Type: message`'
+pk 'SM10 test' has "$fa_pat/pytest-backend.md" 'assert document.error_message == "RuntimeError"'
+pk 'SM10 claim' rp_has "$fa_pat/rag-ingestion.md" '`Document.ingested_at` and `updated_at` are' 'hold every parse slot'
+
+# SM11 FastAPI: login, reset, upload, progress, models and tools.
+fa_auth="$fa_pat/fastapi-auth.md"
+fa_verify="${fa_core#*def verify_password(}"; fa_verify="${fa_verify%%DUMMY_HASH*}"
+pk 'SM11 one encoder rule' in_order "$fa_core" 'def _is_encodable(' 'except UnicodeEncodeError' 'def hash_password(' '_is_encodable(plain)' 'raise InvalidInputError('
+sm_one_check() { [[ "$(fa_count "$fa_verify" 'bcrypt\.checkpw\(')" -eq 1 ]]; }
+pk 'SM11 verify checks once, never raises' in_order "$fa_verify" 'errors="replace"' '_is_encodable(plain)' 'bcrypt.checkpw('
+pk 'SM11 one check' sm_one_check
+pk 'SM11 reset route' in_order "$(fa_text "$fa_auth")" '@router.post("/forgot-password"' 'reset_limiter.check(f"ip:' 'reset_limiter.check(f"email:' \
+    'auth_service.request_reset(db, background, data.email)'
+pk 'SM11 reset mail in the background' has "$fa_auth" 'background.add_task(send_reset_email'
+pk 'SM11 mail awaited' fa_absent 'await send_reset_email'
+for n in test_login_refuses_an_inactive_user test_login_attempts_are_limited test_login_checks_one_hash_for_an_unknown_email \
+    test_login_refuses_a_password_utf8_cannot_carry; do
+    pk "SM11 $n" has "$fa_auth" "async def $n("
+done
+pk 'SM11 walk blind spots' rp_has "$fa_auth" '`app.frontend()`' "a websocket's own dependency"
+pk 'SM11 upload limit' rp_has "$fa_pat/file-upload.md" 'max_body_size=' '413' '0.168.5'
+pk 'SM11 upload limit, old' fa_absent 'where your FastAPI has it'
+pk 'SM11 CORS' fa_absent 'rejected by browsers'
+pk 'SM11 CORS, right' rp_has "$fa_pat/middleware.md" "echoes the caller's origin"
+sm_prog="$(section "$fa_pat/sse-stream.md" '## Progress variant' '## Rules' | tr -s ' \n' '  ')"
+pk 'SM11 progress error' in_order "$sm_prog" 'try:' "'progress'" 'except Exception' "'error'" "'done'"
+pk 'SM11 tenant key' in_order "$(fa_block "$fa_arch" app/models/base.py)" 'class TenantMixin' 'String(36)' 'ForeignKey("tenants.id", ondelete="RESTRICT")'
+pk 'SM11 key length' fa_absent 'mapped_column\((primary_key|ForeignKey)'
+pk 'SM11 project index' has_in "$(fa_block "$fa_ep" app/models/feature.py)" 'Index("ix_features_project", "project_id")'
+pk 'SM11 migration keys' rp_has "$fa_dir/commands/database/migration.md" 'sa.ForeignKey("tenants.id", ondelete="RESTRICT")' 'upgrade <current>:head --sql'
+pk 'SM11 whole history' fa_absent 'upgrade head --sql'
+sm_clean="$(cat "$fa_dir/commands/refactor/clean-python.md")"
+pk 'SM11 scan before the exceptions' lacks_in "$(section "$fa_dir/commands/refactor/clean-python.md" '## Tools' '## Process')" 'F841 --fix'
+pk 'SM11 fix after them' in_order "$sm_clean" 'Check the exceptions below' 'F841 --fix'
+pk 'SM11 no silent skip' fa_absent 'skips the test silently'
+pk 'SM11 README guide' rp_has "$fa_dir/README.md" 'cp $KIT/guides/07-backend.md'
+pk 'SM11 README language' lacks "$fa_dir/README.md" 'Le rationnel'
+pk 'SM11 dev group' fa_absent 'project\.optional-dependencies'
+pk 'SM11 pip list' fa_absent 'pip list'
+pk 'SM11 missing await' fa_absent '`await` \(`RUF006`\)'
+pk 'SM11 missing await, right' rp_has "$fa_dir/rules/07-backend.md" 'unused-coroutine'
+pk 'SM11 score' lacks "$rp_sec" '75-125'
+pk 'SM11 severity' rp_has "$rp_sec" 'without an account'
+pk 'SM11 rule length' test "$(wc -l <"$fa_dir/rules/07-backend.md")" -le 290
+
+# SM12 the loop commands: the record, the stories, the ignored files, and what a prompt names exists.
+sm_cmd="$ROOT/.claude/commands"
+sm_ship="$(section "$sm_cmd/loop/ship.md" '**mind who is standing where**' '### 5. Advance the state' | tr -s ' \n' '  ')"
+pk 'SM12 record cleared before leaving' in_order "$sm_ship" '**inside** the worktree' 'loop-record.py --clear` there' '`ExitWorktree` with `keep`' 'git worktree remove'
+pk 'SM12 another track, its own tree' in_order "$sm_ship" '**another** track' 'git worktree remove' "never clear the main tree's"
+sm_rev="$sm_cmd/stories/review.md"
+pk 'SM12 only drafts approved' rp_has "$sm_rev" 'mark each `Draft` story **you did not drop at step 4** `Approved`' 'one `READY` line per story you just approved' \
+    'already `Approved`, `InProgress`, `Done` or `Dropped`' 'whatever its status was'
+pk 'SM12 every survivor' lacks "$sm_rev" 'one `READY` line per surviving story'
+pk 'SM12 ignored files, one owner' rp_has "$GITHUB_AGENT" '`/loop:ship`, `4bis-local` item 3, owns that check'
+pk 'SM12 ignored files, second rule' lacks "$GITHUB_AGENT" 'status --porcelain --ignored'
+pk 'SM12 ignored files, listed' rp_has "$SHIP" 'ls-files --others --ignored --exclude-standard'
+pk 'SM12 audit caller' sm_lacks "$sm_cmd/audit/security.md" 'One caller invokes this command on its own'
+pk 'SM12 audit caller, right' rp_has "$sm_cmd/audit/security.md" 'never runs this command' 'the surfaces the diff touches'
+pk 'SM12 designer fallback' rp_has "$DESIGNER" 'not shipped with the kit' 'say so in the proposal'
+pk 'SM12 stylesheet' sm_lacks "$sm_cmd/loop/design-system.md" 'stylesheet declared in `.claude/rules/01-stack.md`'
+pk 'SM12 stylesheet, right' rp_has "$sm_cmd/loop/design-system.md" 'the CSS file that holds `@import "tailwindcss"`'
+sm_doctor() {
+    local check bad=0
+    while IFS= read -r check; do
+        grep -Fq "\`$check\`" "$sm_cmd/kit/doctor.md" || { echo "  not described: $check" >&2; bad=1; }
+    done < <(grep -oE 'Finding\("[a-z-]+"' "$ROOT/.claude/hooks/kit-doctor.py" | sed 's/.*"\(.*\)"/\1/' | sort -u)
+    return "$bad"
+}
+pk 'SM12 every doctor check described' sm_doctor
+pk 'SM12 doctor marker count' lacks "$sm_cmd/kit/doctor.md" 'the three markers'
+pk 'SM12 doctor script list' lacks "$sm_cmd/kit/doctor.md" 'The standalone scripts (`hook-lib.sh`'
+pk 'SM12 doctor script list, right' rp_has "$sm_cmd/kit/doctor.md" '`NON_HOOKS`'
+pk 'SM12 doctor path' lacks "$sm_cmd/kit/doctor.md" 'gates in `commands/ship.md`'
+sm_doctor_count() { [[ "$(grep -oE 'Finding\("[a-z-]+"' "$ROOT/.claude/hooks/kit-doctor.py" | sort -u | wc -l)" -ge 25 ]]; }
+pk 'SM12 doctor checks found' sm_doctor_count
+pk 'SM12 frontend-design declared' rp_has "$ROOT/docs/ADAPTATION.md" '`frontend-design`' 'not shipped'
+pk 'SM12 who runs the audit' sm_lacks "$ROOT/docs/RATIONALE.md" 'and automatically on a `critical` profile'
+pk 'SM12 who runs the audit, map' sm_lacks "$ROOT/docs/Claude_Workflows.md" 'arme son `/audit:security`'
+pk 'SM12 CI comment' lacks "$ROOT/templates/github/ci.yml" 'La lint sur les tests'
+
+# Review round 1: what is stored, purged, granted, limited and reset is checked where it happens.
+sm_once="$(cp_fn "$sm_wh" handleOnce)"
+pk 'SM5 handleOnce found' test -n "$sm_once"
+pk 'SM5 handleOnce stores the label' has_in "$(tr -s ' \n' '  ' <<<"$sm_once")" 'token, failureLabel(error)'
+pk 'SM5 drain stores the label' has_in "$(tr -s ' \n' '  ' <<<"$(cp_block "$sb_hook" process-webhook-queue/handler.ts)")" 'last_error: failureLabel(error)'
+sm_github_limit() {
+    local n
+    n="$(cp_block "$sb_hook" github-webhook/handler.ts | sed -nE 's/^(export )?const MAX_BODY_BYTES = ([0-9_]+).*/\2/p' | tr -d _)"
+    [[ -n "$n" && "$n" -ge 26214400 ]]
+}
+pk 'SM5 GitHub limit' sm_github_limit
+pk 'SM5 cost of the limit' rp_has "$sb_hook" 'hold up to that size before the signature is checked'
+pk 'SM5 what stays in clear' rp_has "$sb_hook" 'first letter and the domain' '`details`'
+pk 'SM5 GitHub cap named' rp_has "$sb_hook" '25 MB'
+pk 'SM5 what the logger masks' rp_has "$sb_hook" 'JWTs, Supabase keys and e-mail addresses' 'never put a token or a row'
+pk 'SM6 grant all' sb_absent 'GRANT ALL[A-Z ]* ON (TABLE )?public\.(webhook_events|webhook_retry_queue|email_queue)'
+pk 'SM6 grant table' sb_absent 'GRANT [A-Z, ]*DELETE[A-Z, ]* ON TABLE public\.(webhook_events|webhook_retry_queue|email_queue)'
+pk 'SM6 pg_net queue open' rp_has "$sb_cron" 'every database role can read' 'never expose the `net` schema'
+pk 'SM6 pg_net queue, old' sm_lacks "$sb_cron" 'Grant nobody that table'
+pk 'SM6 false trail' sm_lacks "$sb_cron" 'cannot erase the trail'
+pk 'SM6 settled by hand' cp_re "$(lc_flat "$sb_cron")" "status = 'sent' AND coalesce\(sent_at, claimed_at, created_at\)"
+sm_ext_first() {
+    local before
+    has "$sb_cron" 'CREATE EXTENSION IF NOT EXISTS pg_cron' || return 1
+    before="$(sed '/CREATE EXTENSION IF NOT EXISTS pg_cron/,$d' "$sb_cron")"
+    lacks_in "$before" 'cron.schedule('
+}
+pk 'SM6 extensions first' sm_ext_first
+pk 'SM6 pg_net out of public' has "$sb_cron" 'CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;'
+for n in webhook_events webhook_retry_queue email_queue; do
+    pk "SM6 delete revoked, $n" has "$sb_cron" "REVOKE DELETE, TRUNCATE ON public.$n FROM service_role;"
+done
+pk 'SM7 team index' in_order "$(cat "$sm_rls")" 'FUNCTION private.my_team_ids()' 'ON public.team_members (user_id'
+pk 'SM7 public access off' rp_has "$sm_rt" 'the whole project' 'table changes included' "'items-changes'"
+pk 'SM7 column grants' has "$sb_mig" 'column_privileges'
+pk 'SM3 still mounted' rp_has "$cp_pat/forms.md" 'only once the component is unmounted' '`reset()`'
+pk 'SM3 auditor, still mounted' rp_has "$ROOT/.claude/agents/security-auditor.md" 'stays mounted'
+pk 'SM8 main landmark target' cp_no_re "$(cat "$sm_npat"/*.md "$sm_ntpl"/*.md)" '<main>'
+pk 'SM10 failed claim' in_order "$(fa_text "$fa_pat/rag-ingestion.md")" 'If that delete raises' 'mark_failed(document_id, tenant_id, exc)'
+pk 'SM10 test counts chunks' has "$fa_pat/pytest-backend.md" 'assert (document.status, document.chunk_count) == ("error", 0)'
+pk 'SM11 key length, several lines' fa_absent 'mapped_column\( ?(primary_key|ForeignKey)'
+pk 'SM11 project key' has_in "$(tr -s ' \n' '  ' <<<"$(fa_block "$fa_ep" app/models/feature.py)")" 'String(36), ForeignKey("projects.id", ondelete="CASCADE")'
+pk 'SM11 body limit where the app is built' in_order "$(fa_text "$fa_pat/config-settings.md")" 'app = FastAPI(' 'max_body_size=1024 * 1024)'
+pk 'SM11 email checked first' has "$fa_auth" 'BeforeValidator(_storable)'
+pk 'SM11 email without NUL' has "$fa_auth" 'if "\x00" in value'
+pk 'SM11 reset lockout stated' rp_has "$fa_auth" 'three calls an hour'
+sm_tests="$(grep -c '^Deno.test(' "$ROOT/addons/supabase/functions/_shared/tests/shared.test.ts")"
+pk 'SM12 test count, README' has "$ROOT/addons/supabase/README.md" "**$sm_tests tests**"
+pk 'SM12 test count, rationale' has "$ROOT/docs/RATIONALE.md" "\`deno check\` + $sm_tests tests"
+pk 'SM11 reset limiter' has "$fa_auth" 'reset_limiter = SlidingWindowLimiter('
+pk 'SM11 reset imports' has "$fa_auth" 'from fastapi import APIRouter, BackgroundTasks, Request'
+pk 'SM11 unencodable email' has "$fa_auth" 'async def test_login_refuses_an_email_utf8_cannot_carry('
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'SM1-SM12: failing, see above' >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'

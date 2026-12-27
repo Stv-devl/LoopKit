@@ -1,0 +1,67 @@
+{
+  "findings": [
+    {
+      "surface": "authz",
+      "severity": "Major",
+      "path": "addons/supabase/skills/templates/migration.md",
+      "line": 137,
+      "problem": "there before this pass: the example adds a role column to public.users with a table-wide UPDATE grant, and no text says RLS does not filter columns; with an 'update own row' policy a signed-in user can make themselves admin. Show a column grant and rename the example"
+    },
+    {
+      "surface": "authz",
+      "severity": "Major",
+      "path": "addons/supabase/skills/patterns/rls.md",
+      "line": 64,
+      "problem": "there before this pass, wider with my_team_ids() and the room policies: nothing says who may write team_members, and the only INSERT policy shown (auth.uid() = user_id) lets anyone who knows a team id join it. State the write rule and add a checklist line"
+    },
+    {
+      "surface": "input-output",
+      "severity": "Major",
+      "path": "addons/fastapi/skills/patterns/rag-chat.md",
+      "line": 383,
+      "problem": "there before this pass: the text says a model that only emits text can only say something wrong; rendered as Markdown with remote images, an injected document can send data out in an image URL. Correct it and add the rendering rule to /backend:security"
+    },
+    {
+      "surface": "input-output",
+      "severity": "Major",
+      "path": "addons/fastapi/skills/patterns/rag-ingestion.md",
+      "line": 326,
+      "problem": "there before this pass: a small xlsx or docx that expands to several GB passes every shown check, and the parse worker has no memory limit. Cap the sum of ZipInfo.file_size and the worker's memory"
+    },
+    {
+      "surface": "input-output",
+      "severity": "Minor",
+      "path": "addons/supabase/skills/patterns/edge-function-webhooks.md",
+      "line": 707,
+      "problem": "there before this pass: x-github-delivery and x-github-event are not covered by the signature, so a captured delivery can be replayed under a new id or type"
+    },
+    {
+      "surface": "authz",
+      "severity": "Minor",
+      "path": "addons/supabase/skills/patterns/realtime.md",
+      "line": 216,
+      "problem": "partly from this pass: the sender of a broadcast or presence message is not verified, and the text only warns about who reads it"
+    },
+    {
+      "surface": "session",
+      "severity": "Minor",
+      "path": "addons/fastapi/skills/patterns/fastapi-auth.md",
+      "line": 133,
+      "problem": "there before this pass: the refresh route is described, not shown; a stateless one renews without end, and a password change cannot revoke it"
+    },
+    {
+      "surface": "session",
+      "severity": "Minor",
+      "path": "addons/nextjs/skills/patterns/nextjs-query-hydration.md",
+      "line": 113,
+      "problem": "there before this pass: 'no row of the previous user is left' holds for one tab only; a tab left open keeps the previous user's rows"
+    },
+    {
+      "surface": "input-output",
+      "severity": "Minor",
+      "path": "addons/nextjs/skills/patterns/nextjs-route-handlers.md",
+      "line": 30,
+      "problem": "there before this pass: the page is said to cover webhooks and mutations but shows no signature, no Origin check and no cookie attributes"
+    }
+  ]
+}

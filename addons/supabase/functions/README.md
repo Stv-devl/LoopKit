@@ -41,10 +41,12 @@ supabase secrets set ALLOWED_ORIGINS=https://app.example.com
 
 **`authenticateServiceRole` does not trust the `role` claim by default.** A JWT carrying
 `role: service_role` is only meaningful if something verified its signature. On a function deployed
-with `--no-verify-jwt` — which is every webhook and most cron targets — nothing did, and the claim
-is forgeable by anyone. Only the constant-time comparison against the secret key is safe there.
-`{ trustRoleClaim: true }` exists for functions that keep gateway JWT verification on; read the
-comment before setting it.
+with `--no-verify-jwt` — every function a provider calls, every one behind a scheduler token —
+nothing did, and the claim is forgeable by anyone. A cron target called with the service-role key,
+such as the queue drain (`process-webhook-queue`), keeps `verify_jwt = true`. The constant-time
+comparison against the secret key is safe in both cases. `{ trustRoleClaim: true }` relies on the
+gateway having checked that very token, which no documentation guarantees when a public key comes
+beside it: read `edge-function-auth.md` before setting it.
 
 **`AuthService.authenticateRequest` costs a round-trip, on purpose.** Decoding the JWT locally is
 faster and proves nothing. If you need the user id merely to key a rate limiter _before_
@@ -63,5 +65,7 @@ writes an import to nothing:
 | `acquireConcurrentLock` / `releaseConcurrentLock`                                              | `edge-function-middlewares.md` | a `concurrent_locks` table with `UNIQUE(lock_key)`      |
 | `withProviderGuard`                                                                            | `edge-function-middlewares.md` | only if you drive a quota-bound third-party account     |
 | `verifyProviderSignature`, `verifyGithubSignature`, `verifySlackSignature`, `signatureFailure` | `edge-function-webhooks.md`    | your provider's scheme, and its secret                  |
+| `readBody`                                                                                     | `edge-function-webhooks.md`    | the largest payload your provider announces             |
+| `failureLabel`                                                                                 | `edge-function-webhooks.md`    | nothing: copy it with the first table that needs it     |
 | `handleOnce` + the `WebhookEvent` type                                                         | `edge-function-webhooks.md`    | the `webhook_events` table and its two SQL functions    |
 | `enqueueEvent`                                                                                 | `edge-function-webhooks.md`    | the `webhook_retry_queue` table, its claim and its cron |

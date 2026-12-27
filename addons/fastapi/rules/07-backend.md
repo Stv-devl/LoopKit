@@ -65,8 +65,8 @@ alembic revision --autogenerate -m ""  # Generate a migration
 >
 > **`ruff check` belongs in `/loop:ship`, not only in the hook.** `ruff-on-save.sh` is
 > deliberately **non-blocking**. The gate is the only thing that catches an
-> unused import shadowing a real one, a mutable default argument, a bare
-> `except`, a missing `await` (`RUF006`) — `pytest` stays green on all of them.
+> unused import, a mutable default, a bare `except`: `pytest` stays green on them.
+> A missing `await` is mypy's to catch (`unused-coroutine`, on by default).
 
 ## Layers
 

@@ -38,6 +38,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (preflight) return preflight;
 
   if (!authenticateServiceRole(req).authorized) {
+    secureLogger.error("cron call refused", { operation: "daily-cleanup" });
     return createErrorResponse("Service role required", 401, corsHeaders);
   }
 
@@ -107,6 +108,7 @@ In the skeleton above, replace the service-role check:
 
 ```typescript
 if (!(await authenticateScheduler(req))) {
+  secureLogger.error("cron call refused", { operation: "daily-cleanup" });
   return createErrorResponse("Scheduler token required", 401, corsHeaders);
 }
 ```
@@ -127,7 +129,11 @@ Vault for pg_cron.
 > Do not write SQL by hand → `/database:migration`. Reference schema:
 
 ```sql
--- Service-role Bearer via Vault (preferred: the secret never appears in the migration)
+-- Once per project, before the first job: pg_cron runs it, pg_net sends the request.
+CREATE EXTENSION IF NOT EXISTS pg_cron;
+CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
+
+-- Service-role Bearer, read from Vault: the secret never appears in the migration.
 SELECT cron.schedule(
   'daily-cleanup',
   '0 3 * * *', -- every day at 3am
@@ -161,6 +167,13 @@ headers := jsonb_build_object(
 
 The secret (`service_role_key`, `SCHEDULER_TOKEN`…) lives in
 **Supabase Vault**, never in plaintext in the migration.
+
+Until the call leaves, pg_net keeps it in `net.http_request_queue`, headers and secret included.
+pg_net grants all rights on its tables to `PUBLIC`, and `postgres` cannot revoke them (seen on
+Supabase Postgres 17.6, pg_net 0.20.4): every database role can read the queue. What protects the
+secret: never expose the `net` schema through the API, give no untrusted SQL role access to this
+database, and send the scheduler token instead of the service-role key wherever the function can
+take it. The token opens one function, the service-role key opens the whole database.
 
 ---
 
@@ -208,6 +221,7 @@ GRANT SELECT, INSERT, UPDATE ON public.email_queue TO service_role;
 ```typescript
 // daily-emails/process-pending-emails.ts
 import type { SupabaseClient } from "supabase";
+import { failureLabel } from "../_shared/utils/failure-label.ts";
 import { secureLogger } from "../_shared/utils/secure-logger.ts";
 import { type QueuedEmail, sendEmail } from "./send-email.ts";
 
@@ -255,7 +269,7 @@ async function sendOne(supabase: SupabaseClient, email: QueuedEmail): Promise<bo
     secureLogger.error("Email not sent", { ...context, error: sendError });
     const { error } = await supabase
       .from("email_queue")
-      .update({ status: "failed", error: String(sendError) })
+      .update({ status: "failed", error: failureLabel(sendError) })
       .eq("id", email.id);
     if (error) secureLogger.error("Email failure not recorded", { ...context, error });
     return false;
@@ -271,15 +285,55 @@ async function sendOne(supabase: SupabaseClient, email: QueuedEmail): Promise<bo
 ```
 
 A row left in `sending` means "sent or not, nobody knows": the function died, or the last update
-failed. No job requeues it blindly. List them, check with the mail provider, then set `sent` or
-`pending` by hand:
+failed. No job requeues it blindly. List them, check with the mail provider, then settle each by
+hand:
 
 ```sql
 SELECT id, recipient, claimed_at FROM public.email_queue
 WHERE status = 'sending' AND claimed_at < now() - INTERVAL '10 minutes';
+
+-- The mail left: set `sent_at` too, it dates the row for the purge.
+UPDATE public.email_queue SET status = 'sent', sent_at = now() WHERE id = '<id>';
+-- It did not leave: put it back.
+UPDATE public.email_queue SET status = 'pending' WHERE id = '<id>';
 ```
 
 If the mail provider takes an idempotency key, send `email.id` as that key: a retry is then safe.
+
+`error` holds a label (`failureLabel`, `edge-function-webhooks.md`), never the message, which can
+quote the address: the full error is in the function log, under `emailId`.
+
+---
+
+## Retention
+
+Queues and event tables hold personal data, and nothing empties them by itself. Purge the rows that
+are done; failed and `sending` rows stay, a person must look at them.
+
+```sql
+-- via /database:migration. Keep only the jobs and the REVOKE lines whose table exists. 30 days is an example: longer than
+-- the time a provider, or a person, can send the same event again.
+SELECT cron.schedule('purge-webhook-events', '10 3 * * *', $$
+  DELETE FROM public.webhook_events
+  WHERE status = 'done' AND processed_at < now() - INTERVAL '30 days'
+$$);
+SELECT cron.schedule('purge-webhook-queue', '15 3 * * *', $$
+  DELETE FROM public.webhook_retry_queue WHERE processed_at < now() - INTERVAL '30 days'
+$$);
+SELECT cron.schedule('purge-email-queue', '20 3 * * *', $$
+  DELETE FROM public.email_queue
+  WHERE status = 'sent' AND coalesce(sent_at, claimed_at, created_at) < now() - INTERVAL '30 days'
+$$);
+
+-- A table created while the default grants still existed gave `service_role` every right.
+REVOKE DELETE, TRUNCATE ON public.webhook_events FROM service_role;
+REVOKE DELETE, TRUNCATE ON public.webhook_retry_queue FROM service_role;
+REVOKE DELETE, TRUNCATE ON public.email_queue FROM service_role;
+```
+
+A job runs as the role that scheduled it. The migration's role owns these tables, so it needs no
+grant, and `service_role` keeps no `DELETE`: it cannot remove a row directly. Its `UPDATE` can still
+blank a row, or age it into the purge: these tables are not an audit trail.
 
 ---
 
@@ -366,6 +420,16 @@ FROM cron.job_run_details
 ORDER BY start_time DESC LIMIT 20;
 ```
 
+`succeeded` there means the request was queued, nothing more: a function that answers 401 or 500
+still shows a succeeded run. Its answer is in `net._http_response`, kept 6 hours by default:
+
+```sql
+SELECT created, status_code, timed_out, error_msg
+FROM net._http_response
+WHERE status_code IS DISTINCT FROM 200
+ORDER BY created DESC LIMIT 20;
+```
+
 For an application-level history, a `cron_runs` table (started_at, completed_at,
 status, result jsonb) logged at the start/end of the handler stays useful.
 
@@ -379,5 +443,7 @@ status, result jsonb) logged at the start/end of the handler stays useful.
 - [ ] pg_cron migration (`/database:migration`), secret in Vault
 - [ ] Atomic / retry-safe handler; bounded batches, each row claimed before its side effect
 - [ ] Lock (infra or DB) if exclusive execution required, release in `finally`
-- [ ] `secureLogger` logs with `operation`
+- [ ] `secureLogger` logs with `operation`, a call the function refuses included
+- [ ] First run checked in `net._http_response`, not only in the cron history
+- [ ] A queue has its purge job
 - [ ] Deployment: `supabase functions deploy <function-name>`

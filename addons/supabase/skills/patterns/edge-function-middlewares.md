@@ -58,7 +58,9 @@ const headers = {
 Available presets: `SECURITY_PRESETS.API`, `.EMAIL`, `.WEBHOOK`, `.MINIMAL`.
 In practice, you **almost never call** `buildSecurityHeaders` directly:
 `createJsonResponse`/`createErrorResponse` already inject `SECURITY_PRESETS.API`.
-The `.WEBHOOK` preset is used by `example-scheduler` and the webhooks.
+The `.WEBHOOK` preset is for the functions a provider or a scheduler token calls. A preset is
+headers only, it authenticates nobody: those functions run with `verify_jwt = false` and check
+their caller themselves, while the queue drain (`process-webhook-queue`) keeps `verify_jwt = true`.
 
 Other exports: `applySecurityHeaders`, `secureJsonResponse`.
 

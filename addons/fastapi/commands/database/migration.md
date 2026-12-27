@@ -49,8 +49,12 @@ never through hand-written `.sql`.
 4. **Review the SQL it will actually run**
 
    ```bash
-   alembic upgrade head --sql        # offline: prints the SQL, touches nothing
+   alembic upgrade <current>:head --sql   # offline: prints the SQL, touches nothing
    ```
+
+   `<current>` is what `alembic current` printed in step 1. Without it, offline mode
+   starts from an empty database and prints the whole history: the new statements are
+   lost at the end of it.
 
 5. **Hand over the commands**
 
@@ -95,15 +99,20 @@ def upgrade() -> None:
     op.create_table(
         "lots",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("tenant_id", sa.String(36), sa.ForeignKey("tenants.id"), nullable=False),
+        sa.Column(
+            "tenant_id", sa.String(36),
+            sa.ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False,
+        ),
         sa.Column("name", sa.String(255), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
     )
+    op.create_index("ix_lots_tenant_id", "lots", ["tenant_id"])  # TenantMixin declares it
     op.create_index("ix_lots_tenant_name", "lots", ["tenant_id", "name"])
 
 
 def downgrade() -> None:
     op.drop_index("ix_lots_tenant_name", table_name="lots")
+    op.drop_index("ix_lots_tenant_id", table_name="lots")
     op.drop_table("lots")
 ```
 
@@ -115,11 +124,12 @@ Three steps, never one:
 def upgrade() -> None:
     op.add_column("documents", sa.Column("status", sa.String(20), nullable=True))
     op.execute("UPDATE documents SET status = 'ready' WHERE status IS NULL")
-    op.alter_column("documents", "status", nullable=False)
+    op.alter_column("documents", "status", nullable=False, server_default="ready")
 ```
 
 A single `nullable=False` with no default fails on the first non-empty table —
-in production, at the worst moment.
+in production, at the worst moment. The `server_default` is for the code still running during
+the deploy: it inserts without the column, and every such insert would fail without it.
 
 ### Index on a large table
 
@@ -164,7 +174,7 @@ def upgrade() -> None:
 - [ ] Server defaults, checks, partial indexes added by hand
 - [ ] `downgrade()` real, or documented as irreversible
 - [ ] No ORM model imported in the revision
-- [ ] `upgrade head --sql` reviewed
+- [ ] `upgrade <current>:head --sql` reviewed
 - [ ] Isolation column + index present on new business tables
 - [ ] Commands handed over, nothing applied by the agent
 

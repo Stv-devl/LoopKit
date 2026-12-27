@@ -173,6 +173,58 @@ Deno.test("authenticateRequest fails closed when auth is not configured", async 
   }
 });
 
+Deno.test("authenticateRequest never returns the text of a failure", async () => {
+  const names = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"];
+  const saved = names.map((name) => [name, Deno.env.get(name)] as const);
+  const realFetch = globalThis.fetch;
+  Deno.env.set("SUPABASE_URL", "https://project.example.com");
+  Deno.env.set("SUPABASE_PUBLISHABLE_KEY", "publishable");
+  const refuse = (message: string) => () =>
+    Promise.resolve(Response.json({ code: 403, error_code: "bad_jwt", msg: message }, {
+      status: 403,
+    }));
+  const run = () =>
+    AuthService.authenticateRequest(
+      req({ headers: { Authorization: `Bearer ${fakeJwt({ sub: "u1" })}` } }),
+    );
+
+  try {
+    globalThis.fetch = refuse("token of jane@example.com is expired");
+    assertEquals(await run(), { success: false, error: "Token refused", code: "EXPIRED_TOKEN" });
+    globalThis.fetch = refuse("signature of jane@example.com is invalid");
+    assertEquals(await run(), { success: false, error: "Token refused", code: "INVALID_TOKEN" });
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [name, value] of saved) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
+  }
+});
+
+Deno.test("authenticateRequest returns a fixed text when the check itself throws", async () => {
+  const names = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"];
+  const saved = names.map((name) => [name, Deno.env.get(name)] as const);
+  const realFetch = globalThis.fetch;
+  Deno.env.set("SUPABASE_URL", "https://project.example.com");
+  Deno.env.set("SUPABASE_PUBLISHABLE_KEY", "publishable");
+  // A 200 whose body is `null`: the client throws instead of returning an error.
+  globalThis.fetch = () => Promise.resolve(Response.json(null));
+
+  try {
+    const result = await AuthService.authenticateRequest(
+      req({ headers: { Authorization: `Bearer ${fakeJwt({ sub: "u1" })}` } }),
+    );
+    assertEquals(result, { success: false, error: "Auth check failed", code: "AUTH_ERROR" });
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [name, value] of saved) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
+  }
+});
+
 // --- secureLogger: the whole point is what does NOT come out -----------------
 
 Deno.test("secureLogger redacts a context key that names a credential", () => {

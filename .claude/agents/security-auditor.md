@@ -104,7 +104,11 @@ named **surfaces** and cover each exhaustively, with separate report headings. Y
 - [ ] **Logout is complete.** The classic front-end hole: the React Query cache
       is not cleared, so the next account served on the same browser session gets
       the previous user's data out of the cache. Look for `queryClient.clear()`
-      (or the equivalent) on the sign-out path, and for any store holding
+      (or the equivalent) on the provider's user-change branch (a logout hook
+      that clears nothing is right, `patterns/context.md`; on Next, a client per
+      user), for a mutation carrying a password or a token without `gcTime: 0`
+      (its variables stay in the mutation cache) or, where the component stays
+      mounted after success, without a `reset()` there, and for any store holding
       **user-scoped** state — feature-owned or app-level — with no `reset()` on
       it, **persisted or not**. A device preference (theme, sidebar) is not
       user-scoped and must NOT be reset — clearing it at logout is a UX

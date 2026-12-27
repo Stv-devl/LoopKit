@@ -42,10 +42,11 @@ export interface ServiceRoleOptions {
    * Also accept a JWT whose `role` claim is `service_role`, WITHOUT verifying
    * its signature.
    *
-   * ⚠️ Only safe when the platform gateway verified the JWT first — i.e. the
-   * function is deployed with JWT verification ON. On a function deployed with
-   * `--no-verify-jwt` (webhooks, most cron targets) this claim is attacker-
-   * controlled and anyone can forge it. Default: off.
+   * ⚠️ Never on a function deployed with `--no-verify-jwt` (called by a provider,
+   * or behind a scheduler token): the claim is attacker-controlled there. With JWT
+   * verification ON it relies on the gateway having checked this very token, which
+   * no documentation guarantees when a public key comes on `apikey` beside it: see
+   * `edge-function-auth.md`. Default: off.
    */
   trustRoleClaim?: boolean;
 }

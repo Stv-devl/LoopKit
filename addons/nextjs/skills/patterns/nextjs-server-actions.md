@@ -14,13 +14,11 @@ repository, maps the `Result<T>` to a form state, then revalidates.
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { z } from "zod";
-import { createProject } from "./projects.repository";
+import { createProject } from "./services/projects.repository";
+import { createProjectSchema } from "./types/schemas"; // z.object({ name: z.string().min(1).max(80) })
 import { getSessionUser } from "@/lib/session";
 
 export type FormState = { message: string; fieldErrors?: Record<string, string[]> };
-
-const input = z.object({ name: z.string().min(1).max(80) });
 
 export async function createProjectAction(
   _prev: FormState,
@@ -28,7 +26,7 @@ export async function createProjectAction(
 ): Promise<FormState> {
   const user = await getSessionUser();
   if (!user) return { message: "unauthorized" };
-  const parsed = input.safeParse({ name: formData.get("name") });
+  const parsed = createProjectSchema.safeParse({ name: formData.get("name") });
   if (!parsed.success) {
     return { message: "invalid", fieldErrors: parsed.error.flatten().fieldErrors };
   }
@@ -90,6 +88,7 @@ Server Action as a TanStack Query `queryFn`.
 
 ## Testing
 
-- Keep the validation schema and the outcome mapping in `*.utils.ts`: Vitest, test-first.
+- The input schema lives in `types/schemas.ts`, like every schema of the feature. An
+  outcome mapping with logic goes in `*.utils.ts`: Vitest, test-first.
 - Test the repository with its `Result<T>` success and failure.
 - The whole flow (form, redirect, revalidated list) is covered by Playwright E2E.

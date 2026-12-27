@@ -289,10 +289,10 @@ including a wrong one. Details: `.claude/rules/05-testing.md`.
 | Level | What runs | When |
 | --- | --- | --- |
 | On the diff | `/loop:review`'s `security` dimension — the server-side barrier, exposed keys, Zod at the boundaries, leaks between users | every review; a Critical means FAIL |
-| At ship | `pnpm audit --prod --audit-level=high` (dev-only CVEs reported, not blocking) + a grep for secret-shaped `VITE_*` / `NEXT_PUBLIC_*` names | every ship, deterministic, zero tokens |
-| On the repository | `/audit:security` — 6 surfaces, `security-auditor` fan-out, then refutation | on demand; **and automatically on a `critical` profile**, one `security-auditor` on the surfaces the diff touches (none if none), before the commit |
+| At ship | `pnpm audit --prod --audit-level=high` (dev-only CVEs reported, not blocking) + a grep for secret-shaped `VITE_*` / `NEXT_PUBLIC_*` names; on a `critical` profile, also one `security-auditor` on the surfaces the diff touches (none if none), before the commit | the two checks every ship, deterministic, zero tokens; the auditor on `critical` only |
+| On the repository | `/audit:security` — 6 surfaces, `security-auditor` fan-out, then refutation | on demand only, ship never runs it |
 
-The last row is the one that matters. An audit that only runs when someone
+The auditor of the ship row is the one that matters. An audit that only runs when someone
 remembers is an audit that does not run — so the four triggers of the `critical`
 profile (payment, authorization, destructive data changes, explicit request) arm
 it, because they are word for word the features where a missing server-side
@@ -300,7 +300,7 @@ barrier is not a Minor. It costs one agent, and zero on every other feature.
 Downgrading a feature to `economy` to skip it is a security decision wearing a
 budget costume.
 
-The two ship-time lines are there for the opposite reason: they are the only
+The two ship-time checks are there for the opposite reason: they are the only
 checks that can turn red **without a single byte of the repository changing** — a
 CVE published this week is invisible to any review of any diff.
 
@@ -391,7 +391,7 @@ functions (auth, middlewares, cron, webhooks, tests). Installed with
 `./install.sh <project> --supabase`.
 
 It also ships `supabase/functions/_shared/`: the infrastructure layer the patterns
-import, as real tested Deno code (`deno check` + 29 tests). Five more specific
+import, as real tested Deno code (`deno check` + 31 tests). Five more specific
 helpers stay documented but **not shipped** — its
 [README](../addons/supabase/README.md) says which, and reminds you to delete the
 sections you do not implement. A pattern documenting a helper that does not exist

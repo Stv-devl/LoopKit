@@ -120,7 +120,7 @@ Then the patterns that say what "correct" looks like here:
 
 ```bash
 uv audit --frozen                      # CVE scan of uv.lock (dev groups included here)
-pip list --outdated --format=columns   # behind latest
+uv tree --outdated --depth 1           # direct dependencies behind latest
 ruff check . --select F401             # imports the code does not use
 grep -rh "^import \|^from " app/ | sort -u   # what the code actually imports
 ```
@@ -170,19 +170,19 @@ pinned for a reason: "bump it" is not a finding until you have read why it was h
 
 ## Severity
 
-| Score  | Severity | Fix within |
-| ------ | -------- | ---------- |
-| 75-125 | CRITICAL | 24h        |
-| 50-74  | HIGH     | 1 week     |
-| 25-49  | MEDIUM   | 1 month    |
-| 1-24   | LOW      | continuous |
+| Severity | What it takes | Fix within |
+| -------- | ------------- | ---------- |
+| CRITICAL | someone without an account, or of another tenant, reads or changes data, or gets a secret | 24h |
+| HIGH     | a logged-in user goes past their own rights, or takes the service down | 1 week |
+| MEDIUM   | it needs another weakness, an insider or a rare setting to be used | 1 month |
+| LOW      | no path to an effect today: a missing second barrier, a hygiene gap | with the next change there |
+
+No number: a score with no method cannot be compared from one audit to the next.
 
 ## Output
 
 ```
 # Audit: [scope]
-
-## Score: X/100        (one route or service only)
 
 ## CRITICAL
 [A-001] Title

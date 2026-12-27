@@ -133,7 +133,7 @@ not cover:
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy import DateTime, ForeignKey, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -146,7 +146,9 @@ def uuid4_str() -> str:
 
 
 class TenantMixin:
-    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenants.id", ondelete="RESTRICT"), index=True,
+    )
 
 
 class TimestampMixin:
@@ -179,7 +181,7 @@ class Project(Base, TenantMixin, TimestampMixin):
         Index("ix_projects_tenant_status", "tenant_id", "status"),
     )
 
-    id: Mapped[str] = mapped_column(primary_key=True, default=uuid4_str)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid4_str)
     name: Mapped[str] = mapped_column(String(255))
     phase: Mapped[str | None] = mapped_column(String(10))
     status: Mapped[str] = mapped_column(String(20), default="active")
@@ -188,7 +190,15 @@ class Project(Base, TenantMixin, TimestampMixin):
 - Both mixins on every business entity. The index `TenantMixin` puts on
   `tenant_id` does not cover a filtered list: add the composite index
   `(tenant_id, <filtered column>)`.
-- `String(N)` with a length, never bare `String`.
+- `String(N)` with a length, never bare `String`, keys included: `String(36)` for a UUID.
+- `ondelete` on every foreign key. `RESTRICT` on the tenant: its files and vectors are
+  not in the database, so a service deletes them first and the row last. `CASCADE` from
+  a parent to the rows that mean nothing without it, whose key then leads an index: the
+  delete looks them up by that key alone, and `(tenant_id, project_id)` does not serve it.
+- A cascade removes rows only. A parent of rows whose files or vectors live outside the
+  database (a project and its documents) needs a delete service that removes those first,
+  document by document (`patterns/file-upload.md`, "Deleting"), then the parent.
+  Through the cascade alone, they stay, with no row left to find them by.
 - `back_populates`, never `backref`: both sides are declared and typed.
 
 ## Schema (`schemas/`)

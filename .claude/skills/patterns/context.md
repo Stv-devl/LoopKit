@@ -53,34 +53,57 @@ import * as authGateway from "./auth.gateway";
 type Listener = (session: Session | null) => void;
 
 const listeners = new Set<Listener>();
+// The user the subscribers were last given; `undefined` until a first read or event.
+let announced: string | null | undefined;
+let events = 0;
 
 function notify(session: Session | null): void {
+  announced = session?.userId ?? null;
+  events += 1;
   for (const listener of listeners) listener(session);
 }
 
-/** The current session, or `null` when nobody is signed in. */
+/**
+ * The current session, or `null` when nobody is signed in. A read that finds another
+ * signed-in user than the announced one tells the subscribers, whoever asked for it.
+ */
 export async function getSession(): Promise<Result<Session | null>> {
+  const startedAt = events;
   const { data, error } = await authGateway.fetchSession();
-  if (error) return err(serviceError("network_error", "Session read failed", error));
+  // `serviceError` logs its third argument: a label, never the provider's object.
+  if (error) return err(serviceError("network_error", "Session read failed", error.name));
   const parsed = sessionSchema.nullable().safeParse(data);
   if (!parsed.success) {
     return err(serviceError("invalid_response", "Session has an unexpected shape", parsed.error));
   }
+  const userId = parsed.data?.userId ?? null;
+  if (announced === undefined) announced = userId;
+  // An event sent since this read started is fresher than its answer.
+  else if (userId !== null && userId !== announced && events === startedAt) notify(parsed.data);
   return ok(parsed.data);
 }
 
-/** Calls `onChange` after each sign-in and sign-out. Returns the unsubscribe function. */
+/**
+ * Calls `onChange` after each sign-in and sign-out, and when a read finds another user:
+ * the session is read again each time the tab becomes visible. Returns the unsubscribe
+ * function.
+ */
 export function subscribeToAuthState(onChange: Listener): () => void {
+  const readWhenVisible = (): void => {
+    if (document.visibilityState === "visible") void getSession();
+  };
   listeners.add(onChange);
+  document.addEventListener("visibilitychange", readWhenVisible);
   return () => {
     listeners.delete(onChange);
+    document.removeEventListener("visibilitychange", readWhenVisible);
   };
 }
 
 /** Signs in, then tells the subscribers who is signed in. */
 export async function signIn(credentials: Credentials): Promise<Result<void>> {
   const { data, error } = await authGateway.signIn(credentials);
-  if (error) return err(serviceError("network_error", "Sign-in failed", error));
+  if (error) return err(serviceError("network_error", "Sign-in failed", error.name));
   if (data === null) return err(serviceError("invalid_credentials", "Sign-in refused"));
   const parsed = sessionSchema.safeParse(data);
   if (!parsed.success) {
@@ -93,7 +116,7 @@ export async function signIn(credentials: Credentials): Promise<Result<void>> {
 /** Signs out, then tells the subscribers. */
 export async function signOut(): Promise<Result<void>> {
   const { error } = await authGateway.signOut();
-  if (error) return err(serviceError("network_error", "Sign-out failed", error));
+  if (error) return err(serviceError("network_error", "Sign-out failed", error.name));
   notify(null);
   return ok(undefined);
 }
@@ -255,11 +278,13 @@ What the provider guarantees, and what to keep when you adapt it:
   the page stays mounted and the cache is kept.
 - **A failed boot read** shows the user as signed out until the next event. It
   redirects nobody: the guards read the repository themselves.
-- **Events come from this tab only**, unless the client broadcasts them. A sign-out in
-  another tab then shows at the next guard or refused request, but another user signed
-  in from another tab is not detected: the guard only checks that a session exists. A
-  project whose session is shared between tabs must re-read it when the tab becomes
-  visible, and treat a different user like an event.
+- **Events come from this tab only**, unless the client broadcasts them. So another
+  user signed in from another tab is treated like an event as soon as a read finds it:
+  a guard's read, or the one the repository makes when the tab becomes visible. The
+  cache and the stores are emptied and the tree remounts, as above.
+- **A read that finds nobody announces nothing.** A sign-out in another tab, or an
+  expired session, shows at the next guard or refused request: the page keeps an
+  unsaved form until then.
 
 Next.js replaces this provider: the session is read on the server and passed down
 (`patterns/nextjs-server-components.md`, installed with that addon).

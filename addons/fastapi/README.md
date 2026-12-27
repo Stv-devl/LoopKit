@@ -15,6 +15,7 @@ From the project root, after installing the core kit:
 ```bash
 KIT=../loopkit/addons/fastapi
 cp $KIT/rules/*.md                        .claude/rules/
+cp $KIT/guides/07-backend.md              .claude/guides/
 mkdir -p .claude/commands/backend .claude/commands/database .claude/commands/refactor
 cp $KIT/commands/backend/*.md             .claude/commands/backend/
 cp $KIT/commands/database/migration.md    .claude/commands/database/
@@ -238,7 +239,7 @@ before you run one:
 | File | Role |
 | ---- | ---- |
 | `rules/07-backend.md` | Layers, non-negotiables, commands, size thresholds |
-| `guides/07-backend.md` | Le rationnel : les trois comportements de pytest mesurés, l'argument de périmètre, pourquoi le plancher est un critère de review. Copié dans `.claude/guides/`, **jamais chargé au démarrage** |
+| `guides/07-backend.md` | The rationale: three measured pytest behaviours, the scope argument, why the floor is a review criterion. Copied to `.claude/guides/`, **never loaded at startup** |
 | `rules/06-database.md` | Postgres + SQLAlchemy + Alembic, autogenerate traps |
 | `commands/database/migration.md` | Alembic flavour of `/database:migration` |
 | `skills/patterns/fastapi-architecture.md` | Endpoint/service/model/schema shapes, isolation, background work |
@@ -286,8 +287,8 @@ import to nothing.
   warning: a forgotten filter returns another customer's rows and the test suite
   stays green. That is why every service gets a cross-tenant test.
 - **`db.get(Model, id)` bypasses the tenant filter by construction.**
-- **A missing `pytest.mark.asyncio` skips the test silently** when
-  `asyncio_mode` is not `auto`. Green suite, zero assertions run.
+- **A missing `pytest.mark.asyncio` fails the test** when `asyncio_mode` is not
+  `auto`, without running one assertion: a red that proves nothing, not a RED phase.
 - **`app.dependency_overrides` is process-global.** A fixture that dies before
   its cleanup leaks a fake authenticated user into every later test file.
 - **SQLite is not PostgreSQL.** `JSONB`, `ARRAY`, `ILIKE`, partial indexes and

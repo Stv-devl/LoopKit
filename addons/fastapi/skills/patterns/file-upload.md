@@ -14,6 +14,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.models.document import Document
 from app.schemas.document import DocumentRead
 from app.services import document as document_service
+from app.services.document import MAX_FILE_SIZE
 from app.services.ingestion.pipeline import run_ingestion
 
 router = APIRouter(tags=["documents"])
@@ -21,6 +22,7 @@ router = APIRouter(tags=["documents"])
 
 @router.post(
     "/projects/{project_id}/documents", response_model=DocumentRead, status_code=202,
+    max_body_size=MAX_FILE_SIZE + 1024 * 1024,   # this route only ("Body limit" below)
 )
 async def upload_document(
     project_id: str,
@@ -183,9 +185,19 @@ It loads the whole upload into memory **before** any size check can run. Ten
 concurrent 2 GB uploads is 20 GB of RSS and an OOM kill — the size limit that
 comes after is decoration. Read in chunks, count as you go, stop at the ceiling.
 
-`MAX_FILE_SIZE` protects the storage only: the whole body is received before the
-route and its authentication run. Cap it at the reverse proxy, or with
-`max_body_size` where your FastAPI has it.
+### Body limit
+
+`MAX_FILE_SIZE` protects the storage only: the whole body is received, and written to
+a temporary file, before the route and its authentication run. The limit on the body
+is another one, `max_body_size`. Keep it small on the app (1 MB where it is built,
+`patterns/config-settings.md`): an app-wide limit sized for uploads lets every JSON
+route buffer that much. The upload route sets its own, and the route's value wins over
+the app's.
+
+Past the limit the client gets a 413 while the body is still arriving, chunked or not.
+The extra megabyte on the route is for the multipart envelope. Run on FastAPI 0.168.5;
+an older version (seen on 0.128) takes the app's parameter and ignores it without a
+word: check with an oversized upload, and cap the body at the reverse proxy in any case.
 
 `content-length` is not a substitute either: it is client-supplied, and chunked
 encoding omits it. It is a cheap early rejection, not the limit.

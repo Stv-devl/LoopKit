@@ -93,14 +93,19 @@ if (!guard.authorized) {
 ### The `role: service_role` claim is not the second format
 
 A JWT carrying `payload.role === "service_role"` is **refused** unless you opt
-in with `{ trustRoleClaim: true }`, and that option is safe in exactly one
-situation: the function is deployed with **JWT verification ON**, so the platform
-gateway checked the signature before the handler ran. On a function deployed
-`--no-verify-jwt` — every webhook, most cron targets — nobody checked it, and
-anyone can mint that claim with `btoa`. There is no third case.
+in with `{ trustRoleClaim: true }`. On a function deployed `--no-verify-jwt` (every
+function a provider calls, every one behind a scheduler token) nobody checked the
+signature, and anyone can mint that claim with `btoa`: never there.
+
+With **JWT verification ON** (`verify_jwt = true`, as on the queue drain,
+`process-webhook-queue`) the option relies on the gateway having checked **that very
+token**. It is not proved: the gateway also accepts a public key on the `apikey`
+header. No documentation says what it does when a valid key comes there beside a
+forged bearer. If it lets the call through, the forged claim is trusted. So leave the
+option off, unless you tested that pair on your own deployed function.
 
 ```typescript
-// Only on a function whose config.toml keeps verify_jwt = true.
+// Only with verify_jwt = true, and once that pair is seen refused.
 const guard = authenticateServiceRole(req, { trustRoleClaim: true });
 ```
 
