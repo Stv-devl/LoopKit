@@ -1,0 +1,8 @@
+{"type":"user","timestamp":"2026-10-20T10:01:00Z","message":{"role":"user","content":"First leg"}}
+{"type":"assistant","timestamp":"2026-10-20T10:01:10Z","message":{"id":"t1","model":"claude-sonnet-5-5","content":[{"type":"text","text":"RED."}],"usage":{"input_tokens":0,"cache_creation_input_tokens":10000,"cache_read_input_tokens":0,"output_tokens":100}}}
+{"type":"user","isMeta":true,"origin":{"kind":"coordinator"},"timestamp":"2026-10-20T10:03:00Z","message":{"role":"user","content":"Second leg"}}
+{"type":"assistant","timestamp":"2026-10-20T10:03:10Z","message":{"id":"t2","model":"claude-sonnet-5-5","content":[{"type":"text","text":"RED."}],"usage":{"input_tokens":0,"cache_creation_input_tokens":500,"cache_read_input_tokens":10000,"output_tokens":100}}}
+{"type":"user","isMeta":true,"origin":{"kind":"coordinator"},"timestamp":"2026-10-20T10:20:00Z","message":{"role":"user","content":"Third leg"}}
+{"type":"user","isMeta":true,"origin":{"kind":"coordinator"},"timestamp":"2026-10-20T10:20:01Z","message":{"role":"user","content":"Third leg, one more detail"}}
+{"type":"assistant","timestamp":"2026-10-20T10:20:10Z","message":{"id":"t3","model":"claude-sonnet-5-5","content":[{"type":"tool_use","name":"Read","input":{"file_path":"/repo/plan.md"}}],"usage":{"input_tokens":0,"cache_creation_input_tokens":8000,"cache_read_input_tokens":3000,"output_tokens":50}}}
+{"type":"assistant","timestamp":"2026-10-20T10:20:20Z","message":{"id":"t4","model":"claude-sonnet-5-5","content":[{"type":"text","text":"RED."}],"usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":11000,"output_tokens":45}}}

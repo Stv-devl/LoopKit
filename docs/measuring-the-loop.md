@@ -24,7 +24,10 @@ unapproved `Write`.
   `--session <prefix>` and `--since <ISO>` select a run; `--out
   docs/measurements/<name>.md` keeps the report. Phases are inferred from loop
   markers (artifact writes, agent launches, commits), so a turn before the first
-  marker counts as research. Fixtures: `test-measure.sh`.
+  marker counts as research. A **leg** is a launch or a `SendMessage` that woke
+  the agent again: compare agents on cost per leg, not per launch. **Resume hit**
+  is the share of those wake-ups that still found the context in cache.
+  Fixtures: `test-measure.sh`.
 - **Kit health**: `.claude/.kit-health.jsonl` (gitignored) collects one line per review
   finding (`kit-health.py finding`), plus the hooks' and `kit-attempts.py`'s own
   events; `/kit:doctor`'s `check_kit_health` reads it (`CWK_HEALTH_LOG=0` turns the

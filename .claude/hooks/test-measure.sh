@@ -24,8 +24,27 @@ jq -e '.sessions == ["S1", "S2"] and .agents["(session) (sonnet)"].cost == 2' <<
 
 python3 "$HOOKS_DIR/kit-measure.py" --root "$ROOT" --since 2026-10-01 \
     --out "$SCRATCH/report.md" --title "Fixture"
-grep -Fq '| reviewer (opus) | 1 | 2 | 5 | 2000 | 7000 | 300 | 2000 | 100% | medium 1 | $0.02 | 73% |' \
+grep -Fq '| reviewer (opus) | 1 | 1 | 2 | 5 | 2000 | 7000 | 300 | 2000 | 100% | — | medium 1 | $0.02 | $0.02 | 73% |' \
     "$SCRATCH/report.md"
+
+RESUME_ROOT="$HOOKS_DIR/fixtures/_harness/kit-measure-resume"
+RESUMED="$(python3 "$HOOKS_DIR/kit-measure.py" --root "$RESUME_ROOT" --json)"
+jq -e '.agents["test-writer (sonnet)"] | .launches == 1 and .legs == 3 and .turns_median == 4
+    and .cost == 0.054 and .cost_per_leg == 0.018
+    and .first_hit_rate == 0 and .resume_hit_rate == 0.5' <<<"$RESUMED" >/dev/null
+jq -e '.agents["(session) (opus)"] | .legs == 1 and .resume_hit_rate == null' <<<"$RESUMED" >/dev/null
+
+mkdir -p "$SCRATCH/corrupt/C1/subagents"
+cp "$RESUME_ROOT/R1.jsonl" "$SCRATCH/corrupt/C1.jsonl"
+for agent in nul bytes list; do
+    cp "$RESUME_ROOT/R1/subagents/agent-b1.jsonl" "$SCRATCH/corrupt/C1/subagents/agent-$agent.jsonl"
+done
+head -c 64 /dev/zero >"$SCRATCH/corrupt/C1/subagents/agent-nul.meta.json"
+printf '\377\376' >"$SCRATCH/corrupt/C1/subagents/agent-bytes.meta.json"
+printf '[]' >"$SCRATCH/corrupt/C1/subagents/agent-list.meta.json"
+CORRUPT="$(python3 "$HOOKS_DIR/kit-measure.py" --root "$SCRATCH/corrupt" --json 2>"$SCRATCH/stderr")"
+jq -e '.agents["? (sonnet)"] | .launches == 3 and .cost == 0.162' <<<"$CORRUPT" >/dev/null
+[[ "$(grep -c 'unreadable agent metadata' "$SCRATCH/stderr")" -eq 3 ]]
 
 set +e
 python3 "$HOOKS_DIR/kit-measure.py" --root "$SCRATCH/missing" >/dev/null 2>&1

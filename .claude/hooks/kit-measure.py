@@ -54,10 +54,26 @@ def read_jsonl(path: Path) -> list[dict]:
     return rows
 
 
+def agent_kind(meta: Path) -> str:
+    """Agent type from its metadata file, or "?" when a crash left it unreadable."""
+    try:
+        data = json.loads(meta.read_text(encoding="utf-8"))
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        print(f"kit-measure: unreadable agent metadata, counted as '?': {meta}", file=sys.stderr)
+        return "?"
+    return data.get("agentType", "?")
+
+
 def turns(rows: list[dict]) -> list[dict]:
-    """One entry per billed API response, de-duplicated on `message.id`."""
-    seen, out = set(), []
+    """One entry per billed API response, de-duplicated on `message.id`. `resumed`
+    marks the first response after a SendMessage woke the agent for another leg."""
+    seen, out, resumed = set(), [], False
     for row in rows:
+        if row.get("type") == "user" and (row.get("origin") or {}).get("kind") == "coordinator":
+            resumed = True
+            continue
         message = row.get("message") or {}
         if row.get("type") != "assistant" or "usage" not in message:
             continue
@@ -76,8 +92,17 @@ def turns(rows: list[dict]) -> list[dict]:
             "write_1h": write_1h,
             "read": usage.get("cache_read_input_tokens", 0),
             "out": usage.get("output_tokens", 0),
+            "resumed": resumed and bool(out),
         })
+        resumed = False
     return out
+
+
+def resume_hits(billed: list[dict]) -> list[bool]:
+    """For each resumed leg, whether the cache still held the agent's context:
+    at least half of what the previous response had in context was read back."""
+    return [turn["read"] * 2 >= sum(before[k] for k in ("in", "write_5m", "write_1h", "read"))
+            for before, turn in zip(billed, billed[1:]) if turn["resumed"]]
 
 
 def efforts(rows: list[dict]) -> Counter:
@@ -154,7 +179,8 @@ def measure(root: Path, only: list[str], since: str) -> dict:
     """Per-agent and per-phase counters for the selected sessions."""
     agents: dict[str, dict] = defaultdict(lambda: {
         "launches": 0, "turns": [], "in": 0, "write": 0, "read": 0, "out": 0, "cost": 0.0,
-        "first_write": [], "first_read": [], "first_hits": 0, "effort": Counter()})
+        "first_write": [], "first_read": [], "first_hits": 0, "resume_hits": [],
+        "effort": Counter()})
     phases: dict[str, float] = defaultdict(float)
     selected = sessions(root, only, since)
     for main in selected:
@@ -164,8 +190,7 @@ def measure(root: Path, only: list[str], since: str) -> dict:
         for meta in sorted((main.parent / main.stem / "subagents").glob("*.meta.json")):
             transcript = meta.with_name(meta.name.replace(".meta.json", ".jsonl"))
             if transcript.exists():
-                kind = json.loads(meta.read_text(encoding="utf-8")).get("agentType", "?")
-                runs.append((kind, read_jsonl(transcript)))
+                runs.append((agent_kind(meta), read_jsonl(transcript)))
         for kind, rows in runs:
             billed = turns(rows)
             if not billed:
@@ -177,6 +202,7 @@ def measure(root: Path, only: list[str], since: str) -> dict:
             agent["first_write"].append(billed[0]["write_5m"] + billed[0]["write_1h"])
             agent["first_read"].append(billed[0]["read"])
             agent["first_hits"] += billed[0]["read"] > FIRST_TURN_HIT
+            agent["resume_hits"] += resume_hits(billed)
             agent["effort"].update(efforts(rows))
             for turn in billed:
                 agent["in"] += turn["in"]
@@ -192,12 +218,16 @@ def summary(result: dict) -> dict:
     """JSON-serialisable view of `measure`, one row per agent."""
     rows = {}
     for key, agent in result["agents"].items():
-        n = agent["launches"]
+        n, resumes = agent["launches"], agent["resume_hits"]
+        legs = n + len(resumes)
         rows[key] = {
             "launches": n,
+            "legs": legs,
             "turns_median": statistics.median(agent["turns"]),
             "in": agent["in"], "write": agent["write"], "read": agent["read"], "out": agent["out"],
             "cost": round(agent["cost"], 4),
+            "cost_per_leg": round(agent["cost"] / legs, 4),
+            "resume_hit_rate": round(sum(resumes) / len(resumes), 4) if resumes else None,
             "first_write_median": statistics.median(agent["first_write"]),
             "first_read_median": statistics.median(agent["first_read"]),
             "first_hit_rate": round(agent["first_hits"] / n, 4),
@@ -212,15 +242,18 @@ def markdown(view: dict, title: str) -> str:
     total = sum(a["cost"] for a in view["agents"].values()) or 1.0
     lines = [f"# {title}", "",
              f"{len(view['sessions'])} session(s). Costs are API-price equivalents, indicative.", "",
-             "| Agent | Launches | Turns (median) | Fresh in | Cache write | Cache read | Out "
-             "| First-turn write | First-turn hit | Effort | Cost | Share |",
-             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |"]
+             "| Agent | Launches | Legs | Turns (median) | Fresh in | Cache write | Cache read | Out "
+             "| First-turn write | First-turn hit | Resume hit | Effort | Cost | Cost per leg | Share |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- "
+             "| ---: | ---: | ---: |"]
     for key, a in sorted(view["agents"].items(), key=lambda kv: -kv[1]["cost"]):
         effort = ", ".join(f"{k} {v}" for k, v in sorted(a["effort"].items())) or "—"
+        resume = "—" if a["resume_hit_rate"] is None else f"{a['resume_hit_rate']:.0%}"
         lines.append(
-            f"| {key} | {a['launches']} | {a['turns_median']:.0f} | {a['in']} | {a['write']} "
+            f"| {key} | {a['launches']} | {a['legs']} | {a['turns_median']:.0f} | {a['in']} | {a['write']} "
             f"| {a['read']} | {a['out']} | {a['first_write_median']:.0f} "
-            f"| {a['first_hit_rate']:.0%} | {effort} | ${a['cost']:.2f} | {a['cost'] / total:.0%} |")
+            f"| {a['first_hit_rate']:.0%} | {resume} | {effort} | ${a['cost']:.2f} "
+            f"| ${a['cost_per_leg']:.2f} | {a['cost'] / total:.0%} |")
     lines += ["", "| Phase | Cost | Share |", "| --- | ---: | ---: |"]
     for phase, value in view["phases"].items():
         lines.append(f"| {phase} | ${value:.2f} | {value / total:.0%} |")
