@@ -256,9 +256,16 @@ Le chemin recommandé lance Claude sous supervision :
 
 La status line pose quatre seuils : délégation de la couche GREEN à
 `implementer` à 70 % (`.token-delegate`), checkpoint à 90 %, aucun nouveau
-sous-agent à 95 %, puis reprise à 97 %. Le superviseur interrompt Claude à la frontière
-atomique suivante et relance une session Claude neuve sur
-`/loop:orchestrate docs/work/<slug>/handoff.md`, deux fois au plus par feature.
+sous-agent à 95 %, puis reprise à 97 %. Le superviseur attend la fin des agents en cours
+(15 minutes au plus, `CLAUDE_WORKFLOW_RESTART_WAIT` en secondes), puis relance une session
+Claude neuve sur `/loop:orchestrate docs/work/<slug>/handoff.md`, deux fois au plus par feature.
+
+À partir de 200 000 tokens de contexte, la fin d'une phase suffit : la boucle demande une
+session neuve, et le superviseur l'ouvre sur la phase suivante, en `moi` comme en `auto`, sans
+rien à taper. Ces redémarrages ne comptent pas dans les deux. Sous un simple `claude`, rien ne peut
+vider le contexte à ta place : en `moi`, la validation du plan ou de l'interface te propose
+`/clear` puis `go` ; en `auto`, la passe continue sans s'arrêter.
+
 Codex ne reçoit le relais que sur une limite d'usage annoncée (ou des tentatives
 épuisées), et seulement pour une étape dont le handoff porte `codex_safe: yes`.
 

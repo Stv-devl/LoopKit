@@ -34,9 +34,9 @@ command and use its exit. Waiting on a human or external system ends the turn.
 ## Automatic thresholds
 
 `.token-delegate` at 70%, `.token-warning` at 90%, `.token-stop-agents` at 95%,
-`.restart-ready` at 97%. At 70 hand GREEN layers to `implementer`.
-At 95 start no agent; finish the atomic operation and checkpoint. At 97 start no
-phase; the supervisor restarts Claude on the handoff (twice per feature at most). These measure context, unlike `.quota-warning`.
-Keep the thresholds synchronized with `token-statusline.py`.
+`.restart-ready` at 97%, `.token-context` at 200000 tokens. At 70 hand GREEN layers to `implementer`.
+At 95 start no agent; checkpoint. At 97 start no phase; the supervisor restarts Claude on the handoff (twice
+per feature at most). From 200000 tokens a phase boundary asks for a fresh session, uncounted · `/loop:orchestrate`.
+These measure context, unlike `.quota-warning`. Keep them synchronized with `token-statusline.py`.
 
 Measurement and rationale: `.claude/guides/11-token-budget.md`.

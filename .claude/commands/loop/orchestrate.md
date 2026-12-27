@@ -104,9 +104,36 @@ decisions/traps and last deterministic results; link, never copy.
 
 Before launching any agent, check `.claude/.token-stop-agents`: if present,
 launch none, finish the atomic write/test, refresh the checkpoint, yield. When
-`.claude/.restart-ready` exists, start no phase: `workflow.sh` stops Claude and
-starts a fresh session on `/loop:orchestrate docs/work/<slug>/handoff.md`. Two
-restarts per feature, then it stops: the phase goes back to the plan to be split.
+`.claude/.restart-ready` exists, start no phase: finish the atomic operation, refresh
+the handoff, end the turn. `workflow.sh` waits for the running agents (15 minutes at
+most), then starts a fresh session on `/loop:orchestrate docs/work/<slug>/handoff.md`. Two
+such restarts per feature, then it stops: the phase goes back to the plan to be split.
+
+## Phase boundaries — a fresh session on a large context
+
+The boundaries: Contract gate passed, interface passed, plan gate passed, EXECUTE done,
+review passed. At each one, first make the handoff name the **next** phase (`phase:` and
+`Next:`), after every other artifact of the phase is written: a handoff older than
+`research.md`, `design.md` or `plan.md` is refused. Then read `.claude/.token-context`
+(the status line writes it: `tokens`, `restart`, `supervised`) and take the one case that applies:
+
+- **Supervised (`supervised: yes`), `moi` or `auto`, `restart: yes`**, once no agent is needed
+  any more for the phase: rewrite the handoff's state lines and `phase_restart: requested` in the same Edit,
+  then end the turn, nothing after it. The supervisor opens a fresh
+  session on the handoff, and no passed gate is asked again. A refusal comes back as
+  `phase restart refused: <reason>`: print that reason and continue with the next phase at once.
+- **Supervised, any other case**: print one line, `Pas de redémarrage : <raison>` (below the
+  threshold, with the token count; size unknown; no handoff; entered a worktree), and continue in
+  the same turn. A session that entered a worktree (`EnterWorktree`) never requests: the
+  supervisor watches the main tree. One launched with `./workflow.sh` from the worktree does.
+- **Not supervised, `moi`**, `restart: yes`: the plan gate and the interface gate carry one more
+  question, header `Contexte` (`/loop:plan` step 7, `/loop:interface` step 5). No question is
+  added where the user is not already asked something.
+- **Not supervised, `auto`: never request, never stop.**
+
+After the Contract gate, the branch switch and the record check come first, then the request:
+the fresh session must find the branch and the record that hold `auto`. These restarts do not
+count toward the two above; two in a row on one `phase:` are refused.
 
 ## Gate attempt ceiling
 
@@ -211,7 +238,10 @@ Shell discipline for the whole pass:
 2. Parse the optional profile flag (default `economy`; an entry that carries a
    profile is inherited unless the user overrides) and `--inline-execute` (keeps
    EXECUTE and review fixes on Claude whatever the routing file says). Read the
-   entry in full. A spec or story without its `Token profile:` line: say so.
+   entry in full. A spec or story without its `Token profile:` line: say so. A resumed
+   handoff that says `Token profile: unknown` (an automatic checkpoint found none): the
+   entry's own line decides and is written back to the handoff; without one, say so,
+   never `economy` in silence.
 
    **A `docs/work/<slug>/handoff.md`**
    (outside the small pipeline above; or `handoff-codex.md`, its name before 0.2) is a resume: first run
@@ -325,7 +355,8 @@ then, after a blank line, the spec's `## Pour toi` verbatim, then research's `ma
 3-minute view comes first, the two lines above stay first and adjacent for the hook —
 then the spec's Objective, Scope IN/OUT and Acceptance criteria verbatim under
 `Contract (validated by this go)` (full/BMAD: the reviewed stories) and research's
-`Traps`, one line each. Answers: `as written` (→ `kit-attempts.py pass` on `contract`;
+`Traps`, one line each; last, unless `.claude/.token-context` says `supervised: yes`, the line
+`Purge automatique : lance ./workflow.sh`. Answers: `as written` (→ `kit-attempts.py pass` on `contract`;
 the hook writes the auto record) or free text to amend (the "Contract amendment" rules
 below). Right after `as written`, on the base branch run `git switch -c feat/<slug> <base>`
 alone in its own Bash call (no `cd`, no `&&`, nothing before or after it: any other shape

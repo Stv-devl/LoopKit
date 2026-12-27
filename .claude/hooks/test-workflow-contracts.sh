@@ -124,6 +124,8 @@ rm -r "$WF_SCRATCH"
 # this repo's docs/work, which the real supervisor reads.
 WS="$(mktemp -d)"
 trap 'rm -rf -- "$WS"' EXIT
+# No fake session writes a restart request here: a saturation ends it at once, the wait has its own cases (PR30-PR51).
+export CLAUDE_WORKFLOW_RESTART_WAIT=0
 mkdir -p "$WS/bin" "$WS/.claude"
 cp "$ROOT/workflow.py" "$ROOT/codex-handoff.sh" "$WS/"
 cp "$ROOT/.claude/workflow-routing.yml" "$WS/.claude/"
@@ -371,6 +373,550 @@ sl 69.9; [[ ! -e "$SL/.claude/.token-delegate" ]]
 sl 70; [[ -e "$SL/.claude/.token-delegate" ]]
 sl 40; [[ ! -e "$SL/.claude/.token-delegate" ]]
 
+# PR1-PR7 (docs/specs/phase-boundary-restart.md): `.token-context` tells the loop the context size in tokens, and
+# the fallback handoff carries the profile the pass's own artifacts record.
+pr_fail() { echo "$1: $2" >&2; exit 1; }
+CTX="$SL/.claude/.token-context"
+unset CLAUDE_WORKFLOW_SUPERVISED
+slt() {
+    printf '{"session_id":"s1","context_window":{"used_percentage":%s,"total_input_tokens":%s},"workspace":{"project_dir":"%s"}}' \
+        "$1" "$2" "$SL" | python3 "$ROOT/.claude/hooks/token-statusline.py" >/dev/null
+}
+slt 50 200000
+[[ -e "$CTX" ]] || pr_fail PR1 'no .token-context at 200000 tokens'
+[[ "$(cat "$CTX")" == $'session: s1\ntokens: 200000\nrestart: yes\nsupervised: no' ]] || pr_fail PR1 "$(cat "$CTX")"
+slt 50 199999
+grep -qx 'restart: no' "$CTX" || pr_fail PR2 'restart: yes below the threshold'
+CLAUDE_WORKFLOW_SUPERVISED=1 slt 50 200000
+grep -qx 'supervised: yes' "$CTX" || pr_fail PR3 'the supervised session is not named'
+slt 50 0
+[[ ! -e "$CTX" ]] || pr_fail PR4 'a count of 0 left .token-context'
+slt 50 200000
+sl 50
+[[ ! -e "$CTX" ]] || pr_fail PR4 'a payload with no count left .token-context'
+slt 50 200000
+slt 10 40000
+grep -qx 'restart: no' "$CTX" || pr_fail PR5 'restart: yes kept after a compaction'
+
+# One table for both fallback handoffs (PR6 here, PR32 for workflow.py): <case> <expected profile>.
+profile_case() {
+    local project="$1" work="$1/docs/work/feat"
+    rm -rf -- "$project/docs"
+    mkdir -p "$work" "$project/docs/specs"
+    case "$2" in
+        plan)
+            printf '# Plan\nToken profile: critical\n' > "$work/plan.md"
+            printf '# Research\nToken profile: economy\n' > "$work/research.md" ;;
+        research) printf '# Research\nToken profile: standard\n' > "$work/research.md" ;;
+        entry)
+            printf '# Research: x   (entry: docs/specs/feat.md)\n' > "$work/research.md"
+            printf '# Spec\nToken profile: critical\n' > "$project/docs/specs/feat.md"
+            touch -d '1 hour ago' "$project/docs/specs/feat.md" ;;
+        nowhere) printf '# Research\n' > "$work/research.md" ;;
+    esac
+}
+PROFILE_TABLE=('plan critical' 'research standard' 'entry critical' 'nowhere unknown')
+for row in "${PROFILE_TABLE[@]}"; do
+    profile_case "$SL" "${row% *}"
+    slt 90 200000
+    grep -qx "Token profile: ${row#* }" "$SL/docs/work/feat/handoff.md" \
+        || pr_fail PR6 "${row% *}: $(grep 'Token profile' "$SL/docs/work/feat/handoff.md")"
+done
+printf 'mine\n' > "$SL/docs/work/feat/handoff.md"
+slt 90 200000
+[[ "$(cat "$SL/docs/work/feat/handoff.md")" == mine ]] || pr_fail PR7 'an existing handoff was rewritten'
+rm -rf -- "$SL/docs"
+
+# PR8-PR21, PR40-PR42, PR48-PR49: the Stop hook accepts or refuses a restart asked at a phase boundary.
+PH="$WS/ph"
+ph_paths() {
+    PH="$1"
+    PHR="$PH/.claude/.token-restart-request"
+    PHW="$PH/docs/work/feat"
+}
+# ph_reset [phase] [last restarted phase]: one requesting handoff, a context above the threshold, session s1.
+ph_reset() {
+    rm -rf -- "$PH"
+    mkdir -p "$PH/.claude" "$PHW"
+    printf 'session: s1\ntokens: 210000\nrestart: yes\nsupervised: yes\n' > "$PH/.claude/.token-context"
+    printf -- '---\nphase: %s\nrestarts: 0\nphase_restart: requested\nphase_restarted: %s\n---\n# Handoff\nbody\n' \
+        "${1:-execute}" "${2:-plan}" > "$PHW/handoff.md"
+}
+# ph_stop [background_tasks JSON | absent] [cwd] [supervised value] [session]: the hook's stdout, in ph_out.
+ph_stop() {
+    local tasks="${1:-[]}" cwd="${2:-$PH}" supervised="${3-1}" session="${4:-s1}" payload
+    payload="$(jq -nc --arg cwd "$cwd" --arg s "$session" '{hook_event_name: "Stop", session_id: $s, cwd: $cwd, stop_hook_active: false}')"
+    [[ "$tasks" == absent ]] || payload="$(jq -c --argjson t "$tasks" '.background_tasks = $t' <<<"$payload")"
+    ph_out="$(printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$PH" CLAUDE_WORKFLOW_SUPERVISED="$supervised" \
+        python3 -I "$ROOT/.claude/hooks/phase-restart.py")" || pr_fail "${ph_case:-PR8}" 'the hook failed'
+}
+ph_accepted() {
+    [[ -z "$ph_out" ]] || pr_fail "$1" "output on an accepted request: $ph_out"
+    [[ -e "$PHR" ]] || pr_fail "$1" 'no request file'
+}
+# ph_refused <case> <text the reason holds>
+ph_refused() {
+    [[ "$(jq -r .decision <<<"$ph_out")" == block ]] || pr_fail "$1" "not blocked: $ph_out"
+    [[ "$(jq -r .reason <<<"$ph_out")" == 'phase restart refused: '*"$2"*'. Continue with the next phase in this session.' ]] \
+        || pr_fail "$1" "reason: $ph_out"
+    [[ ! -e "$PHR" ]] || pr_fail "$1" 'a request file after a refusal'
+    grep -qx 'phase_restart: refused' "$PHW/handoff.md" || pr_fail "$1" 'the handoff is not set to refused'
+}
+ph_paths "$PH"
+ph_reset
+ph_case=PR8
+ph_stop '[]'
+ph_accepted PR8
+[[ "$(jq -c '[.kind, .handoff, .phase, .running]' "$PHR")" == '["phase","docs/work/feat/handoff.md","execute",0]' ]] \
+    || pr_fail PR8 "$(cat "$PHR")"
+
+ph_case=PR9
+ph_reset
+ph_stop '[{"id":"a1","type":"subagent","status":"running"}]'
+ph_accepted PR9
+[[ "$(jq .running "$PHR")" == 1 ]] || pr_fail PR9 "$(cat "$PHR")"
+jq -c '.since = 1000' "$PHR" > "$PHR.new"
+mv "$PHR.new" "$PHR"
+ph_stop '[]'
+[[ "$(jq -c '[.running, .since]' "$PHR")" == '[0,1000]' ]] || pr_fail PR9 "$(cat "$PHR")"
+
+ph_case=PR10
+ph_reset
+ph_stop absent
+ph_accepted PR10
+[[ "$(jq -c '[has("running"), .running]' "$PHR")" == '[true,null]' ]] || pr_fail PR10 "$(cat "$PHR")"
+
+ph_case=PR11
+ph_reset
+sed -i 's/^phase_restart: requested$/phase_restart: none/' "$PHW/handoff.md"
+ph_stop
+[[ -z "$ph_out" && ! -e "$PHR" ]] || pr_fail PR11 "a restart nobody asked for: $ph_out"
+
+ph_case=PR12
+ph_reset
+ph_stop '[]' "$PH" ''
+ph_refused PR12 'workflow.sh'
+grep -qx 'body' "$PHW/handoff.md" || pr_fail PR12 'the handoff lost its body'
+ph_case=PR20
+ph_stop '[]' "$PH" ''
+[[ -z "$ph_out" ]] || pr_fail PR20 "a second refusal: $ph_out"
+
+ph_case=PR13
+ph_reset
+printf 'session: s1\ntokens: 150000\nrestart: no\nsupervised: yes\n' > "$PH/.claude/.token-context"
+ph_stop
+ph_refused PR13 150000
+
+ph_case=PR14
+ph_reset
+rm "$PH/.claude/.token-context"
+ph_stop
+ph_refused PR14 'context size unknown'
+ph_reset
+printf 'session: s2\ntokens: 210000\nrestart: yes\nsupervised: yes\n' > "$PH/.claude/.token-context"
+ph_stop
+ph_refused PR14 'context size unknown'
+
+ph_case=PR15
+ph_reset execute execute
+ph_stop
+ph_refused PR15 execute
+
+ph_case=PR16
+for artifact in research.md design.md plan.md; do
+    ph_reset
+    printf 'x\n' > "$PHW/$artifact"
+    touch -d '1 hour ago' "$PHW/handoff.md"
+    ph_stop
+    ph_refused PR16 "$artifact"
+done
+
+ph_case=PR17
+for phase in research awaiting-merge shipped; do
+    ph_reset "$phase"
+    ph_stop
+    ph_refused PR17 "$phase"
+done
+
+ph_case=PR18
+for supervised in 1 ''; do
+    ph_reset
+    printf '{"version":1,"slug":"feat","blocked":true,"blocked_at":"2026-12-27T10:00:00Z"}\n' > "$PH/.claude/.loop-record.json"
+    printf '{"kind":"phase","handoff":"docs/work/feat/handoff.md","phase":"execute","running":1,"since":1,"session":"s1"}\n' > "$PHR"
+    ph_stop '[]' "$PH" "$supervised"
+    [[ -z "$ph_out" ]] || pr_fail PR18 "a blocked record answered (supervised=$supervised): $ph_out"
+    [[ ! -e "$PHR" ]] || pr_fail PR18 "a request file on a blocked record (supervised=$supervised)"
+    grep -qx 'phase_restart: refused' "$PHW/handoff.md" || pr_fail PR18 "the handoff is not set to refused (supervised=$supervised)"
+done
+
+ph_case=PR19
+ph_reset
+mkdir -p "$PH/docs/work/other"
+cp "$PHW/handoff.md" "$PH/docs/work/other/handoff.md"
+ph_stop
+ph_refused PR19 'docs/work/other/handoff.md'
+grep -qx 'phase_restart: refused' "$PH/docs/work/other/handoff.md" || pr_fail PR19 'the second handoff still requests'
+
+ph_case=PR21
+ph_reset
+sed -i 's/^phase_restart: requested$/phase_restart: none/' "$PHW/handoff.md"
+printf 'docs/work/feat/handoff.md\n' > "$PH/.claude/.restart-ready"
+ph_stop
+ph_accepted PR21
+[[ "$(jq -c '[.kind, .handoff, .phase, .running]' "$PHR")" == '["saturation",null,null,0]' ]] || pr_fail PR21 "$(cat "$PHR")"
+ph_reset
+printf 'not json' | CLAUDE_PROJECT_DIR="$PH" CLAUDE_WORKFLOW_SUPERVISED=1 python3 -I "$ROOT/.claude/hooks/phase-restart.py" \
+    || pr_fail PR21 'malformed stdin is an error'
+[[ ! -e "$PHR" ]] || pr_fail PR21 'malformed stdin wrote a request'
+
+ph_case=PR40
+ph_reset
+ph_stop '[{"id":"a1","type":"subagent","status":"running"}]'
+ph_accepted PR40
+printf 'session: s1\ntokens: 40000\nrestart: no\nsupervised: yes\n' > "$PH/.claude/.token-context"
+ph_stop
+ph_refused PR40 40000
+
+ph_case=PR41
+ph_reset
+ph_stop '[{"id":"a1","type":"subagent","status":"running"}]'
+ph_accepted PR41
+sed -i 's/^phase_restart: requested$/phase_restart: none/' "$PHW/handoff.md"
+ph_stop
+[[ -z "$ph_out" && ! -e "$PHR" ]] || pr_fail PR41 "a withdrawn request is still there: $ph_out"
+
+ph_case=PR42
+ph_reset
+mkdir -p "$PH/.claude/worktrees/feat/src"
+ph_stop '[]' "$PH/.claude/worktrees/feat/src"
+ph_refused PR42 worktree
+
+ph_case=PR48
+ph_paths "$WS/ph-main/.claude/worktrees/feat"
+ph_reset
+ph_stop
+ph_accepted PR48
+ph_paths "$WS/ph"
+
+ph_case=PR49
+ph_reset
+ph_stop '[{"id":"a1","status":"paused"},{"id":"a2","status":"completed"},{"id":"a3"}]'
+ph_accepted PR49
+[[ "$(jq .running "$PHR")" == 2 ]] || pr_fail PR49 "$(cat "$PHR")"
+
+# ph_foreign <case> <supervised value>: session s2 stops; no output, request file and handoff byte-identical.
+ph_foreign() {
+    cp "$PHR" "$WS/ph-request"
+    cp "$PHW/handoff.md" "$WS/ph-handoff"
+    ph_stop '[]' "$PH" "$2" s2
+    [[ -z "$ph_out" ]] || pr_fail "$1" "another session was answered (supervised=$2): $ph_out"
+    cmp -s "$PHR" "$WS/ph-request" || pr_fail "$1" "another session changed the request (supervised=$2)"
+    cmp -s "$PHW/handoff.md" "$WS/ph-handoff" || pr_fail "$1" "another session changed the handoff (supervised=$2)"
+}
+for supervised in 1 ''; do
+    ph_case=PR52
+    ph_reset
+    ph_stop '[{"id":"a1","type":"subagent","status":"running"}]'
+    [[ "$(jq -r .session "$PHR")" == s1 ]] || pr_fail PR52 "no session in: $(cat "$PHR")"
+    jq -c '.since = 1000' "$PHR" > "$PHR.new"
+    mv "$PHR.new" "$PHR"
+    ph_foreign PR52 "$supervised"
+    ph_stop '[]'
+    [[ "$(jq -c '[.running, .since]' "$PHR" 2>/dev/null)" == '[0,1000]' ]] || pr_fail PR52 'the requester lost its request'
+
+    ph_case=PR53
+    ph_reset
+    sed -i 's/^phase_restart: requested$/phase_restart: none/' "$PHW/handoff.md"
+    printf 'docs/work/feat/handoff.md\n' > "$PH/.claude/.restart-ready"
+    ph_stop '[{"id":"a1","type":"subagent","status":"running"}]'
+    ph_accepted PR53
+    ph_foreign PR53 "$supervised"
+    rm "$PH/.claude/.restart-ready"
+    ph_foreign PR53 "$supervised"
+done
+
+# ph_start <source> <supervised value>: the SessionStart hook's stdout, in ph_out.
+ph_start() {
+    ph_out="$(printf '{"hook_event_name":"SessionStart","source":"%s","session_id":"s2"}' "$1" \
+        | CLAUDE_PROJECT_DIR="$PH" CLAUDE_WORKFLOW_SUPERVISED="$2" python3 -I "$ROOT/.claude/hooks/next-feature-on-clear.py")" \
+        || pr_fail "$ph_case" 'the SessionStart hook failed'
+}
+# ph_pending: an accepted request of session s1 with a task running, its handoff dated 1000.
+ph_pending() {
+    ph_reset
+    ph_stop '[{"id":"a1","type":"subagent","status":"running"}]'
+    touch -d @1000 "$PHW/handoff.md"
+}
+# ph_dropped <case>: no request file, and the handoff no longer requests but keeps its date.
+ph_dropped() {
+    [[ ! -e "$PHR" ]] || pr_fail "$1" 'the request file is still there'
+    grep -qx 'phase_restart: none' "$PHW/handoff.md" || pr_fail "$1" 'the handoff still requests'
+    [[ "$(stat -c %Y "$PHW/handoff.md")" == 1000 ]] || pr_fail "$1" 'the handoff lost its date'
+}
+
+ph_case=PR62
+ph_pending
+ph_start clear 1
+ph_dropped PR62
+[[ "$ph_out" == *'No board'* ]] || pr_fail PR62 "no context: $ph_out"
+
+ph_case=PR63
+for row in 'clear ' 'startup 1' 'resume 1'; do
+    ph_pending
+    cp "$PHR" "$WS/ph-request"
+    cp -p "$PHW/handoff.md" "$WS/ph-handoff"
+    ph_start "${row% *}" "${row#* }"
+    cmp -s "$PHR" "$WS/ph-request" || pr_fail PR63 "the request changed ($row)"
+    cmp -s "$PHW/handoff.md" "$WS/ph-handoff" || pr_fail PR63 "the handoff changed ($row)"
+done
+
+ph_case=PR64
+ph_pending
+mkdir -p "$PH/docs/product" "$PH/docs/work/aaa/handoff.md" "$PH/docs/work/bbb"
+printf '| Feature / story | Entry artifact | State |\n| --- | --- | --- |\n' > "$PH/docs/product/backlog.md"
+printf -- '---\nphase_restart: requested\n---\n\377\n' > "$PH/docs/work/bbb/handoff.md"
+ph_start clear 1
+ph_dropped PR64
+[[ "$ph_out" == *'No READY line'* ]] || pr_fail PR64 "no context: $ph_out"
+printf -- '---\nphase_restart: none\n---\n\377\n' | cmp -s - "$PH/docs/work/bbb/handoff.md" || pr_fail PR64 'the second handoff'
+
+ph_case=PR65
+ph_pending
+ph_start clear 1
+ph_stop '[]' "$PH" 1 s2
+[[ -z "$ph_out" ]] || pr_fail PR65 "the cleared session was answered: $ph_out"
+ph_dropped PR65
+
+ph_case=PR66
+ph_pending
+printf '{"version":1,"slug":"feat","blocked":true,"blocked_at":"2026-12-27T10:00:00Z"}\n' > "$PH/.claude/.loop-record.json"
+printf 'docs/work/feat/handoff.md\n' > "$PH/.claude/.restart-ready"
+ph_stop '[]'
+[[ -z "$ph_out" ]] || pr_fail PR66 "a blocked record answered: $ph_out"
+[[ "$(jq -c '[.kind, .handoff, .running, .session]' "$PHR" 2>/dev/null)" == '["saturation",null,0,"s1"]' ]] \
+    || pr_fail PR66 "no saturation request: $(cat "$PHR" 2>/dev/null)"
+grep -qx 'phase_restart: refused' "$PHW/handoff.md" || pr_fail PR66 'the handoff is not set to refused'
+
+jq -e '[.hooks.Stop[].hooks[].command | select(endswith("/.claude/hooks/phase-restart.py"))] | length == 1' \
+    "$ROOT/.claude/settings.json" >/dev/null || pr_fail PR8 'phase-restart.py is not registered once under Stop'
+
+# PR22-PR33, PR43-PR46, PR50-PR51: the supervisor. One scratch project per case, all run at once, so the
+# cases that wait cost the longest of them and not their sum.
+SUPS="$WS/sups"
+mkdir -p "$SUPS"
+# sv_new <case>: a project with a requesting handoff and a fake claude whose first session is `first.sh`.
+sv_new() {
+    SV="$SUPS/$1"
+    mkdir -p "$SV/.claude" "$SV/bin" "$SV/docs/work/feat"
+    cp "$ROOT/workflow.py" "$SV/"
+    printf -- '---\nphase: execute\nrestarts: 0\nphase_restart: requested\nphase_restarted: plan\n---\n# Handoff\n' \
+        > "$SV/docs/work/feat/handoff.md"
+    printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/codex-calls"\n' "$SV" > "$SV/codex-handoff.sh"
+    {
+        printf '#!/usr/bin/env bash\ntrap "" INT\nSV="%s"\n' "$SV"
+        cat <<'FAKE'
+R="$SV/.claude/.token-restart-request"
+READY="$SV/.claude/.restart-ready"
+say() { printf '%s\n' "$1" >> "$SV/log"; }
+# request <running> [kind] [handoff]: a phase request also writes `requested` in the handoff, as the loop does.
+request() {
+    [[ "${2:-phase}" != phase ]] || sed -i 's/^phase_restart: none$/phase_restart: requested/' "$SV/docs/work/feat/handoff.md"
+    printf '{"kind":"%s","handoff":%s,"phase":"execute","running":%s,"since":1}\n' \
+        "${2:-phase}" "${3:-\"docs/work/feat/handoff.md\"}" "$1" > "$R.tmp"
+    mv "$R.tmp" "$R"
+}
+# work <seconds> <word>: the word once the work is over, `cut` when the supervisor typed before that.
+work() { if read -r -t "$1" _; then say cut; exit 0; fi; say "$2"; }
+until_exit() { if read -r -t 15 _; then say exit; else say never; fi; }
+printf '%s\n' "$*" >> "$SV/calls"
+if [[ "$(wc -l < "$SV/calls")" -gt 1 ]]; then
+    [[ -e "$SV/.claude/.loop-record.json" ]] && cp "$SV/.claude/.loop-record.json" "$SV/record-2"
+    if [[ "$(wc -l < "$SV/calls")" -eq 2 && -e "$SV/second.sh" ]]; then . "$SV/second.sh"; fi
+    exit 0
+fi
+printf '%s\n' "${CLAUDE_WORKFLOW_SUPERVISED:-unset}" > "$SV/supervised"
+. "$SV/first.sh"
+exit 0
+FAKE
+    } > "$SV/bin/claude"
+    cat > "$SV/first.sh"
+    chmod +x "$SV/bin/claude" "$SV/codex-handoff.sh"
+}
+# sv_run <case> <wait> [argument…]: in the background, status in `rc`.
+sv_run() {
+    local dir="$SUPS/$1" bound="$2" rc=0
+    shift 2
+    CLAUDE_WORKFLOW_RESTART_WAIT="$bound" CLAUDE_WORKFLOW_CLAUDE_BIN="$dir/bin/claude" \
+        python3 "$dir/workflow.py" "$@" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    printf '%s\n' "$rc" > "$dir/rc"
+}
+# sv_is <case> <sessions> <log words> [status]
+sv_is() {
+    local dir="$SUPS/$1" words
+    words="$(tr '\n' ' ' < "$dir/log" 2>/dev/null || true)"
+    [[ "$(wc -l < "$dir/calls")" -eq "$2" && "${words% }" == "$3" ]] \
+        || pr_fail "$1" "sessions: $(wc -l < "$dir/calls"), log: $words, stderr: $(cat "$dir/err")"
+    [[ "$(cat "$dir/rc")" == "${4:-0}" ]] || pr_fail "$1" "status $(cat "$dir/rc"): $(cat "$dir/err")"
+}
+sv_field() { grep -qx "$2" "$SUPS/$1/docs/work/feat/handoff.md" || pr_fail "$1" "no \`$2\` in: $(cat "$SUPS/$1/docs/work/feat/handoff.md")"; }
+BLOCKED_JSON='{"version":1,"slug":"feat","blocked":true,"blocked_at":"2026-12-27T10:00:00Z"}'
+
+sv_new PR22 <<<'request 0; until_exit'
+printf '{"version":1,"slug":"feat","mode":"auto",  "barrier":true}\n' > "$SV/.claude/.loop-record.json"
+cp "$SV/.claude/.loop-record.json" "$SV/record-1"
+sv_run PR22 20 --permission-mode acceptEdits --effort high 'a prompt' &
+sv_new PR24 <<<'request 0; until_exit'
+sed -i 's/^restarts: 0$/restarts: 2/' "$SV/docs/work/feat/handoff.md"
+sv_run PR24 20 &
+sv_new PR25-outside <<<'request 0 phase "\"docs/x/handoff.md\""; work 1.5 alive'
+mkdir -p "$SV/docs/x"
+cp "$SV/docs/work/feat/handoff.md" "$SV/docs/x/handoff.md"
+sv_run PR25-outside 20 &
+sv_new PR25-dots <<<'request 0 phase "\"docs/work/../handoff.md\""; work 1.5 alive'
+cp "$SV/docs/work/feat/handoff.md" "$SV/docs/handoff.md"
+sv_run PR25-dots 20 &
+sv_new PR25-missing <<<'request 0 phase "\"docs/work/none/handoff.md\""; work 1.5 alive'
+sv_run PR25-missing 20 &
+sv_new PR26 <<<'printf "{\"kind\":" > "$R"; work 1.5 alive'
+sv_run PR26 0 &
+sv_new PR27 <<<'[[ -e "$R" ]] && say leftover; work 1.5 alive'
+printf '{"kind":"phase","handoff":"docs/work/feat/handoff.md","phase":"execute","running":0,"since":1}\n' \
+    > "$SV/.claude/.token-restart-request"
+sv_run PR27 20 &
+sv_new PR28 <<<"printf '%s\n' '$BLOCKED_JSON' > \"\$SV/.claude/.loop-record.json\"; request 0; until_exit"
+sv_run PR28 20 &
+sv_new PR29 <<<'request 1; work 0.5 working; echo "usage limit reached"; until_exit'
+sv_run PR29 20 &
+sv_new PR30 <<<'touch "$READY"; work 1 finished; request 0 saturation null; until_exit'
+sv_run PR30 20 &
+sv_new PR31 <<<'request 1; work 1 finished; request 0; until_exit'
+sv_run PR31 20 &
+for row in "${PROFILE_TABLE[@]}"; do
+    sv_new "PR32-${row% *}" <<<'touch "$READY"; until_exit'
+    profile_case "$SV" "${row% *}"
+    sv_run "PR32-${row% *}" 0 &
+done
+sv_new PR33-running <<<'request 1; work 0.5 alive; until_exit'
+sv_run PR33-running 1 &
+sv_new PR33-unknown <<<'request null; work 0.5 alive; until_exit'
+sv_run PR33-unknown 1 &
+sv_new PR33-saturated <<<'touch "$READY"; work 0.5 alive; until_exit'
+sv_run PR33-saturated 1 &
+sv_new PR43 <<<'request 1; work 0.6 asked; rm "$R"; work 2.8 alive'
+sv_run PR43 2 &
+sv_new PR44 <<<'touch "$READY"; work 0.6 asked; rm "$READY"; work 2.8 alive'
+sv_run PR44 2 &
+sv_new PR45 <<<'printf "{\"version\":1,\"slug\":\"feat\"}\n" > "$SV/.claude/.loop-record.json"; request 0; until_exit'
+printf '%s\n' "$BLOCKED_JSON" > "$SV/.claude/.loop-record.json"
+sv_run PR45 20 &
+sv_new PR46 <<<'request 0; until_exit'
+printf '%s\n' "$BLOCKED_JSON" > "$SV/.claude/.loop-record.json"
+sv_run PR46 20 &
+sv_new PR50 <<<'request 1; work 0.6 asked; sed -i "s/^phase_restart: requested$/phase_restart: none/" "$SV/docs/work/feat/handoff.md"; work 2.8 alive'
+sv_run PR50 2 &
+sv_new PR51 <<<'request 0; until_exit; rm "$R"; sleep 0.5'
+sv_run PR51 20 &
+# A handoff dated 1000 before the launch or by the fake session keeps that date once cleared.
+sv_new PR54 <<<'grep "^phase_restart:" "$SV/docs/work/feat/handoff.md" > "$SV/seen"; stat -c %Y "$SV/docs/work/feat/handoff.md" >> "$SV/seen"; work 0.3 alive'
+touch -d @1000 "$SV/docs/work/feat/handoff.md"
+mkdir -p "$SV/docs/work/aaa/handoff.md" "$SV/docs/work/bbb"
+printf -- '---\nphase_restart: requested\n---\n\377\n' > "$SV/docs/work/bbb/handoff.md"
+sv_run PR54 20 &
+sv_new PR55 <<<'request 1; touch -d @1000 "$SV/docs/work/feat/handoff.md"; work 0.3 alive'
+sv_run PR55 20 &
+sv_new PR56 <<<'request 1; touch -d @1000 "$SV/docs/work/feat/handoff.md"; work 0.5 working; echo "usage limit reached"; until_exit'
+printf '#!/usr/bin/env bash\ngrep "^phase_restart:" "%s/docs/work/feat/handoff.md" > "%s/codex-calls"\n' "$SV" "$SV" > "$SV/codex-handoff.sh"
+sv_run PR56 20 &
+sv_new PR57 <<<"printf '%s\n' '$BLOCKED_JSON' > \"\$SV/.claude/.loop-record.json\"; request 0; touch -d @1000 \"\$SV/docs/work/feat/handoff.md\"; until_exit"
+sv_run PR57 20 &
+sv_new PR58 <<<'work 0.3 alive'
+touch -d @1000 "$SV/docs/work/feat/handoff.md"
+printf '{"version":1,"blocked":true,"blocked_at":"2026-12-27T10:00:00Z"}\n' > "$SV/.claude/.loop-record.json"
+sv_run PR58 20 &
+sv_new PR59 <<<'request 0; until_exit'
+sv_run PR59 20 --dangerously-skip-permissions --add-dir a b --mcp-config m1 m2 --disallowedTools WebFetch 'Bash(git push *)' \
+    --allowed-tools R S --allowedTools T --disallowed-tools U --tools V W --strict-mcp-config --setting-sources user --restricted 'a prompt' &
+SV_VARIADIC=(--add-dir --mcp-config --allowedTools --allowed-tools --disallowedTools --disallowed-tools --tools)
+for flag in "${SV_VARIADIC[@]}"; do
+    sv_new "PR60$flag" <<<'request 0; until_exit'
+    sv_run "PR60$flag" 20 "$flag" x &
+done
+sv_new PR61 <<<'request 0; until_exit'
+printf 'request 0; until_exit\n' > "$SV/second.sh"
+sv_run PR61 20 --add-dir ../shared &
+wait
+
+sv_is PR22 2 exit
+[[ "$(sed -n 2p "$SUPS/PR22/calls")" == '--permission-mode acceptEdits --model opus --effort high /loop:orchestrate docs/work/feat/handoff.md' ]] \
+    || pr_fail PR22 "$(cat "$SUPS/PR22/calls")"
+cmp -s "$SUPS/PR22/record-1" "$SUPS/PR22/record-2" || pr_fail PR22 'the auto record changed across the restart'
+sv_field PR22 'restarts: 0'
+sv_field PR22 'phase_restarted: execute'
+sv_field PR22 'phase_restart: none'
+sv_is PR24 2 exit
+sv_field PR24 'restarts: 2'
+for row in outside dots missing; do
+    sv_is "PR25-$row" 1 alive
+    grep -q 'handoff' "$SUPS/PR25-$row/err" || pr_fail "PR25-$row" 'no message on stderr'
+done
+sv_is PR26 1 alive
+sv_is PR27 1 alive
+sv_is PR28 1 exit 2
+sv_field PR28 'phase_restarted: plan'
+sv_is PR29 1 'working exit'
+[[ -e "$SUPS/PR29/codex-calls" ]] || pr_fail PR29 'the usage limit did not relay'
+sv_is PR30 2 'finished exit'
+sv_field PR30 'restarts: 1'
+sv_is PR31 2 'finished exit'
+for row in "${PROFILE_TABLE[@]}"; do
+    sv_is "PR32-${row% *}" 2 exit
+    sv_field "PR32-${row% *}" "Token profile: ${row#* }"
+done
+for row in running unknown saturated; do
+    sv_is "PR33-$row" 2 'alive exit'
+    grep -q 'après 1 s' "$SUPS/PR33-$row/out" || pr_fail "PR33-$row" "no timeout printed: $(cat "$SUPS/PR33-$row/out")"
+    [[ "$(cat "$SUPS/PR33-$row/supervised")" == 1 ]] || pr_fail "PR33-$row" 'the session is not told it is supervised'
+done
+if grep -q 'après' "$SUPS/PR31/out"; then pr_fail PR31 'a timeout printed for a finished task'; fi
+sv_is PR43 1 'asked alive'
+sv_is PR44 1 'asked alive'
+sv_is PR45 2 exit
+[[ "$(grep -c -- '/loop:orchestrate docs/work/feat/handoff.md$' "$SUPS/PR45/calls")" -eq 2 ]] || pr_fail PR45 "$(cat "$SUPS/PR45/calls")"
+sv_is PR46 1 exit
+sv_is PR50 1 'asked alive'
+# sv_cleared <case>: its handoff no longer requests and still has the date 1000.
+sv_cleared() {
+    sv_field "$1" 'phase_restart: none'
+    [[ ! -e "$SUPS/$1/.claude/.token-restart-request" ]] || pr_fail "$1" 'a request file is left behind'
+    [[ "$(stat -c %Y "$SUPS/$1/docs/work/feat/handoff.md")" == 1000 ]] || pr_fail "$1" 'the handoff lost its date'
+}
+sv_is PR54 1 alive
+[[ "$(tr '\n' ' ' < "$SUPS/PR54/seen")" == 'phase_restart: none 1000 ' ]] || pr_fail PR54 "the child saw: $(cat "$SUPS/PR54/seen")"
+sv_is PR55 1 alive
+sv_cleared PR55
+sv_is PR56 1 'working exit'
+[[ "$(cat "$SUPS/PR56/codex-calls" 2>/dev/null)" == 'phase_restart: none' ]] \
+    || pr_fail PR56 "the relay saw: $(cat "$SUPS/PR56/codex-calls" 2>/dev/null)"
+sv_cleared PR56
+sv_is PR57 1 exit 2
+sv_cleared PR57
+[[ "$(wc -l < "$SUPS/PR58/err")" -ge 1 && ! -e "$SUPS/PR58/calls" && "$(cat "$SUPS/PR58/rc")" == 2 ]] \
+    || pr_fail PR58 "status $(cat "$SUPS/PR58/rc"): $(cat "$SUPS/PR58/err")"
+sv_cleared PR58
+sv_field PR46 'phase_restart: none'
+sv_is PR59 2 exit
+[[ "$(sed -n 2p "$SUPS/PR59/calls")" == '--dangerously-skip-permissions --add-dir a b --mcp-config m1 m2 --disallowedTools WebFetch Bash(git push *) --allowed-tools R S --allowedTools T --disallowed-tools U --tools V W --strict-mcp-config --setting-sources user --restricted --model opus --effort medium /loop:orchestrate docs/work/feat/handoff.md' ]] \
+    || pr_fail PR59 "$(sed -n 2p "$SUPS/PR59/calls")"
+for flag in "${SV_VARIADIC[@]}"; do
+    sv_is "PR60$flag" 2 exit
+    [[ "$(sed -n 2p "$SUPS/PR60$flag/calls")" == "$flag x --model opus --effort medium /loop:orchestrate docs/work/feat/handoff.md" ]] \
+        || pr_fail PR60 "$(sed -n 2p "$SUPS/PR60$flag/calls")"
+done
+sv_is PR61 3 'exit exit'
+[[ "$(sed -n 3p "$SUPS/PR61/calls")" == '--add-dir ../shared --model opus --effort medium /loop:orchestrate docs/work/feat/handoff.md' ]] \
+    || pr_fail PR61 "$(sed -n 3p "$SUPS/PR61/calls")"
+sv_is PR51 2 exit
+
 # Light loop with one stop fewer (docs/specs/light-fewer-gates.md): the spec
 # chains into the loop, the contract is asked at the first gate, the go is
 # recorded, case ids, frozen-test corrections confirmed at the merge.
@@ -382,6 +928,30 @@ TEST_WRITER="$ROOT/.claude/agents/test-writer.md"
 SHIP="$ROOT/.claude/commands/loop/ship.md"
 PY_FREEZE="$ROOT/addons/fastapi/hooks/tdd-freeze-tests-py.py"
 if section "$PLAN" '7. **TEST PLAN GATE' 'no such end anchor' >/dev/null; then exit 1; fi
+
+# PR39: the loop text asks for the restart, and says what happens without it. pr_text <text> <what> <sentence>…
+pr_flat() { tr -s ' \n' '  '; }
+pr_text() {
+    local text="$1" what="$2" want
+    shift 2
+    for want in "$@"; do [[ "$text" == *"$want"* ]] || pr_fail PR39 "$what does not say: $want"; done
+}
+pr_text "$(section "$ORCHESTRATE" '## Phase boundaries' '## Gate attempt ceiling' | pr_flat)" 'orchestrate.md, Phase boundaries' \
+    '`phase_restart: requested` in the same Edit' 'end the turn, nothing after it' \
+    'Pas de redémarrage : <raison>' 'phase restart refused: <reason>' \
+    'Not supervised, `moi`' 'header `Contexte`' 'Not supervised, `auto`: never request, never stop' \
+    'entered a worktree' 'the branch switch and the record check come first'
+pr_text "$(section "$ORCHESTRATE" '## Phase 1 — RESEARCH' '## Phase 2 — INTERFACE' | pr_flat)" 'orchestrate.md, Contract gate' \
+    'Purge automatique : lance ./workflow.sh'
+pr_text "$(section "$ORCHESTRATE" '## Phase 0 — Read & decide' '## Phase 0.5' | pr_flat)" 'orchestrate.md, Phase 0' \
+    '`Token profile: unknown`' 'never `economy` in silence'
+pr_text "$(section "$PLAN" '7. **TEST PLAN GATE' '8. **Stop' | pr_flat)" 'plan.md, step 7' \
+    'header `Contexte`' '`/clear puis go`' '`IN LOOP`'
+pr_text "$(section "$INTERFACE" '5. **INTERFACE GATE' '6. **Write**' | pr_flat)" 'interface.md, step 5' \
+    'header `Contexte`' '`/clear puis go`' '`IN LOOP`'
+grep -q '^phase_restart: none ' "$ROOT/.claude/commands/handoff/codex.md" || pr_fail PR39 'the handoff template lacks phase_restart'
+grep -q '^phase_restarted:' "$ROOT/.claude/commands/handoff/codex.md" || pr_fail PR39 'the handoff template lacks phase_restarted'
+
 if grep -Fq 'Once the spec is written, stop and propose' "$SPEC"; then exit 1; fi
 if grep -Fq 'Frame the contract, stop.' "$SPEC"; then exit 1; fi
 grep -Fq 'you will validate the contract with research in hand at the first gate' "$SPEC"

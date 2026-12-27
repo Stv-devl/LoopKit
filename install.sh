@@ -581,6 +581,7 @@ install_settings() {
                         endswith("enforce-git-workflow.sh") or
                         endswith("auto-approve-config.sh") or
                         endswith("loop-record.py") or
+                        endswith("phase-restart.py") or
                         endswith("next-feature-on-clear.py"));
           .hooks |= with_entries(
             .value |= [ .[] | .hooks |= map(select(core)) | select(.hooks | length > 0) ]
@@ -811,7 +812,7 @@ ensure_gitignore() {
         # A block written by an older kit lacks the names added since: append
         # only the missing lines, never the block twice.
         local line
-        for line in .claude/.restart-ready .claude/.token-delegate 'docs/work/*/handoff.md' handoff-codex.md \
+        for line in .claude/.restart-ready .claude/.token-delegate .claude/.token-context .claude/.token-restart-request 'docs/work/*/handoff.md' handoff-codex.md \
             .claude/.kit-health.jsonl .claude/settings.local.json __pycache__/ .ruff_cache/ \
             '*.pem' '*.key' 'credentials.*' .pr-shots/ 'docs/work/*/pr-body.md' .claude/kit-backup/ .claude/.loop-record.json .claude/.loop-record.lock \
             'docs/work/*/codex-last-message.txt' '**/e2e/.auth/' '**/playwright-report/' '**/test-results/'; do
@@ -842,6 +843,8 @@ __pycache__/
 .claude/.token-delegate
 .claude/.token-warning
 .claude/.token-stop-agents
+.claude/.token-context
+.claude/.token-restart-request
 .claude/.restart-ready
 .claude/.codex-ready
 .claude/.quota-warning

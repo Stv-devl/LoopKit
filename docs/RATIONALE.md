@@ -143,8 +143,10 @@ Use the wrapper instead of `claude`:
 
 The status line watches the context window: GREEN layers handed to `implementer`
 at 70%, checkpoint at 90%, no new subagent at
-95%, controlled interruption at 97% and a fresh Claude session resumed on the
-handoff (two per feature, then the phase goes back to the plan). Codex takes over
+95%, and at 97% a fresh Claude session resumed on the handoff once the running
+agents are done (two per feature, then the phase goes back to the plan). Above
+200,000 tokens, the end of a phase also opens a fresh session, not counted among
+those two. Codex takes over
 only on a usage limit detected in Claude's output (or exhausted retries), and only for a step whose
 handoff says `codex_safe: yes`. Checkpoints are refreshed after every
 phase and every TDD layer.

@@ -109,6 +109,13 @@ nothing here calls Impeccable directly, and a skipped step invokes neither.
      `Contract: amended: <their words> (user's own)`. Contract rounds are not
      design rounds: they do not count toward the cap above.
 
+   **A large context, not supervised.** When `.claude/.token-context` says `restart: yes` and
+   `supervised: no`, the same call carries one more question, header `Contexte`, options
+   `continuer` and `/clear puis go`. On `/clear puis go`, once a design is retained, write
+   `design.md` (step 6), refresh the handoff (`phase: plan`) and end the turn with those two
+   words to type. `go` finds the pass by its `IN LOOP` board line: without one, give the
+   full `/loop:orchestrate <handoff>` command in its place.
+
    Nothing downstream happens until the user validates. **Do not continue on
    silence** in `moi`; in `auto` this gate does not exist (step 3).
 

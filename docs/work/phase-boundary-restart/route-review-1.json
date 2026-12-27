@@ -1,0 +1,134 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "F1", "severity": "Major", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/phase-restart.py", "line": 129,
+      "problem": "a Stop from another session deletes the pending request, sets the handoff to refused and is told to continue the pass",
+      "scenario": "session A waits with running: 1; a plain claude B in the same tree stops: A never restarts and sits idle, B is ordered to run the next phase",
+      "regression": false, "status": "new",
+      "closure": "with a request accepted for s1 (running: 1), a Stop from s2, supervised or not, leaves the request file and the handoff byte-identical and prints nothing; the next s1 Stop with [] writes running: 0"
+    },
+    {
+      "id": "F2", "severity": "Major", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/phase-restart.py", "line": 141,
+      "problem": "on a blocked loop record the refusal orders the session to continue with the next phase",
+      "scenario": "a request waits on a background gate, the gate ends red, the session runs loop-record.py --block and ends its turn: the Stop hook tells the unattended session to continue",
+      "regression": false, "status": "new",
+      "closure": "with a blocked record and a requesting handoff the hook never prints decision: block, supervised or not, and leaves no request file and no handoff at requested"
+    },
+    {
+      "id": "F3", "severity": "Major", "dimension": "correctness", "class": "correctness",
+      "path": "workflow.py", "line": 287,
+      "problem": "phase_restart: requested outlives the session that wrote it",
+      "scenario": "the user types /exit while a request waits; later the first Stop of an unrelated session in the tree is blocked and told to continue a phase",
+      "regression": false, "status": "new",
+      "closure": "after workflow.py returns on a user exit, a usage limit or a blocked record, no handoff says requested and its mtime is unchanged; one left before launch is cleared before the child starts"
+    },
+    {
+      "id": "F4", "severity": "Major", "dimension": "security", "class": "security",
+      "path": "workflow.py", "line": 460,
+      "problem": "a restart drops or truncates restriction flags while it keeps --dangerously-skip-permissions",
+      "scenario": "--dangerously-skip-permissions --disallowedTools WebFetch 'Bash(git push *)': after the first phase boundary git push is no longer denied",
+      "regression": false, "status": "new",
+      "closure": "a phase restart carries every value of --disallowedTools, --allowedTools, --add-dir, --mcp-config and --tools, both spellings, plus --strict-mcp-config, --setting-sources and --restricted"
+    },
+    {
+      "id": "F5", "severity": "Major", "dimension": "correctness", "class": "correctness",
+      "path": "workflow.py", "line": 478,
+      "problem": "a trailing variadic flag swallows the /loop:orchestrate prompt of the restarted session",
+      "scenario": "./workflow.sh --add-dir ../shared: the restarted claude reads the prompt as a second directory and opens with nothing to do",
+      "regression": false, "status": "new",
+      "closure": "for each variadic flag passed last, the token just before the prompt is neither that flag nor one of its values"
+    },
+    {
+      "id": "F6", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/phase-restart.py", "line": 144,
+      "problem": "the saturation branch and the final cleanup have no session check",
+      "scenario": "a nested supervised claude writes running: 0 while the parent has a running subagent; an unsupervised one deletes the parent's saturation request",
+      "regression": false, "status": "new",
+      "closure": "with a saturation request from s1 (running: 1), a Stop from s2 leaves the file byte-identical"
+    },
+    {
+      "id": "F7", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 541,
+      "problem": "PR18 asserts the continue order on a blocked record, and no case covers a foreign session or a leftover request",
+      "scenario": "F1, F2 and F3 all pass the suite",
+      "regression": false, "status": "new",
+      "closure": "PR18 asserts no continue order; the cases of F1, F3 and F6 exist and were seen red"
+    },
+    {
+      "id": "F8", "severity": "Minor", "dimension": "security", "class": "correctness",
+      "path": "workflow.py", "line": 159,
+      "problem": "PROFILE_RE rejects `Token profile: critical (reason)`, used by 19 specs, so the fallback handoff says unknown",
+      "scenario": "no loop artifact holds the profile and the entry spec says critical (deploy path)",
+      "regression": false, "status": "new",
+      "closure": "PROFILE_TABLE has a row with a reason that gives critical in both scripts; the template line economy | standard | critical still does not match"
+    },
+    {
+      "id": "F9", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/phase-restart.py", "line": 127,
+      "problem": "the hook accepts folder names the supervisor rejects, so the session ends its turn and nothing continues it",
+      "scenario": "docs/work/_draft/handoff.md requests a restart",
+      "regression": false, "status": "new",
+      "closure": "the hook refuses with block any path the supervisor's pattern rejects"
+    },
+    {
+      "id": "F10", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/phase-restart.py", "line": 137,
+      "problem": "an indented phase_restart line is never rewritten, and a failed write to the handoff loses the block",
+      "scenario": "every Stop blocks again, or the session is stranded on a traceback",
+      "regression": false, "status": "new",
+      "closure": "the indented form ends as refused after one Stop, and a failed write still prints the block"
+    },
+    {
+      "id": "F11", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": ".claude/hooks/phase-restart.py", "line": 141,
+      "problem": "with .restart-ready present a refused phase request orders a session at 97% to start the next phase",
+      "scenario": "same phase already restarted, context at 97%: the new phase is then cut at the 900 s bound",
+      "regression": false, "status": "new",
+      "closure": "with .restart-ready present, a refused phase request of a supervised session becomes a saturation request, with no continue order"
+    },
+    {
+      "id": "F12", "severity": "Minor", "dimension": "security", "class": "maintainability",
+      "path": ".claude/hooks/phase-restart.py", "line": 113,
+      "problem": "the draft .token-restart-request.tmp is not git-ignored",
+      "scenario": "the hook is killed between the write and the rename and git lists the draft",
+      "regression": false, "status": "new",
+      "closure": "git check-ignore matches it in the kit and in an installed project"
+    },
+    {
+      "id": "F13", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": "workflow.py", "line": 506,
+      "problem": "restart_at_boundary reads the handoff as strict UTF-8 after the session was ended",
+      "scenario": "one invalid byte in the handoff: UnicodeDecodeError, no session opens",
+      "regression": false, "status": "new",
+      "closure": "such a handoff restarts, or is refused before the session is ended"
+    },
+    {
+      "id": "F14", "severity": "Minor", "dimension": "tests", "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh", "line": 700,
+      "problem": "PR33 has a 0.5 s margin, and no case covers .restart-ready in an unsupervised session",
+      "scenario": "a stalled machine logs cut; removing the supervised test in the hook stays green",
+      "regression": false, "status": "new",
+      "closure": "PR33's bound leaves at least 1.5 s, and an unsupervised Stop with .restart-ready writes no request"
+    },
+    {
+      "id": "F15", "severity": "Minor", "dimension": "correctness", "class": "correctness",
+      "path": "workflow.py", "line": 400,
+      "problem": "the timeout message says tasks are still running when the count is unknown or no request was written",
+      "scenario": ".restart-ready appears after the last Stop: an idle session is announced as busy",
+      "regression": false, "status": "new",
+      "closure": "the message says the wait ended, and names running tasks only when the count is above zero"
+    },
+    {
+      "id": "F16", "severity": "Minor", "dimension": "correctness", "class": "maintainability",
+      "path": ".claude/commands/loop/orchestrate.md", "line": 117,
+      "problem": "the loop text does not say what a missing .token-context means for supervised",
+      "scenario": "the Contract gate prints the workflow.sh hint under the supervisor",
+      "regression": false, "status": "new",
+      "closure": "the section names the missing file: no request, one printed line, no stop"
+    }
+  ]
+}

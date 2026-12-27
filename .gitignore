@@ -55,6 +55,9 @@ credentials.*
 .claude/.token-stop-agents
 .claude/.restart-ready
 .claude/.codex-ready
+# Its context size in tokens, and the restart phase-restart.py asks workflow.py for
+.claude/.token-context
+.claude/.token-restart-request
 
 # Written by workflow.py when the CLI reports subscription usage. A different
 # quantity from the three above (.claude/rules/11-token-budget.md).

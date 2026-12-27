@@ -9,6 +9,10 @@ line. An `IN LOOP` line with a worktree is held by another session and skipped;
 one with neither is mentioned, never proposed: it may be held elsewhere. One
 whose handoff reads `phase: awaiting-merge` shipped to a PR: it is named as
 awaiting merge, never resumed. Any other session start gets nothing.
+
+Under `./workflow.sh`, `/clear` gives the same process a new session id: the
+restart the cleared conversation asked for is dropped first, its request file and
+its handoffs' `phase_restart: requested`. Unsupervised, neither is touched.
 """
 from __future__ import annotations
 
@@ -110,6 +114,31 @@ def next_feature(project: Path) -> str:
     return "No READY line on the board. Say so and ask the user what comes next."
 
 
+def drop_restart_request(project: Path) -> None:
+    """Remove the request file and set each requesting handoff to `none`, keeping its date.
+
+    Only this tree's `docs/work`. A file that cannot be read or written is skipped.
+    """
+    try:
+        (project / ".claude" / ".token-restart-request").unlink(missing_ok=True)
+    except OSError:
+        pass
+    for path in project.glob("docs/work/*/handoff.md"):
+        try:
+            times = path.stat()
+            text = path.read_text(encoding="utf-8", errors="surrogateescape")
+            block = re.match(r"\A---\n(?:(?!---\n).*\n)*?---\n", text)
+            if not block:
+                continue
+            head, count = re.subn(r"^(phase_restart[ \t]*:[ \t]*)requested(?=[ \t]*(?:#.*)?$)", r"\1none",
+                                  block.group(0), flags=re.M)
+            if count:
+                path.write_text(head + text[block.end():], encoding="utf-8", errors="surrogateescape")
+                os.utime(path, ns=(times.st_atime_ns, times.st_mtime_ns))
+        except OSError:
+            continue
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -121,6 +150,8 @@ def main() -> int:
         project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     except FileNotFoundError:
         return 0
+    if os.environ.get("CLAUDE_WORKFLOW_SUPERVISED") == "1":
+        drop_restart_request(project)
     if project.name.startswith("small-") and project.parent.parts[-2:] == (".claude", "worktrees"):
         return 0
     if project.parent.parts[-2:] == (".claude", "worktrees") and (project / ".claude" / ".kit-snapshot").is_file():

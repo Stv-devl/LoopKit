@@ -159,6 +159,21 @@ EFFORT_OUTPUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
 grep -q 'ok          agent-efforts' <<<"$EFFORT_OUTPUT"
 rm -r "$SCRATCH/.claude/agents" "$SCRATCH/.claude/rules/11-token-budget.md"
 
+# PR36-PR37 (phase-boundary-restart): the token threshold of the phase restart is compared like the percentages.
+cp "$HOOKS_DIR/token-statusline.py" "$SCRATCH/.claude/hooks/token-statusline.py"
+tt_run() {
+    printf '`.token-delegate` at 70%%, `.token-warning` at 90%%, `.token-stop-agents` at 95%%, `.restart-ready` at 97%%.\n%s\n' "$1" \
+        > "$SCRATCH/.claude/rules/11-token-budget.md"
+    KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
+}
+tt_run '`.token-context` at 200000 tokens.'
+grep -q 'ok          token-thresholds' <<<"$KD_OUT" || { echo 'PR37: equal token thresholds not ok' >&2; exit 1; }
+tt_run '`.token-context` at 150000 tokens.'
+grep -q 'DIVERGENCE  token-thresholds' <<<"$KD_OUT" || { echo 'PR36: a different token threshold not reported' >&2; exit 1; }
+tt_run 'No token threshold here.'
+grep -Eq '(DIVERGENCE|MISSING) +token-thresholds' <<<"$KD_OUT" || { echo 'PR37: a rule without the token threshold not reported' >&2; exit 1; }
+rm "$SCRATCH/.claude/hooks/token-statusline.py" "$SCRATCH/.claude/rules/11-token-budget.md"
+
 printf 'Fork `.claude/worktrees/small-<name>`, list `.claude/worktrees/small-*`, read `.claude/nonexistent-x.md`.\n' \
     > "$SCRATCH/.claude/commands/loop/small-probe.md"
 SHIPPED_OUTPUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"

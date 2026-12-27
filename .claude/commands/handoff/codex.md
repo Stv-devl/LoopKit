@@ -40,6 +40,8 @@ execute_status: in-progress   # in-progress | done — only meaningful when phas
 review_status: judgment       # judgment | fixes-handed-to-codex | fixes-done — only meaningful when phase: review
 token_profile: economy
 codex_safe: no                # yes only when every gate of this step runs offline
+phase_restart: none           # none | requested | refused — requested only at a phase boundary (/loop:orchestrate)
+phase_restarted:              # the phase of the last boundary restart, written by workflow.py
 ---
 
 # Handoff: <feature>

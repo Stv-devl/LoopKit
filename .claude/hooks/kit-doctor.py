@@ -438,6 +438,10 @@ def check_token_thresholds() -> list[Finding]:
 
     if not declared or not actual:
         return [Finding("token-thresholds", MISSING, "one side no longer parses — markers or thresholds moved")]
+    stated = re.search(r"`\.token-context` at (\d+) tokens", rule)
+    enforced = re.search(r"^PHASE_RESTART_TOKENS = ([\d_]+)$", status, re.M)
+    declared["token-context"] = f"{stated.group(1)} tokens" if stated else "not stated"
+    actual["token-context"] = f"{enforced.group(1).replace('_', '')} tokens" if enforced else "not found"
     return compare("token-thresholds", (".claude/rules/11-token-budget.md", declared),
                    (".claude/hooks/token-statusline.py", actual))
 
@@ -963,7 +967,8 @@ def check_agent_efforts() -> list[Finding]:
 # Written at runtime, or created by a command — absent is the normal state.
 RUNTIME_PATHS = {
     ".claude/.tdd-unfrozen", ".claude/.tdd-red", ".claude/.token-warning",
-    ".claude/.token-delegate", ".claude/.token-stop-agents", ".claude/.restart-ready", ".claude/.codex-ready", ".claude/.quota-warning",
+    ".claude/.token-delegate", ".claude/.token-stop-agents", ".claude/.token-context", ".claude/.token-restart-request",
+    ".claude/.restart-ready", ".claude/.codex-ready", ".claude/.quota-warning",
     ".claude/.hook-timings.log", ".claude/.kit-health.jsonl",
     ".claude/settings.local.json", ".claude/worktrees", ".claude/project.snapshot.json",
     ".claude/INSTALL_PROFILE", ".claude/kit-backup", ".claude/project.proposed.json",

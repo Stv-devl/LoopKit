@@ -1,0 +1,13 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F9", "severity": "Minor", "claim": ".restart-ready can appear just after the last Stop of a turn, the idle session waits for the whole bound", "p1_class": null, "kind": "vigilance", "status": "not-fixed", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F10", "severity": "Minor", "claim": "writing the request refreshes the handoff's own date, the same-edit rule is only in Vigilance", "p1_class": null, "kind": "vigilance", "status": "not-fixed", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F13", "severity": "Minor", "claim": "the full-command fallback for a pass without an IN LOOP board line is only in Vigilance", "p1_class": null, "kind": "vigilance", "status": "not-fixed", "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F14", "severity": "Minor", "claim": "no case covers a session launched from the worktree itself, which must still restart", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F15", "severity": "Minor", "claim": "the withdrawal rule does not say the decision is final once /exit is sent", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F16", "severity": "Minor", "claim": "an unlisted task status and the order after the Contract gate have no case", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F17", "severity": "Minor", "claim": "a request with running tasks stays on disk during a long turn that moved on to the next phase", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}
