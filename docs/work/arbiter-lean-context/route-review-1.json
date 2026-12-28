@@ -1,0 +1,123 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "C1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/agents/arbiter.md",
+      "line": 33,
+      "problem": "the carried language rule says only 'Write in English'; user-facing copy follows the language declared by 03-conventions.md, and the read table does not send there for it",
+      "scenario": "in auto, a plan or question fixes the text of an error state: the arbiter accepts English copy in a French-UI project",
+      "regression": false,
+      "status": "new",
+      "closure": "the prompt limits English to the arbiter's own output and names .claude/rules/03-conventions.md for the language of user-facing messages, without copying the value; an ALC needle holds it; the plan's coverage row matches"
+    },
+    {
+      "id": "C2",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "test-quality",
+      "path": ".claude/agents/arbiter.md",
+      "line": 36,
+      "problem": "the obligation that all new or modified business logic has tests has no row in the coverage table and is not in the prompt",
+      "scenario": "a test plan has good repository cases and none for a new hook with logic or a gateway that builds a filter: every carried criterion passes and the verdict can be go",
+      "regression": false,
+      "status": "new",
+      "closure": "the prompt states that every new or modified piece of business logic has a case in the plan, a layer without one being a correction, the layer list read from 05-testing.md or 07-backend.md; the coverage table has the row; an ALC3 needle holds it"
+    },
+    {
+      "id": "C3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "docs/work/arbiter-lean-context/plan.md",
+      "line": 142,
+      "problem": "suite integrity is said to be enforced by lint, which is wrong for @pytest.mark.skip on Python",
+      "scenario": "a frozen Python hunk that adds a skip marker removes no assertion; only the general 'weakens an assertion' wording can catch it",
+      "regression": false,
+      "status": "new",
+      "closure": "the row says Python has no lint behind it, and the prompt names a skip marker as a weakening"
+    },
+    {
+      "id": "C4",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": "docs/work/arbiter-lean-context/plan.md",
+      "line": 128,
+      "problem": "'kit code denied in an installed project' is marked not applicable, which covers the tool calls but not a fix-design choice",
+      "scenario": "one fix option edits a kit hook in an installed project and the arbiter picks it; the write is then denied by the hook",
+      "regression": false,
+      "status": "new",
+      "closure": "the row covers the decision too"
+    },
+    {
+      "id": "C5",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/commands/kit/doctor.md",
+      "line": 126,
+      "problem": "still says the floor is paid per session and per subagent; the docstring at kit-doctor.py:1540 says the same",
+      "scenario": "a reader takes the floor as paid by arbiter too",
+      "regression": false,
+      "status": "new",
+      "closure": "both places name the exception or drop the claim"
+    },
+    {
+      "id": "C6",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "other",
+      "path": "docs/work/arbiter-lean-context/handoff.md",
+      "line": 29,
+      "problem": "the positive control is given as 3 occurrences in one place and 2 in two others",
+      "scenario": "the evidence for criterion 1 contradicts itself; the conclusion holds",
+      "regression": false,
+      "status": "new",
+      "closure": "one figure, with what it counts"
+    },
+    {
+      "id": "T1",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2767,
+      "problem": "some carried clauses can be deleted with the suite green (literal or fixture, copied transformation, layer directly below, no other trace, the inline examples)",
+      "scenario": "'unless no other trace exists' is dropped and the rule becomes an absolute ban, unseen",
+      "regression": false,
+      "status": "new",
+      "closure": "a needle per clause"
+    },
+    {
+      "id": "T2",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2755,
+      "problem": "one match per file is enough, so README.md:169 can go back to 'by every subagent' with ALC6 green",
+      "scenario": "the first README sentence is reverted, unseen",
+      "regression": false,
+      "status": "new",
+      "closure": "a needle on the first README sentence"
+    },
+    {
+      "id": "T3",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2754,
+      "problem": "only 85 and 90 are refused, not the Python floors nor a copied layer path",
+      "scenario": "a copied 'app/services/' or 80 passes the suite",
+      "regression": false,
+      "status": "new",
+      "closure": "the check refuses any two-digit percentage and app/ paths"
+    }
+  ]
+}

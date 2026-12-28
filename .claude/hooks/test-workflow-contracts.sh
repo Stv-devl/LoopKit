@@ -2736,6 +2736,58 @@ done
 pk PK78 has "$ROOT/.claude/commands/loop/orchestrate.md" 'The shell asks the hook keeps are blocked stops in `auto`'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK76-PK78: failing, see above' >&2; exit 1; }
 
+# ALC1-ALC7 (arbiter-lean-context): `arbiter` starts without CLAUDE.md, the rules and MEMORY.md, so
+# its prompt carries the bans and the testing criteria itself, and names the files for the rest.
+alc_agent="$ROOT/.claude/agents/arbiter.md"
+alc_front() { awk 'NR == 1 && $0 == "---" { on = 1; next } on && $0 == "---" { exit } on' "$1"; }
+alc_ctx="$(section "$alc_agent" '## Project context (load it yourself' '## What you may decide' | tr -s '[:space:]' ' ' || true)"
+alc_option() { grep -qx 'omitClaudeMd: true' <<<"$(alc_front "$1")"; }
+alc_rules_exist() {
+    local rules r
+    rules="$(grep -oE '\.claude/rules/[0-9]{2}-[a-z-]+\.md' <<<"$alc_ctx" | sort -u)"
+    [[ -n "$rules" ]] || return 1
+    while IFS= read -r r; do
+        [[ -f "$ROOT/$r" ]] && continue
+        [[ "$r" == .claude/rules/07-backend.md && -f "$ROOT/addons/fastapi/rules/07-backend.md" ]] || return 1
+    done <<<"$rules"
+}
+alc_no_floor() { [[ -n "$alc_ctx" ]] && ! grep -qE '(^|[^0-9])(85|90)([^0-9]|$)' <<<"$alc_ctx"; }
+alc_doc() { grep -qE 'arbiter`?( \(| loads none of them \()`?omitClaudeMd' <<<"$(pr_flat <"$1")"; }
+alc_only_arbiter() {
+    local f
+    for f in "$ROOT"/.claude/agents/*.md; do
+        [[ "$f" == "$alc_agent" ]] && continue
+        ! grep -q '^omitClaudeMd:' <<<"$(alc_front "$f")" || { echo "omitClaudeMd in $f" >&2; return 1; }
+    done
+}
+pk ALC1 alc_option "$alc_agent"
+for alc_needle in 'Never read or search a secret file' '`.env`' '`.env.*`' '`*.pem`' '`*.key`' '`credentials.*`' \
+    'any file holding a secret' 'Never write a file from the shell' 'never run an inline program' \
+    'Write in English' 'No star, rocket or lightning icon or emoji' 'Write in English in your own output' \
+    'the language of user-facing messages is the one `.claude/rules/03-conventions.md` declares' \
+    'the language of a user-facing message | `.claude/rules/03-conventions.md`'; do
+    pk "ALC2 [$alc_needle]" has_in "$alc_ctx" "$alc_needle"
+done
+for alc_needle in 'never computed by the module under test' 'It asserts the behaviour' 'not that a mock was called' \
+    'A pure function is never mocked' 'has its success and its failure case' 'has its cross-tenant case' \
+    'opens with the case that reproduces it' 'go one at a time' 'main behaviour before edge cases' 'hold no snapshot' \
+    'Every new or modified piece of business logic has a case in the plan' 'a layer without one is a correction' \
+    'unless the rule file exempts it' 'read it when a layer has no case'; do
+    pk "ALC3 [$alc_needle]" has_in "$alc_ctx" "$alc_needle"
+done
+for alc_needle in 01-stack 02-architecture 03-conventions 04-state 05-testing 06-database 07-backend 08-feedback; do
+    pk "ALC4 [$alc_needle]" has_in "$alc_ctx" ".claude/rules/$alc_needle.md"
+done
+pk 'ALC4 [overlay]' has_in "$alc_ctx" '.claude/overlays/agents/arbiter.md'
+pk 'ALC4 [paths exist]' alc_rules_exist
+pk ALC5 has_in "$alc_ctx" 'are not loaded for you'
+pk 'ALC5 [no coverage number]' alc_no_floor
+for alc_file in README.md docs/RATIONALE.md .claude/guides/rules-index.md .claude/commands/kit/doctor.md; do
+    pk "ALC6 [$alc_file]" alc_doc "$ROOT/$alc_file"
+done
+pk ALC7 alc_only_arbiter
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'ALC1-ALC7: failing, see above' >&2; exit 1; }
+
 # NC1-NC5 (nextjs-ci): one bundle-secret pattern for VITE_ and NEXT_PUBLIC_, and the Next CI.
 nc_core="$ROOT/templates/github/ci.yml"
 nc_next="$ROOT/addons/nextjs/github/ci.yml"

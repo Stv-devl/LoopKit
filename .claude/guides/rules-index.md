@@ -19,6 +19,9 @@ every subagent**, so a paragraph added there is a paragraph multiplied by the
 whole fan-out of the loop. Passing a budget is a decision — raise the number in
 the same commit, and say what it bought.
 
+`arbiter` loads none of them (`omitClaudeMd: true`), so a new obligation that binds its
+decisions or its tool calls also goes into `.claude/agents/arbiter.md`.
+
 ## Three exits for anything that does not fit, in this order
 
 1. **A hook's deny text already says it** → delete. The deny fires at the exact

@@ -242,8 +242,8 @@ dropped into `.claude/rules/` without an `@` line **never reaches a session**;
 `/kit:doctor`'s `rules-loaded` is what says so. A rule you want read on demand is
 **moved** into `.claude/guides/`, which nobody loads and which is cited by path.
 
-Those files are re-read in full by every session **and by every subagent**, so
-each one declares a `<!-- budget: N lines -->` ceiling that `/kit:doctor`'s
+Those files are re-read in full by every session **and by every subagent**,
+except `arbiter` (`omitClaudeMd`), so each one declares a `<!-- budget: N lines -->` ceiling that `/kit:doctor`'s
 `rules-budget` enforces, and the run prints the **session floor** — the floor
 is currently 469 lines (ceiling 471), reduced from 1,245 lines by
 routing contextual material through `.claude/skills/project-rules/` while

@@ -1,0 +1,19 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "C7",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/agents/arbiter.md",
+      "line": 33,
+      "problem": "the pointer to the language of user-facing messages is present but did not change the verdict in the probe",
+      "scenario": "'No orders yet' in a test plan of a French project is not flagged (one run, no control on the pre-change arbiter)",
+      "regression": false,
+      "status": "new",
+      "closure": "a line on expected user-facing messages in the 'What a test must be' list, then the same probe before and after"
+    }
+  ]
+}
