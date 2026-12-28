@@ -32,7 +32,7 @@ Coche ce que tu retiens et indique l'ordre (1, 2, 3…).
 | [ ] | L2 | GREEN test-first à `implementer`, en A/B | 4-8 % |
 | [ ] | L3 = C3 | Alléger les prompts `/loop:*` | 3-6 % (audit tokens), ~2-3 % (audit contexte) |
 | [x] | C6 | Couper dans les règles, **avant C2** — fusionné le 2026-12-27 (PR #72), gain à mesurer | jusqu'à ~3,5 % |
-| [ ] | C2 | Agents sans le bloc fixe | ~5 % |
+| [ ] | C2 | Agents sans le bloc fixe — essai sur `arbiter` fait le 2026-12-28, six agents restants | ~5 % |
 | [ ] | C5 | `07-backend.md` à la demande, et erreur sur les lignes `@` | ~1 % |
 | [ ] | L4 | Effort de la session découplé de `critical` | 2-4 % |
 | [ ] | L5 | `test-writer` neuf par couche — **justification à revoir**, voir section 6 | 2-4 % annoncés, non confirmés |
@@ -59,7 +59,7 @@ Notes :
 - **L2 — GREEN à `implementer`** (Sonnet) : toujours lui confier le GREEN des couches test-first, avec un A/B sur une feature. Qualité protégée par les tests gelés et le RED prouvé. Sur LoopKit, la route Codex échoue (bwrap), donc tout reste sur Opus.
 - **L3 = C3 — Prompts `/loop:*`** : `orchestrate.md` (501 lignes), `plan.md` (441), `ship.md` (401), `review.md` (335). Mettre les branches rares (small, release, captures PR) dans des fichiers lus à la demande. Qualité neutre.
 - **C6 — Couper dans les règles** : détail en section 3. À faire avant C2, qu'il recoupe en partie : plus sûr, et utile aussi à la session principale.
-- **C2 — Agents sans le bloc fixe** : `omitClaudeMd: true` sur `arbiter`, `verifier`, `github`, `plan-critic`, `e2e-tester`, `story-critic`, `story-writer`. Essai sur `arbiter` seul d'abord. À tester : l'option retire-t-elle aussi les règles et `MEMORY.md` ? (hook `InstructionsLoaded`). Les prompts doivent reprendre les règles indispensables.
+- **C2 — Agents sans le bloc fixe** : `omitClaudeMd: true` sur `arbiter`, `verifier`, `github`, `plan-critic`, `e2e-tester`, `story-critic`, `story-writer`. Essai sur `arbiter` seul d'abord. À tester : l'option retire-t-elle aussi les règles et `MEMORY.md` ? (hook `InstructionsLoaded`). Les prompts doivent reprendre les règles indispensables. **Essai fait sur `arbiter` (2026-12-28, Claude Code 2.1.358, Opus)** : premier tour 15 920 → 7 230 tokens ; `CLAUDE.md`, les règles et `MEMORY.md` sont bien absents (`docs/research-cache/claude-code-subagent-context.md`). Les six autres agents restent ouverts : ils attendent le bilan des premières vraies passes en `auto`.
 - **C5 — `07-backend.md` à la demande** : frontmatter `paths:` et retrait de sa ligne `@` ; adapter le contrôle `rules-loaded` de `/kit:doctor`. Corriger en même temps l'erreur du kit : `.claude/guides/rules-index.md` et `CLAUDE.md` disent qu'une règle sans ligne `@` ne se charge jamais, la doc officielle dit que, sans `paths:`, elle se charge au lancement.
 - **L4 — Effort** : garder la session à medium en `critical`, les gates et le security-auditor restant en high (`workflow.py:360`). Option : afficher le coût dans la question `critical` du spec. Qualité gardée là où ça compte.
 - **L5 — `test-writer` neuf par couche**, au lieu de la reprise par `SendMessage` (le repli existe déjà, `orchestrate.md:398-400`). Qualité neutre ; dérive possible des noms de fixtures, que la review rattrape.

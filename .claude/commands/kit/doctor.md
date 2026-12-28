@@ -106,8 +106,8 @@ floor and the mutation scope must cover the same set, or a layer is frozen and
 unmeasured, which `guides/05-testing.md` calls the worst combination available.
 
 **Budget** — the cost nothing else measures. `CLAUDE.md` and `.claude/rules/**`
-are re-read in full by every session **and by every subagent**, so a paragraph
-added there is a paragraph multiplied by the whole fan-out of the loop. Two
+are re-read in full by every session **and by every subagent**, except
+`arbiter` (`omitClaudeMd`), so a paragraph added there is a paragraph multiplied by the whole fan-out of the loop. Two
 checks and one number:
 
 - `rules-loaded` — the `@` lines of `CLAUDE.md` are the **loader**, not an index:

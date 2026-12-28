@@ -1,0 +1,8 @@
+- [correctness] docs/work/arbiter-lean-context/plan.md:142 — suite integrity is said to be enforced by lint, which is wrong for @pytest.mark.skip on Python (minor)
+- [correctness] docs/work/arbiter-lean-context/plan.md:128 — 'kit code denied in an installed project' is marked not applicable, which covers the tool calls but not a fix-design choice (minor)
+- [correctness] .claude/commands/kit/doctor.md:126 — still says the floor is paid per session and per subagent; the docstring at kit-doctor.py:1540 says the same (minor)
+- [correctness] docs/work/arbiter-lean-context/handoff.md:29 — the positive control is given as 3 occurrences in one place and 2 in two others (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:2767 — some carried clauses can be deleted with the suite green (literal or fixture, copied transformation, layer directly below, no other trace, the inline examples) (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:2755 — one match per file is enough, so README.md:169 can go back to 'by every subagent' with ALC6 green (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:2754 — only 85 and 90 are refused, not the Python floors nor a copied layer path (minor)
+- [correctness] .claude/agents/arbiter.md:33 — the pointer to the language of user-facing messages is present but did not change the verdict in the probe (minor)

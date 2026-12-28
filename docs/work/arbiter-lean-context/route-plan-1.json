@@ -1,0 +1,45 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "the coverage table sends 01 to read on demand but the prompt never names 01-stack.md; 04 is marked not applicable though a fix design can turn on it",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "every read-on-demand row has its path in the prompt's read table, 01-stack.md and 04-state.md included, and ALC4 lists the same paths; a not-applicable row's reason covers fix-design decisions",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "the icon ban and the English line are carried but no suite case checks them",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a suite case fails when the icon and language line is removed from arbiter.md",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "the launch check reads only a token count, so the absence of CLAUDE.md, the rules and MEMORY.md is not observed on arbiter",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "Verification by launch observes the three absences on the real arbiter and reports them next to the two token figures",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}
