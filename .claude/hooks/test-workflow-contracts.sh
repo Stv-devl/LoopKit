@@ -4172,7 +4172,7 @@ pk 'SM7 per row, old reason' sm_lacks "$sm_rls" 'the lookup is one indexed call'
 pk 'SM7 index lock' rp_has "$sb_mig" 'blocks writes for the whole build, reads go on'
 pk 'SM7 index lock name' sb_absent 'ACCESS EXCLUSIVE'
 sm_nn="$(tr -s ' \n' '  ' <"$sb_mig")"
-pk 'SM7 default first' in_order "$sm_nn" 'ADD COLUMN role TEXT;' "SET DEFAULT 'user';" '-- Migration 2' '-- Migration 3' 'SET NOT NULL'
+pk 'SM7 default first' in_order "$sm_nn" 'ADD COLUMN locale TEXT;' "SET DEFAULT 'en';" '-- Migration 2' '-- Migration 3' 'SET NOT NULL'
 for sb_f in "$sb_mig" "$sm_rls" "$sb_dir/rules/06-database.md" "$sb_dir/commands/database/migration.md"; do
     pk "SM7 grants ${sb_f##*/}" rp_has "$sb_f" 'service_role' '42501'
 done
@@ -4526,5 +4526,218 @@ pk 'SR12 06 Supabase received' rp_has "$sr_sc" '## Supabase CLI' 'supabase start
     'v2.81.3' '`get_advisors`' '--help' 'pnpm supabase'
 pk 'SR21 Supabase template' lacks "$sb_mig" 'See `.claude/rules/06-database.md`'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'SR5-SR21: failing, see above' >&2; exit 1; }
+
+# ASM1-ASM4 (docs/work/addon-security-majors/plan.md): a copied pattern lets no user promote themselves, join a team
+# uninvited, exhaust the server with an archive, or leak data through a rendered answer. Code is read without comments.
+asm_rls="$sb_dir/skills/patterns/rls.md"
+asm_ing="$fa_pat/rag-ingestion.md"
+asm_sql() { cp_fences | sed 's/--.*$//' | tr -s ' \n' '  '; echo; } # <stdin>: the code blocks, on one line
+asm_py() { fa_raw_block "$@" | sed -E 's/(^|[[:space:]])#.*$//' | tr -s ' \n' '  '; echo; }
+asm_none() { # <text> <regex>: no match, case aside
+    local hit; hit="$(grep -oiE -- "$2" <<<"$1" | head -n 3 || true)"
+    [[ -z "$hit" ]] || { printf '  found: %s\n' "$hit" >&2; return 1; }
+}
+asm_only() { # <text> <regex> <expected>: the matches are exactly this one
+    local hit; hit="$(grep -oiE -- "$2" <<<"$1" || true)"
+    [[ "$hit" == "$3" ]] || { printf '  found: %s\n' "${hit:-nothing}" >&2; return 1; }
+}
+asm_rls_sql="$(asm_sql <"$asm_rls")"
+asm_all_sql="$(find "$sb_dir" -name '*.md' -exec cat {} + | asm_sql)"
+# A table named in a GRANT may stand bare or in a list: what may come before it, and after it.
+asm_before='ON (TABLE )?([a-z0-9_."]+ ?, ?)*'
+asm_after='( ?, ?[a-z0-9_."]+)* TO'
+# The shown Python is run, not read, on stubs: the guard on real zip files, the worker's limit on a fake `resource`,
+# the text cap on fake pages. Only constants, classes and plain functions of the pool are loaded: any python3 runs them.
+asm_probe="$(cat <<'PY'
+import __future__, builtins, logging, re, struct, sys, tempfile, zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+mode, guard_src, pool_src = sys.argv[1:]
+logging.disable(logging.CRITICAL)
+
+
+def load(src, **names):
+    ns = {"__name__": "shown", "Path": Path, "logging": logging, "logger": logging.getLogger("shown"), **names}
+    exec(compile(src, "shown", "exec", __future__.annotations.compiler_flag), ns)
+    return ns
+
+
+def pool(**names):
+    kept, inside = [], False
+    for line in pool_src.splitlines():
+        if line and not line[0].isspace() and line[0] != ")":
+            inside = bool(re.match(r"def \w+\(|class \w+", line))
+            if re.match(r"[A-Z][A-Z0-9_]*\b[^=(]*=", line):
+                kept.append(line)
+                continue
+        if inside:
+            kept.append(line)
+    return load("\n".join(kept), **names)
+
+
+def guard(folder):
+    ns = load(guard_src)
+    check, refused = ns["assert_archive_size"], ns["ArchiveTooLargeError"]
+
+    def refuses(name, declared=None, entries=1):
+        path = Path(folder) / name
+        with zipfile.ZipFile(path, "w") as archive:
+            for n in range(entries):
+                archive.writestr(f"m{n}", b"x")
+        data = bytearray(path.read_bytes())
+        at = data.find(b"PK\x01\x02") if declared else -1
+        while at >= 0:  # the size the sender declares, in the central directory
+            data[at + 24:at + 28] = struct.pack("<I", declared)
+            at = data.find(b"PK\x01\x02", at + 4)
+        path.write_bytes(data)
+        try:
+            check(path)
+        except refused:
+            return True
+        return False
+
+    for suffix in (".docx", ".xlsx", ".XLSX"):
+        assert not refuses(f"ordinary{suffix}"), f"an ordinary {suffix} is refused"
+        assert refuses(f"bomb{suffix}", declared=1024**3), f"a {suffix} declaring 1 GiB passes"
+        assert refuses(f"many{suffix}", entries=20_001), f"a {suffix} of 20,001 entries passes"
+    other = Path(folder) / "plain.pdf"
+    other.write_bytes(b"%PDF-1.7")
+    check(other)
+
+
+def limit():
+    unlimited = -1
+
+    def calls(platform, hard):
+        seen = []
+        fake = SimpleNamespace(RLIMIT_AS=9, RLIM_INFINITY=unlimited, getrlimit=lambda _: (unlimited, hard),
+                               setrlimit=lambda *args: seen.append(args))
+        sys.modules["resource"] = fake
+        pool(sys=SimpleNamespace(platform=platform), resource=fake)["_limit_memory"]()
+        return seen
+
+    for hard, most in ((unlimited, 8 * 1024**3), (1024**3, 1024**3), (64 * 1024**3, 8 * 1024**3)):
+        seen = calls("linux", hard)
+        assert len(seen) == 1 and seen[0][0] == 9, f"linux, hard {hard}: calls {seen}"
+        soft, kept = seen[0][1]
+        assert 512 * 1024**2 <= soft <= most and kept == hard, f"linux, hard {hard}: limit {seen[0][1]}"
+    assert calls("win32", unlimited) == [], "a limit is set where `resource` does not exist"
+
+
+def text():
+    page = SimpleNamespace(text="a" * 1_000_000)
+
+    def read(extracted, clean):
+        return pool(assert_archive_size=lambda _: None, clean_pages=clean,
+                    extract=lambda _: SimpleNamespace(pages=[page] * extracted))["read_pages"](Path("a.xlsx"))
+
+    def refused(extracted, clean):
+        try:
+            read(extracted, clean)
+        except Exception as exc:
+            assert type(exc).__name__ not in vars(builtins), f"not its own exception: {exc!r}"
+            return True
+        return False
+
+    assert len(read(2, lambda pages: pages)) == 2, "2 million characters are not returned"
+    assert refused(11, lambda pages: pages), "11 million characters over 11 pages are returned"
+    assert refused(1, lambda pages: pages * 11), "the count is not taken after clean_pages"
+    assert not refused(11, lambda pages: pages[:1]), "the count is taken before clean_pages"
+
+
+if mode == "guard":
+    with tempfile.TemporaryDirectory() as folder:
+        guard(folder)
+else:
+    {"limit": limit, "text": text}[mode]()
+PY
+)"
+asm_run_py() { python3 -I -c "$asm_probe" "$1" "$asm_guard_raw" "$asm_pool_raw"; }
+# ASM1 the role: no example adds a privilege column; grants go column by column, after the table-wide ones are gone.
+asm_priv='(role|plan|credits|team_id|is_admin)'
+pk 'ASM1 privilege column added' asm_none "$asm_all_sql" \
+    "ALTER TABLE (IF EXISTS )?(ONLY )?(public\.)?users [^;]*\bADD (COLUMN )?(IF NOT EXISTS )?$asm_priv "
+pk 'ASM1 grant on all tables' asm_none "$asm_all_sql" 'GRANT [^;]* ON ALL TABLES IN SCHEMA [^;]* TO [^;]*(authenticated|anon|public)'
+pk 'ASM1 column grants' in_order "$asm_rls_sql" 'REVOKE ALL ON public.users FROM anon, authenticated;' \
+    'GRANT SELECT ON public.users TO authenticated;' 'GRANT UPDATE (full_name, avatar_url) ON public.users TO authenticated;' \
+    'GRANT SELECT, INSERT, UPDATE, DELETE ON public.users TO service_role;'
+pk 'ASM1 table-wide write' asm_none "$asm_all_sql" \
+    "GRANT [A-Z, ]*(INSERT|UPDATE|ALL)[A-Z, ]* ${asm_before}(public\.)?users$asm_after [^;]*authenticated"
+pk 'ASM1 privilege column granted' asm_none "$asm_all_sql" \
+    "GRANT [^;]*\([^)]*\b$asm_priv\b[^)]*\) ${asm_before}(public\.)?users$asm_after [^;]*authenticated"
+# The table-wide SELECT shows a column the day it is added: the text may only call it closed to writes.
+pk 'ASM1 new column readable' rp_has "$asm_rls" 'closed to writes only' 'readable at once' 'column-level `SELECT` grant'
+pk 'ASM1 new column claim' lacks "$asm_rls" 'closed to the user until it is granted'
+pk 'ASM1b trap named' rp_has "$asm_rls" '## RLS filters rows, not columns' 'under a table-wide grant does nothing'
+pk 'ASM1b column REVOKE shown' asm_none "$asm_all_sql" 'REVOKE [A-Z, ]+\([^)]*\) ON'
+pk 'ASM1c signup trigger' rp_has "$asm_rls" 'never copies a privilege column from `raw_user_meta_data`'
+pk 'ASM1c confirmed email' rp_has "$asm_rls" '`user.email_confirmed_at`' 'never read `user_metadata`'
+# ASM2 the membership: the client reads its own rows, the server writes.
+for n in team_members team_invitations; do
+    pk "ASM2 $n closed" in_order "$asm_rls_sql" "CREATE TABLE IF NOT EXISTS public.$n (" "ALTER TABLE public.$n ENABLE ROW LEVEL SECURITY;" \
+        "REVOKE ALL ON public.$n FROM anon, authenticated;" "GRANT SELECT, INSERT, UPDATE, DELETE ON public.$n TO service_role;"
+done
+asm_team='(public\.)?team_(members|invitations)'
+pk 'ASM2 client grant' asm_only "$asm_all_sql" "GRANT [^;]* ${asm_before}$asm_team$asm_after [^;]*(authenticated|anon|public)[^;]*;" \
+    'GRANT SELECT ON public.team_members TO authenticated;'
+# The own-row policy filters on user_id: the membership block itself creates the index that serves it.
+asm_members="$(section "$asm_rls" '### Who writes `team_members`' '### The grant is not optional' | asm_sql)"
+pk 'ASM2 own-row index' has_in "$asm_members" \
+    'CREATE INDEX IF NOT EXISTS idx_team_members_user_team ON public.team_members (user_id, team_id);'
+# A pending invitation left behind lets a removed member back in.
+pk 'ASM2 removal' rp_has "$asm_rls" 'Removing a member also deletes' 'pending invitations to that team' 'in the same transaction' \
+    'invitations first'
+pk 'ASM2 client policy' asm_only "$asm_all_sql" "CREATE POLICY [^;]* ON $asm_team [^;]*;" \
+    'CREATE POLICY "team_members_select_own" ON public.team_members FOR SELECT TO authenticated USING ((select auth.uid()) = user_id);'
+pk 'ASM2 client call' asm_none "$asm_all_sql" "from\([\"']team_(members|invitations)[\"']\) ?\.(insert|update|upsert|delete)\("
+asm_fn='public.accept_team_invitation(TEXT, UUID, TEXT)'
+pk 'ASM2 function' in_order "$asm_rls_sql" 'CREATE OR REPLACE FUNCTION public.accept_team_invitation(' 'SECURITY INVOKER' "SET search_path = ''" \
+    'email = lower(p_email)' 'accepted_at IS NULL AND expires_at > now()' 'IF v_team IS NULL THEN RETURN NULL;' 'INSERT INTO public.team_members' \
+    "REVOKE EXECUTE ON FUNCTION $asm_fn FROM PUBLIC, anon, authenticated;" "GRANT EXECUTE ON FUNCTION $asm_fn TO service_role;"
+pk 'ASM2 function caller' asm_only "$asm_all_sql" 'GRANT +EXECUTE ON FUNCTION public\.accept_team_invitation[^;]*;' \
+    "GRANT EXECUTE ON FUNCTION $asm_fn TO service_role;"
+pk 'ASM2b checklist' rp_has "$asm_rls" '- [ ] Privilege columns: no table-wide INSERT or UPDATE for `authenticated`, granted column by column' \
+    '- [ ] Membership tables: read-only for the client, written by the server after its own check'
+pk 'ASM2b not authorization' rp_has "$asm_rls" '| `auth.uid() = user_id` on INSERT into a membership table |' 'not that they were invited'
+pk 'ASM2b migration command' rp_has "$sb_dir/commands/database/migration.md" 'Privilege columns' 'Membership tables'
+# ASM3 the archive: its declared size is checked before it is read, the worker's memory is bounded, a failure ends the worker.
+asm_guard="$(asm_py "$asm_ing" app/services/ingestion/archive_guard.py)"
+asm_pool="$(asm_py "$asm_ing" app/services/ingestion/parse_pool.py)"
+asm_guard_raw="$(fa_raw_block "$asm_ing" app/services/ingestion/archive_guard.py)"
+asm_pool_raw="$(fa_raw_block "$asm_ing" app/services/ingestion/parse_pool.py)"
+pk 'ASM3 archive refused' asm_run_py guard
+pk 'ASM3 worker limit' asm_run_py limit
+pk 'ASM3 text cap' asm_run_py text
+asm_errors="$(section "$asm_ing" '`error_message` may hold' '## Chunking' | tr -s ' \n' '  ' || true)"
+pk 'ASM3b text error named' has_in "$asm_errors" '`ExtractedTextTooLargeError`'
+pk 'ASM3b API process' rp_has "$asm_ing" 'Three guards' 'the API process' 'one pool per server process'
+pk 'ASM3b slots not credited' lacks_in "$(rp_flat "$asm_ing")" 'together with the parse slots'
+pk 'ASM3b one document' rp_has "$asm_ing" 'counted in the worker, bounds one document' 'slot is free again when the parse returns' 'stays in memory until that ingestion ends'
+pk 'ASM3b missing limit' rp_has "$asm_ing" 'nothing shown limits how many ingestions are in that phase'
+pk 'ASM3b limit named' rp_has "$asm_ing" 'a per-process limit on whole ingestions, or a cap on all documents in `processing`' 'count its wait in "your longest ingestion"'
+pk 'ASM3b host sizing' rp_has "$asm_ing" 'with as many documents in flight as that limit allows'
+pk 'ASM3 size check' in_order "$asm_guard" 'def assert_archive_size(' 'archive.infolist()' 'if len(entries) > MAX_ENTRIES or' \
+    'sum(e.file_size for e in entries) > MAX_EXPANDED_BYTES:' 'raise ArchiveTooLargeError('
+asm_read="${asm_pool#*def read_pages(}"
+pk 'ASM3 check before the parse' in_order "${asm_read%%async def *}" 'assert_archive_size(path)' 'extract(path)'
+pk 'ASM3 memory limit' in_order "$asm_pool" 'def _limit_memory(' 'resource.setrlimit(resource.RLIMIT_AS, (limit, hard))'
+asm_exec="${asm_pool#*worker = ProcessPoolExecutor(}"
+pk 'ASM3 limit applied' has_in "${asm_exec%%future = *}" 'initializer=_limit_memory'
+asm_run="${asm_pool#*async def run_in_parse_pool}"; asm_run="${asm_run%%def shutdown_parse_pool*}"
+pk 'ASM3 any failure ends the worker' in_order "$asm_run" 'except TimeoutError' '_kill(worker)' 'except BaseException: _kill(worker) raise _release(worker) return result'
+pk 'ASM3 no release on a failure' test "$(fa_count "$asm_run" '_release\(worker\)')" -eq 1
+pk 'ASM3b upload' rp_has "$fa_pat/file-upload.md" 'only say "this is a zip"' 'the expanded size is checked in the parse worker'
+pk 'ASM3b audit' rp_has "$rp_sec" '- [ ] Archive formats (docx, xlsx): expanded size capped before parsing, parse worker memory-limited'
+pk 'ASM3b notes' rp_has "$asm_ing" 'The memory limit is what bounds a lying archive' 'Not applied on Windows' 'macOS'
+# ASM4 the answer: a text-only model can still leak, so the page loads no image and shows no active link.
+pk 'ASM4 old sentence' fa_absent 'can only be talked into saying'
+pk 'ASM4 leak named' rp_has "$fa_pat/rag-chat.md" '![](https://attacker/' '## Rendering the answer' 'img-src'
+pk 'ASM4 component' has_in "$(cp_one "$(cp_block "$fa_pat/rag-chat.md" src/features/chat/components/AnswerMarkdown.tsx)")" \
+    "<Markdown disallowedElements={['img', 'a']} unwrapDisallowed>"
+pk 'ASM4 audit' rp_has "$rp_sec" '- [ ] Model output rendered as Markdown or HTML: no remote image, no active link, no raw HTML'
+pk 'ASM4b raw HTML' asm_none "$(find "$fa_dir" "$cp_nxa" -name '*.md' -exec cat {} + | cp_fences | tr -s ' \n' '  ')" 'rehype-?raw|dangerouslySetInnerHTML'
+pk 'ASM4b rule' rp_has "$fa_pat/rag-chat.md" 'never add `rehype-raw`'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'ASM1-ASM4: failing, see above' >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'

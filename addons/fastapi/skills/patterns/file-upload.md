@@ -217,6 +217,10 @@ format the extension promises:
 A `.pdf` that is really a zip bomb or an HTML page with a script is how a
 document viewer becomes stored XSS.
 
+For a DOCX or an XLSX the magic bytes only say "this is a zip", not how far it expands:
+the expanded size is checked in the parse worker, `patterns/rag-ingestion.md`,
+"A small file can expand to gigabytes".
+
 ### The client's filename never becomes a path
 
 `Path(raw).name` strips `../../etc/`, and the disk name is

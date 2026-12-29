@@ -67,6 +67,10 @@ COMMIT;
   none: every query answers `42501` until then, `service_role` included. One verb per
   policy for `authenticated`, nothing for `anon` unless the spec says public. The
   template's last checks list what each role holds.
+- **Privilege columns and membership tables.** RLS filters rows, not columns. Privilege columns
+  (`role`, `plan`): no table-wide INSERT or UPDATE for `authenticated`, column grants instead.
+  Membership tables (`team_members`): read-only for the client, the server writes. Both shapes:
+  `.claude/skills/patterns/rls.md`.
 - **Index every column a policy predicate touches**, in the same migration.
 - **`CREATE INDEX CONCURRENTLY` cannot run in a migration.** It cannot run
   inside a transaction block, and the CLI (v2.92.1+) wraps each migration in a

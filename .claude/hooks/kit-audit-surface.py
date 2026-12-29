@@ -47,9 +47,13 @@ IO_TRIGGERS = (
     "window.open(", "location.href =", "location.assign(",
     'type="file"', "FormData", "FileReader", "UploadFile", "multipart",
     "webhook", "callback", ".passthrough(", "z.any(", "z.unknown(",
+    "import zipfile", "from zipfile", "ZipFile(", "import tarfile", "from tarfile", "tarfile.open(",
+    "unpack_archive(", "assert_archive_size", "run_in_parse_pool", "ProcessPoolExecutor(", "setrlimit(",
 )
 IO_PATTERN = re.compile(r"(?:href|src)=\{(?!\s*[\"'`])")
+MARKDOWN = re.compile(r"react-markdown|<(?:React)?Markdown\b")
 PATH_WORDS = ("webhook", "callback")
+PARSING_GUARD_FILES = ("archive_guard.py", "parse_pool.py")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 NEXT_MARKER = Path(".claude/skills/patterns/NEXTJS-ADDON.md")
 NEXT_ROUTE = re.compile(r"(?:^|/)src/app/(?:.+/)?route\.(?:ts|tsx|js|jsx)$")
@@ -223,7 +227,7 @@ def io_reason(path: str, number: int, text: str, rel: str) -> str | None:
     for trigger in IO_TRIGGERS:
         if trigger in text:
             return f"`{trigger}` at {path}:{number}"
-    match = IO_PATTERN.search(text)
+    match = IO_PATTERN.search(text) or MARKDOWN.search(text)
     if match:
         return f"`{match.group(0)}` at {path}:{number}"
     if "z.object(" in text and boundary_schema(rel):
@@ -288,6 +292,8 @@ def select(base: str) -> dict[str, object]:
         word = next((w for w in PATH_WORDS if w in path), None)
         if word:
             reasons.setdefault("input-output", f"`{word}` in the path {path}")
+        if PurePosixPath(path).name in PARSING_GUARD_FILES:
+            reasons.setdefault("input-output", f"parsing guard changed: {path}")
         lines_of: list[str] | None = None
         for number, text in added.get(path, []):
             if text.strip().startswith(COMMENT_PREFIXES):

@@ -1,0 +1,7 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {"id": "S7", "severity": "Minor", "dimension": "security", "class": "security", "path": "addons/fastapi/skills/patterns/rag-ingestion.md", "line": 418, "problem": "'a cap on all documents in processing' is offered without its side effects: rows that will never finish count toward it, and one tenant can fill it for everybody", "scenario": "the server is killed with N ingestions running: every upload is refused until the manual recovery (read, not run)", "regression": false, "status": "new", "closure": "the bullet pairs that cap with a per-tenant one and leaves out rows older than the longest ingestion, or keeps only the per-process limit"}
+  ]
+}

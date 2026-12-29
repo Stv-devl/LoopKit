@@ -25,6 +25,8 @@ sources:
   - https://supabase.com/docs/guides/database/extensions/pg_net.md
   - https://supabase.com/docs/guides/realtime/settings
   - https://raw.githubusercontent.com/supabase/realtime/main/lib/realtime_web/channels/realtime_channel.ex
+  - https://supabase.com/docs/guides/database/postgres/column-level-security.md
+  - https://www.postgresql.org/docs/current/sql-revoke.html
 ---
 
 ## SDK shapes (behind `addons/supabase/skills/patterns/`)
@@ -192,6 +194,34 @@ version changes.
 - Supabase Postgres 17.6, pg_net 0.20.4: the extension grants all rights on its
   `net` tables to `PUBLIC`, and `postgres` cannot revoke them.
 
+## Column grants: does REVOKE UPDATE (col) work under a table-wide grant? (checked 2026-12-28)
+
+- **No effect.** "If a role has been granted privileges on a table, then revoking
+  the same privileges from individual columns will have no effect" (sql-revoke).
+  Revoking at table level also revokes the matching column privileges.
+- Shape to use (column-level-security page):
+
+```sql
+revoke update on table public.posts from authenticated;
+grant update (title, content) on table public.posts to authenticated;
+```
+
+- The same page's full example then revokes `update (title)`, a column-level
+  revoke of a column-level grant.
+- Supabase's position: "We do not recommend using column-level privileges for
+  most users"; it suggests RLS plus a dedicated table for user roles.
+- Stated limits: a restricted role cannot use `*` on the affected table; insert,
+  update, delete and `select *` fail when column privileges block them. Upsert is
+  not mentioned.
+- Upsert: `DO UPDATE` needs `UPDATE` only on the columns it assigns, plus
+  `SELECT` on the columns it reads, conflict target included (search summary of
+  sql-insert).
+- Inferred: an `UPDATE`-only restriction leaves `select *` working; a table-wide
+  `INSERT` grant still lets the client set the column at insert time, so a client
+  insert path needs `revoke insert` then `grant insert (cols)` too; a column
+  added later is not updatable until granted; a PostgREST upsert whose payload
+  includes a non-granted column should be refused.
+
 ## Not found
 
 - Exact gateway response to a request with no credentials, on a page opened.
@@ -208,3 +238,4 @@ version changes.
 - Gateway source for `verify_jwt` (the CLI `functions/serve/templates/main.ts`
   path tried returned 404).
 - pg_cron's own definition of `succeeded` (README path tried returned 404).
+- Anything from Supabase on upsert under column grants.

@@ -76,6 +76,35 @@ Postgres must read a row before it can modify it. With no SELECT policy, an
 UPDATE silently affects **0 rows** — no error, no change, and a client that
 reports success.
 
+## RLS filters rows, not columns
+
+An "update own row" policy lets the user change **every column their grant covers**:
+with a table-wide `UPDATE`, they set their own `role` to `admin`. Revoke everything,
+then grant the columns they may write. A column `REVOKE` under a table-wide grant does
+nothing: Postgres keeps the wider one, without a word.
+
+```sql
+-- INSERT too: a table-wide INSERT lets a client choose its own role.
+REVOKE ALL ON public.users FROM anon, authenticated;
+GRANT SELECT ON public.users TO authenticated;
+GRANT UPDATE (full_name, avatar_url) ON public.users TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.users TO service_role;
+```
+
+- **Never this block alone.** It goes with RLS and the own-row SELECT and UPDATE
+  policies, in the same migration: without them it opens every profile to every
+  signed-in user.
+- It also closes DELETE for the user, and any `anon` read of a public profile. Grant
+  those back on purpose if the product needs them.
+- **The server creates the profile row**, or a signup trigger, which never copies a
+  privilege column from `raw_user_meta_data`: the caller fills that object at sign-up,
+  and the trigger does not run as `authenticated`, so no grant stops it.
+- A column added later is closed to writes only: the table-wide `SELECT` makes it readable
+  at once on the user's own row. One they must not read takes a column-level `SELECT` grant
+  in place of that one, or another table.
+- Same rule for `plan`, `credits`, `team_id`: any column that decides a right. With many
+  of them, or several roles, Supabase advises a separate roles table instead.
+
 ## Indexes are part of the policy
 
 A policy predicate on an unindexed column scans the table on every request.
@@ -142,6 +171,80 @@ CREATE INDEX IF NOT EXISTS idx_team_members_user_team ON public.team_members (us
 --   USING (team_id IN (SELECT private.my_team_ids()))
 ```
 
+### Who writes `team_members`
+
+Every policy above trusts this table, so a client that can write it chooses its teams.
+**The client reads, the server writes.**
+
+```sql
+CREATE TABLE IF NOT EXISTS public.team_members (
+  team_id UUID NOT NULL REFERENCES public.teams(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'member',
+  PRIMARY KEY (team_id, user_id)
+);
+-- The policy below filters on user_id, which the primary key does not serve.
+CREATE INDEX IF NOT EXISTS idx_team_members_user_team ON public.team_members (user_id, team_id);
+ALTER TABLE public.team_members ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.team_members FROM anon, authenticated;
+GRANT SELECT ON public.team_members TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.team_members TO service_role;
+CREATE POLICY "team_members_select_own"
+  ON public.team_members FOR SELECT
+  TO authenticated
+  USING ((select auth.uid()) = user_id);
+
+-- Server only: RLS on, no policy, nothing for the client.
+CREATE TABLE IF NOT EXISTS public.team_invitations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  team_id UUID NOT NULL REFERENCES public.teams(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,                 -- lowercased
+  token_hash TEXT NOT NULL UNIQUE,     -- never the token itself
+  expires_at TIMESTAMPTZ NOT NULL,
+  accepted_at TIMESTAMPTZ
+);
+ALTER TABLE public.team_invitations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.team_invitations FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.team_invitations TO service_role;
+
+CREATE OR REPLACE FUNCTION public.accept_team_invitation(p_token_hash TEXT, p_user_id UUID, p_email TEXT)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE v_team UUID;
+BEGIN
+  UPDATE public.team_invitations SET accepted_at = now()
+  WHERE token_hash = p_token_hash AND email = lower(p_email)
+    AND accepted_at IS NULL AND expires_at > now()
+  RETURNING team_id INTO v_team;
+  IF v_team IS NULL THEN RETURN NULL; END IF;    -- unknown, used, expired, or another address
+  INSERT INTO public.team_members (team_id, user_id) VALUES (v_team, p_user_id)
+  ON CONFLICT DO NOTHING;                         -- an existing member keeps their role
+  RETURN v_team;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.accept_team_invitation(TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.accept_team_invitation(TEXT, UUID, TEXT) TO service_role;
+```
+
+- **The edge function decides who is joining.** It authenticates the user
+  (`patterns/edge-function-auth.md`), takes the id and the email from the verified user,
+  never from the body, and refuses when `user.email_confirmed_at` is empty (never read
+  `user_metadata` for this: the user can edit it). Then it calls the function.
+- **Creating an invitation, changing a role, removing a member** go the same way, after
+  the server has read that the caller is an admin of **that** team. `service_role`
+  bypasses RLS: this check is the only one.
+- **Removing a member also deletes that person's pending invitations to that team**, in
+  the same transaction: the invitations first, then the member. One left behind lets
+  them join again.
+- The primary key also serves `is_team_member`.
+- **On a table that already exists, the CREATE does nothing.** Check that
+  `(team_id, user_id)` is unique there, or add it in its own migration, before relying
+  on `ON CONFLICT`. The REVOKE and the grants apply either way; so do policies already
+  there: drop the ones that let a client write.
+
 ### The grant is not optional
 
 **A policy expression runs with the privileges of the caller, not the table
@@ -201,6 +304,7 @@ unexposed schema.
 | `TO authenticated` alone | Authentication without authorization. Every logged-in user reads every row (BOLA/IDOR). It needs an ownership predicate in `USING`. |
 | A claim read from `user_metadata` | User-editable. Authorization claims live in `app_metadata`. |
 | A `.eq('user_id', userId)` in the gateway | Runs client-side. Useful for correctness, worthless as a barrier. |
+| `auth.uid() = user_id` on INSERT into a membership table | It proves who joins, not that they were invited. See "Who writes `team_members`". |
 | Deleting the user | Does **not** invalidate their existing access tokens. Revoke sessions. |
 
 ## Testing policies
@@ -235,6 +339,8 @@ supabase db advisors            # CLI v2.81.3+, else MCP get_advisors
 
 - [ ] RLS enabled on every table in an exposed schema
 - [ ] Grants per role and per verb, `service_role` included, nothing to `anon` by default
+- [ ] Privilege columns: no table-wide INSERT or UPDATE for `authenticated`, granted column by column
+- [ ] Membership tables: read-only for the client, written by the server after its own check
 - [ ] At least one policy per operation the client actually performs
 - [ ] `TO authenticated` (or the right role) on every policy
 - [ ] `auth.uid()` wrapped in `(select …)`
