@@ -1537,8 +1537,8 @@ def check_rules_loaded() -> list[Finding]:
 def check_rules_budget() -> list[Finding]:
     """Every loaded file declares a line budget, and stays under it.
 
-    These files are re-read in full by every session AND by every subagent, so a
-    paragraph added here is a paragraph multiplied by the fan-out of the loop.
+    These files are re-read in full by every session AND by every subagent that is
+    not marked `omitClaudeMd`, so a paragraph added here is a paragraph multiplied by the fan-out of the loop.
     Nothing else in the kit measures the one cost that is paid unconditionally.
     Passing a budget is a decision: raise the number in the same commit and say
     what it bought. A file with no budget line is the same gap as an agent with
@@ -1576,7 +1576,7 @@ def check_rules_budget() -> list[Finding]:
     findings.append(Finding("rules-budget", OK,
                             f"session floor: {total} lines / {chars} chars loaded "
                             f"unconditionally (~{chars // 4 // 100 * 100} tokens per session "
-                            f"and per subagent), {budgeted} file(s) budgeted"))
+                            f"and per subagent that loads them), {budgeted} file(s) budgeted"))
     return findings
 
 

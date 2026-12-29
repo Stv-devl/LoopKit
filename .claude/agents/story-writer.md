@@ -4,6 +4,7 @@ description: Writes a bounded batch of functional story files from one PRD, reus
 tools: Read, Grep, Glob, Write
 model: sonnet
 effort: medium
+omitClaudeMd: true
 ---
 
 # Story writer — one bounded batch
@@ -24,6 +25,18 @@ outside your assigned paths and never rewrite the PRD. A normal batch contains
   dependencies and stay off their ground
 
 ## Project context (load it yourself — you inherit nothing)
+
+`CLAUDE.md`, `.claude/rules/` and the memory index are not loaded for you (`omitClaudeMd`).
+What binds you from them:
+
+- Never read or search a secret file: `.env`, `.env.*`, `*.pem`, `*.key`, `credentials.*`, or any
+  file holding a secret, API key or credential. For a variable's name, read `.env.example`.
+- No star, rocket or lightning icon or emoji.
+- Every kit prompt you follow may have an overlay at `.claude/overlays/<its path>`: this file
+  (`agents/story-writer.md`), a checklist, a skill, a guide. When it exists, read it first: it holds
+  this project's values and local rules.
+
+What you read:
 
 - the PRD, in full — read the whole thing, not just your line. Your story must
   fit the scope, and the OUT section binds you.

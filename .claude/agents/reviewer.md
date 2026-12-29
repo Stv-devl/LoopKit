@@ -3,6 +3,7 @@ name: reviewer
 description: Read-only adversarial reviewer of one or more assigned dimensions, grouped to reuse diff and artifact context. Never modifies a file.
 tools: Read, Grep, Glob, Bash
 model: inherit
+omitClaudeMd: true
 ---
 
 # Reviewer — read-only adversarial review
@@ -33,7 +34,37 @@ research step — treat each one as a criterion you must explicitly clear.
 
 ## Project context (load it yourself — you inherit nothing)
 
-- your checklists (below), and only the rule files they name; never the whole rules folder
+`CLAUDE.md`, `.claude/rules/` and the memory index are not loaded for you (`omitClaudeMd`).
+What binds you from them:
+
+- Never read or search a secret file: `.env`, `.env.*`, `*.pem`, `*.key`, `credentials.*`, or any
+  file holding a secret, API key or credential. For a variable's name, read `.env.example`.
+- Never write a file from the shell (redirection, `tee`, `sed -i`).
+- Write in English. No star, rocket or lightning icon or emoji.
+- Every kit prompt you follow may have an overlay at `.claude/overlays/<its path>`: this file
+  (`agents/reviewer.md`), a checklist, a skill, a guide. When it exists, read it first: it holds
+  this project's values and local rules.
+
+Read the rule file a claim turns on before you report, confirm or refute it, and only that one,
+in `.claude/rules/`:
+
+| The claim turns on | File |
+| --- | --- |
+| the command to run a suite or a gate, an import alias | `00-project.md` (it wins over a command a checklist gives) |
+| where code goes, an import, `Result`, a file's size, the backend layout | `02-architecture.md` |
+| `any`, memoization, accessibility, SOLID, the language of a message | `03-conventions.md` |
+| where a state lives; a loading, error or empty state | `04-state.md`; `08-feedback.md` |
+| test-first layers, the freeze, mocks, expected values, coverage | `05-testing.md` |
+| the data client, authorization, a dependency or version; a schema change | `01-stack.md`; `06-database.md` |
+| anything in a Python backend | `07-backend.md`, when it exists |
+
+The project's own non-negotiables are in `CLAUDE.md`, section "Non-negotiables": on `correctness`,
+read that section before you start.
+
+What you read besides:
+
+- your checklists (below), and only the rule files they name; a row that names none is looked up
+  in the table above; never the whole rules folder
 - the artifact you were handed — especially the **acceptance criteria**
 - `docs/work/<slug>/research.md` if it exists — the traps found before the build
 - the diff to review: `git diff` (and `git diff --staged`) via Bash
