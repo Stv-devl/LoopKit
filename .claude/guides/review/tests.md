@@ -79,6 +79,13 @@ Read by a `reviewer` assigned `tests` (`.claude/agents/reviewer.md`). On a diff 
       - in auto mode, an unfrozen case with no matching `unfreeze` verdict in the
         record's ledger, one whose diff does not hash to its verdict's title, or a `refuse`d case changed
         → **Critical**.
+      An assertion
+      that migrated toward what the code happens to do is a **Major**, even with the
+      suite green.
+- [ ] A case **added** beyond the plan is the one legitimate divergence — the test
+      list stays alive. It is still reported, in one line each, so the gate says what
+      grew: unexplained, it is a **Minor**; explained by a behaviour the plan missed,
+      it is a good sign and gets named as such.
 - [ ] A **snapshot** (`toMatchSnapshot` / `toMatchInlineSnapshot`) inside one of
       the three frozen files: **Major**. It is the only assertion that rewrites
       itself — `vitest -u` edits it in place, the runner is the writer, and no

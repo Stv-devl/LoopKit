@@ -152,23 +152,11 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    never attempted. Persist the final two scores under `## Plan critic` in the
    plan. After each pass, rewrite the handoff state line (`/loop:orchestrate`,
    "Automatic checkpoints"); after the gate of step 7 too.
-7. **TEST PLAN GATE — stop and ask the user** (`moi`). **In `auto`**
-   (`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto`; `blocked` → stop, `/loop:orchestrate`
-   Phase 0 step 2) nobody is asked: one fresh
-   `arbiter` takes the whole gate — the test plan against the spec's Acceptance criteria
-   and Business logic, the expected values' sources and the order, the open questions
-   with their proposed answers, and `Plan critic, open`. Before it, one fresh `arbiter` per `Hors vue :` line
-   of `## Vigilance` (plan-critic's out-of-view additions, `auto` only), each handed
-   the line, the spec's `## Pour toi` and research's `## Écarts avec la vue`: its
-   `kind: decision` verdict is `accept` (an acceptance criterion requires the
-   addition) or `refuse` (none does: the plan is rewritten inside the view before
-   the test-plan `arbiter` runs — that rewrite is this gate's first round). Its `go` or numbered corrections;
-   **2 rounds** at most (rewrite, a second fresh `arbiter`), then a blocked stop.
-   `## Gate` records `arbiter go`, never a user go: the record keeps no plan rows from it,
-   and each frozen case the plan amends needs its own `kind: frozen-case` verdict
-   (`/loop:orchestrate` Phase 4, auto mode) before its `.tdd-unfrozen` line. Each declared
-   rewrite of a test-after file (below) goes to one fresh `arbiter` per declared rewrite, its
-   verdict `kind: declared-rewrite` (`accept` or `refuse`; it never unfreezes anything). The rest of
+7. **TEST PLAN GATE — stop and ask the user** (`moi`).
+
+   **`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto` (`blocked` → stop, `/loop:orchestrate` Phase 0 step 2)** → `.claude/guides/loop/auto.md`, "Plan gate", replaces this step. Read the file in full first; already read in this session, apply it without reading it again.
+
+   The rest of
    this step is the `moi` gate. Print the `Test plan` section in
    full and wait for an explicit go.
 
@@ -190,9 +178,7 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    or `Frozen cases to amend:` then `none`. The `Permission widening:` lines come after a blank line, from the
    plan's own `Permission widening:` line under `## Files`; `loop-record.py` reads only the lines above it. When
    that block is not `none`, the same call carries a second question, header `Widening`, options `go` / `refuse`,
-   never pre-filled; its answer is recorded in `## Gate` as `widening <entry> → go|refuse`. In `auto`, a widening
-   is never the arbiter's: one listed in the Contract gate's `Kit release` text is covered by that go;
-   one not listed there asks the user once in moi after a `Kit release` go, and is a blocked stop without one. A row is a frozen case this plan
+   never pre-filled; its answer is recorded in `## Gate` as `widening <entry> → go|refuse`. A row is a frozen case this plan
    corrects; print first its old line, its new title and the reason, so the user
    reads the title the hash stands for, then compute the digest with
    `.claude/scripts/case-hash.sh '<new case title>'` (single quotes; a title holding
@@ -200,12 +186,7 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    each row's `.tdd-unfrozen` line is written with no second ask, and an `amended`
    line goes to `## Gate`.
 
-   A plan that rewrites existing cases of a test-after file (one the freeze does not cover,
-   hooks and components) lists each one in the same `Frozen cases to amend:` block, so the PR's
-   guarded block does not report it as an undeclared rewrite. The id is the case id (`U2`) or,
-   in a Python file where several `def test_` share an id, the full function name the guarded
-   block reports (`test_s27_ac5_a`); the hash is that of the new title.
-   Such a row writes no `.tdd-unfrozen` line: the file is not frozen.
+   **The plan rewrites an existing case of a test-after file** → `.claude/guides/loop/frozen-cases.md`, "Declared rewrites", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
 
    **The user's view comes first.** The question prints `## Pour toi` verbatim after the parsed block and a blank line,
    above everything else it prints (contract, open questions, test plan): the

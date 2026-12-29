@@ -1,0 +1,123 @@
+{
+  "mode": "review",
+  "round": 1,
+  "findings": [
+    {
+      "id": "F2",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/commands/loop/orchestrate.md",
+      "line": 136,
+      "problem": "the closing pointer's condition is a grep over two unquoted globs: under zsh an unmatched glob aborts the command, so with no worktree it prints no path",
+      "scenario": "zsh, no .claude/worktrees/, one main-tree handoff at phase: awaiting-merge whose PR is merged: the condition reads false, closing.md is not opened, the merged pass is never closed",
+      "regression": true,
+      "status": "new",
+      "closure": "the condition of Phase 0 step 0 no longer depends on the shell expanding a glob that may match nothing: with one main-tree handoff at awaiting-merge and no worktree it prints that path under bash and zsh, and LL1 row 6 pins the new form"
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/commands/loop/ship.md",
+      "line": 197,
+      "problem": "E3 no longer says to hand <base> to the github agent on a pass without screenshots",
+      "scenario": "a pass with no valid loop record leaves the agent only the <recorded base> placeholder of item 3",
+      "regression": true,
+      "status": "new",
+      "closure": "step 4 names <base> among what the agent receives on every pass"
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/commands/loop/ship.md",
+      "line": 253,
+      "problem": "the no-remote pointer replaces items 1 and 2, which the file no longer shows; small.md cites 4bis.1 and 4bis.2",
+      "scenario": "a small ticket with no remote needs both guides to resolve 4bis.1 and 4bis.2",
+      "regression": true,
+      "status": "new",
+      "closure": "the pointer says it holds items 1 and 2"
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/guides/loop/frozen-cases.md",
+      "line": 8,
+      "problem": "the section opens on 'Any other correction' with no antecedent in the guide",
+      "scenario": "read alone, 'other' refers to the gate-row sentence that stayed in orchestrate.md",
+      "regression": true,
+      "status": "new",
+      "closure": "the opening names what it is other than"
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/commands/loop/orchestrate.md",
+      "line": 54,
+      "problem": "'already read in this session' stays true after an automatic compaction dropped the guide's text",
+      "scenario": "a long auto pass is compacted between research and ship: auto.md is not read again before the blocked-stop rules are needed",
+      "regression": true,
+      "status": "new",
+      "closure": "the pointer ending says 'still in your context' or equivalent"
+    },
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 4825,
+      "problem": "LL1 rows 6, 9 before the commit and 15 (twice) do not pin their effect",
+      "scenario": "row 6 changed from 'adds to' to 'replaces' leaves LL1 green",
+      "regression": false,
+      "status": "new",
+      "closure": "each LL1 row holds an effect needle"
+    },
+    {
+      "id": "F8",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 4868,
+      "problem": "the two sentences moved to guides/review/tests.md have no LL3 case",
+      "scenario": "deleting them from that file, their only copy, leaves every suite green",
+      "regression": false,
+      "status": "new",
+      "closure": "a case reads both sentences in guides/review/tests.md"
+    },
+    {
+      "id": "F9",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "maintainability",
+      "path": ".claude/hooks/test-workflow-contracts.sh",
+      "line": 2113,
+      "problem": "the PK33 and PK35 labels lost the space before the file name",
+      "scenario": "a failure prints PK33fork.md",
+      "regression": true,
+      "status": "new",
+      "closure": "both labels have their space back"
+    },
+    {
+      "id": "F10",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": ".claude/guides/loop/closing.md",
+      "line": 45,
+      "problem": "doubts already in the Base: nobody writes phase: shipped after a local merge with no worktree; --clear is asked by the closing check and by the clean-up; --mode is said 'before step 0' inside step 2; no source for the user's view of a story in auto; contract attempt on a plan.md that does not exist yet; kit-local hand-over readable as before or after the merge",
+      "scenario": "two cold readers listed them on the Base texts and on the new ones",
+      "regression": false,
+      "status": "new",
+      "closure": "each one is settled in its own pass"
+    }
+  ]
+}

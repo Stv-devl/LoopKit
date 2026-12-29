@@ -812,6 +812,14 @@ mkdir -p "$KP"
 "$KIT/install.sh" "$KP" --no-ci >/dev/null 2>&1
 [[ ! -e "$KP/.claude/recipes" ]] || { echo 'KD23: the install created .claude/recipes' >&2; exit 1; }
 kd_doc="$(python3 "$KP/.claude/hooks/kit-doctor.py")" && grep -Fq 'No divergence.' <<<"$kd_doc" || { echo 'KD23: a fresh install diverges' >&2; exit 1; }
+# LL10 (lean-loop-prompts) on that clean install, each guides/loop/ file a prompt names is reported once it is gone.
+for ll_g in auto small fork closing no-remote ui-review frozen-cases codex; do
+    mv "$KP/.claude/guides/loop/$ll_g.md" "$SCRATCH/ll10.md"
+    kd_doc="$(python3 "$KP/.claude/hooks/kit-doctor.py" || true)"
+    kd_blk="$(grep -A12 -E 'MISSING +shipped-paths' <<<"$kd_doc" || true)"
+    grep -Fq "guides/loop/$ll_g.md" <<<"$kd_blk" || { echo "LL10: a missing guides/loop/$ll_g.md is not reported" >&2; exit 1; }
+    mv "$SCRATCH/ll10.md" "$KP/.claude/guides/loop/$ll_g.md"
+done
 # KD27 (auto-mode) arbiter.md, `model: inherit`, no `effort:`, named in the inherit row: no agent finding
 # on the kit source; the same agent with `effort: high` → an agent-efforts finding naming it.
 for k in agent-models agent-efforts agent-refs; do

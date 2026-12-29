@@ -1925,4 +1925,32 @@ done
 SR18_OUT="$("$ROOT/install.sh" "$SR16/core" --no-ci 2>&1)" || fail_in 'SR18: the update failed'
 if grep -Eq '09-icons|règle retirée' <<<"$SR18_OUT"; then fail_in 'SR18: a retired rule is announced for nothing'; fi
 
+# LL8-LL9 (lean-loop-prompts): the eight files of guides/loop/ reach a project with the four prompts that name them.
+ll_guides=(auto small fork closing no-remote ui-review frozen-cases codex)
+ll_delivered() { # <case> <project>: each guide and prompt is the kit's, and the manifest lists it
+    local f
+    for f in "${ll_guides[@]/#/guides/loop/}" commands/loop/{orchestrate,plan,review,ship}; do
+        cmp -s "$2/.claude/$f.md" "$ROOT/.claude/$f.md" || fail_in "$1: .claude/$f.md is missing or not the kit's"
+        grep -Fxq ".claude/$f.md" "$2/.claude/kit-manifest" || fail_in "$1: .claude/$f.md is not in the manifest"
+    done
+}
+# LL8 a fresh install of each profile (the five of SR16).
+for sr_p in core react-ts fastapi supabase nextjs; do ll_delivered "LL8 $sr_p" "$SR16/$sr_p"; done
+# LL9 a project installed from the last kit without them receives them on update, and keeps its filled ship overlay.
+LL_BASE=768357c656b157cb597db62a9251ce16aeb169ab
+if git -C "$ROOT" cat-file -e "$LL_BASE:install.sh" 2>/dev/null; then
+    LL9="$SCRATCH/ll9"
+    mkdir -p "$SCRATCH/ll9-kit" "$LL9"
+    git -C "$ROOT" archive "$LL_BASE" | tar -x -C "$SCRATCH/ll9-kit"
+    "$SCRATCH/ll9-kit/install.sh" "$LL9" --no-ci >/dev/null 2>&1 || fail_in 'LL9: the install from the Base failed'
+    [[ ! -e "$LL9/.claude/guides/loop" ]] || fail_in 'LL9: the Base already ships guides/loop/'
+    printf '## extra-gates\npnpm test:ll9\n' >"$LL9/.claude/overlays/commands/loop/ship.md"
+    "$ROOT/install.sh" "$LL9" --no-ci >/dev/null 2>&1 || fail_in 'LL9: the update failed'
+    ll_delivered LL9 "$LL9"
+    [[ "$(cat "$LL9/.claude/overlays/commands/loop/ship.md")" == $'## extra-gates\npnpm test:ll9' ]] \
+        || fail_in 'LL9: the filled ship overlay changed'
+else
+    echo 'SKIP LL9: 768357c absent'
+fi
+
 echo 'install fixtures: green.'

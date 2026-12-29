@@ -180,6 +180,8 @@ Announce what needs deploying and **ask** before running it.
 
 ### 4. Commit
 
+**The plan header says `Pipeline: small`** → `.claude/guides/loop/small.md`, "Ship", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+
 First remove the applied `.tdd-unfrozen` entries in one Edit (delete the lines
 or comment them out with the bare `# ` prefix of the exact line, nothing else: an annotated
 `#` line is denied; that Edit narrows the freeze and does not ask). Then
@@ -192,12 +194,11 @@ branch, `git switch -c feat/<slug>` first. The pass's own push and PR follow
 go-ahead — that gate belongs to the agent, don't bypass it. Nothing leaves the
 machine without its `amended` lines: the PR body carries each with its test hunk.
 
-Also hand the agent the `Screenshots run:` dir from `## Gate` (or `none`) and
-`<base>`. The order, when a PR is opened: (a) the agent commits; (b) on a PR with
-a recorded run, the agent runs Publish steps 1-5 (`github.md`, "PR screenshots on
-`pr-assets`") and returns the `section` text; (c) the main thread then writes
-`docs/work/<slug>/pr-body.md` with Write, `Screenshots` block included; (d) the
-agent is called again to run `gh pr create ... --body-file`.
+The order, when a PR is opened: the agent commits and pushes; the main thread writes
+`docs/work/<slug>/pr-body.md` with Write; the agent is called again to run
+`gh pr create … --body-file`.
+
+**`plan.md`'s `## Gate` holds a `Screenshots run:` line** → `.claude/guides/loop/ui-review.md`, "Ship", adds to what follows here, and its order replaces the one above. Read the file in full first; already read in this session, apply it without reading it again.
 
 ### 4bis. Integrate
 
@@ -208,7 +209,11 @@ Every loop pass ends on a branch, worktree or not — so this step always applie
 #### 4bis-PR (a remote exists)
 
 Nothing is replayed or merged locally and nothing is force-pushed: the server
-merges. Via the `github` agent, in this order:
+merges.
+
+**`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto` or `blocked`** → `.claude/guides/loop/auto.md`, "Ship", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+
+Via the `github` agent, in this order:
 
 1. `git push -u origin <branch>` — the pass's `feat/<slug>`.
 2. The main thread writes `docs/work/<slug>/pr-body.md` with Write, on `github.md`'s
@@ -229,15 +234,8 @@ merges. Via the `github` agent, in this order:
    verbatim, never indented — the git hook recomputes it and denies `gh pr create` unless the body holds
    it byte for byte.
 3. `gh pr create --repo <owner/repo> --base <recorded base> --head <branch> --title "<title>" --body-file docs/work/<slug>/pr-body.md`.
-4. After `gh pr create` returns its URL, and only when a `Screenshots run:` is recorded in `plan.md`'s
-   `## Gate`: the main thread runs `python3 .claude/hooks/kit-pr-assets.py prune-local --slug <slug> --keep <the
-   plan's Screenshots run: dir>`, alone in its own Bash call. It deletes the PNGs of the slug's older
-   run dirs under `.pr-shots/<slug>/` and their emptied dirs, keeps the shipped run, and refuses a
-   `--keep` that is not a run dir of that slug (exit 2: report it, delete nothing by hand).
 
-In `auto`, a red gate after its fix budget, or any other blocked-stop cause
-(`/loop:orchestrate`, "Validation mode"), ends here: a blocked stop pushes nothing and
-opens no PR; the commits stay local and the record is kept, marked by `python3 .claude/hooks/loop-record.py --block` (`/loop:orchestrate`, "Blocked stop"). The record allow does not hold on a blocked record; the user lifts it, by the `Release` yes or by the user's own `python3 .claude/hooks/loop-record.py --release` (the pass resumes in `moi`); `--clear` deletes the record and its ledger.
+**`plan.md`'s `## Gate` holds a `Screenshots run:` line** → `.claude/guides/loop/ui-review.md`, "Ship", item 4 (the prune), adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
 
 With the tree's valid loop record (the user's plan-gate go) and the server barrier,
 and unless the record is released (then each asks), 1 and 3 run without a prompt and **without a chat confirmation**; otherwise each asks
@@ -252,46 +250,11 @@ reads the PR's `MERGED` state and `baseRefName`; `closable` runs step 5, then
 
 #### 4bis-local (no remote)
 
-Via the `github` agent:
+**`git remote get-url origin` fails** → `.claude/guides/loop/no-remote.md`, "Before the merge", replaces items 1 and 2 only: item 3 and the red-gate paragraph still apply. Read the file in full first; already read in this session, apply it without reading it again.
 
-1. Rebase `feat/<slug>` on the current base branch. If the rebase moved anything,
-   **re-run the gates** — the code that merges is not the code you tested.
-2. Present the branch, the diff summary, every `amended` frozen case of
-   `## Gate` (section 2 above) — id, old and new case line, reason, and the test hunk
-   from the diff, so the user confirms the change itself, not its description —
-   the count of lines in `docs/work/<slug>/follow-ups.md` with its path (or
-   `follow-ups: none`), no board line written from it,
-   and the exact merge command, and **wait for the go-ahead**. Merging is as gated
-   as pushing. A refused amendment first re-adds its
-   `.tdd-unfrozen` entry (`<path>  # <id>: <reason>`), then goes back to EXECUTE and `/loop:review`.
-3. After the merge, clean up. No worktree → `python3 .claude/hooks/loop-record.py --clear`, then `git branch -d feat/<slug>`, done.
-   A **kit-local** worktree (its `.claude/.kit-snapshot` exists) → from a main-tree session, never the
-   track's own: `python3 .claude/scripts/kit-track.py close <slug>` copies the track's docs back, reports kit
-   drift and removes the tree, before step 5; then the main-tree handoff → `phase: shipped` and
-   `git branch -d feat/<slug>`. The track session (it stands in the worktree) writes its handoff
-   `phase: awaiting-merge` with `pr: none`, prints the exact main-tree command
-   `python3 .claude/scripts/kit-track.py close <slug>` and stops: the closing check picks it up
-   once `feat/<slug>` is an ancestor of the main tree's HEAD. It replaces everything below; never a bare `git worktree remove`.
-   Otherwise, before any removal, check the track's `docs/`: `git -C <tree> status --porcelain -- docs/`
-   must print nothing (an untracked or modified file there never reached the merge: name each one,
-   stop, and route it through a commit on the branch); then list the
-   ignored files under `docs/work/<slug>/` (`git -C <tree> ls-files --others --ignored --exclude-standard -- docs/work/<slug>/`)
-   that the removal deletes — the handoff and `pr-body.md` are the pass's trace, the PR already
-   carries the body — so the user sees them before they go. Tracked `docs/` reach the main tree
-   only through the merge and the `--ff-only` sync, whose conflicts stop rather than overwrite.
-   Then **mind who is standing where**:
-   - the session is **inside** the worktree → `python3 .claude/hooks/loop-record.py --clear` there
-     first, then `ExitWorktree` with `keep`, then
-     `git worktree remove .claude/worktrees/<slug>`, then `git branch -d feat/<slug>`.
-     Git cannot delete the tree you are standing in, and the `github` agent has no
-     such tool: leaving it is the main thread's job.
-   - the worktree belongs to **another** track → `git worktree remove
-     .claude/worktrees/<slug>` then `git branch -d feat/<slug>`. Its record is an ignored
-     file and goes with the tree: never clear the main tree's in its place.
+3. After the merge, clean up.
 
-   The record authorised this pass only, and `--clear` deletes the record of the tree it runs
-   in: once outside, it would delete another pass's. Never `--force`, never `rm -rf` (the Bash
-   hook denies or asks on both). A refusal means uncommitted work: report it, don't override it.
+   **The branch of a pass is merged, with a remote or not** → `.claude/guides/loop/closing.md`, "Clean-up", replaces this item. Read the file in full first; already read in this session, apply it without reading it again.
 
 A red gate or a failed review means the track stays in its worktree and loops on
 the fix. It does not merge. **Not fixing it today → give the line back**: board
@@ -350,21 +313,7 @@ is the line staying `READY` below, or `BLOCKED` with its reason.
 
 ## Small-ticket integration
 
-For `Pipeline: small`, step 4 runs `small-scope.sh <name>` before the commit; a
-refusal ejects. With a remote, push `feat/small-<name>` and open its PR on the
-spec's `Base:` with `gh pr create --repo <owner/repo> --base <Base> --head feat/small-<name> --title "<title>" --body-file docs/work/small-<name>/pr-body.md`;
-both ask once (a small pass has no loop record), then print the PR URL.
-With no remote: in 4bis.1, rebase onto the spec's `Base:` branch. In 4bis.2,
-confirm `git -C <main-tree> branch --show-current` equals that Base and that no
-main-tree loop is active; otherwise print `main tree on <x>, not <base>: merge later`.
-Then merge with `git -C <main-tree> merge --ff-only feat/small-<name>`. The
-`<main-tree>` is the first worktree from `git worktree list --porcelain`; the
-merge asks through `enforce-git-workflow.sh` on main/master, through the default
-permission prompt otherwise. In 4bis.3 print, but do not run here,
-`git worktree remove .claude/worktrees/small-<name>` and `git branch -d feat/small-<name>`.
-
-Step 5 has no board line to move. Step 6 and the closing line print that cleanup,
-then `/loop:small --status` to run in the main session, then `close this terminal`.
+**The plan header says `Pipeline: small`** → `.claude/guides/loop/small.md`, "Ship", adds to what precedes. Read the file in full first; already read in this session, apply it without reading it again.
 
 ## Output
 
@@ -384,8 +333,7 @@ then `/loop:small --status` to run in the main session, then `close this termina
 ```
 
 Then end the turn with one line to the user, in their language: the feature is
-shipped. For a small ticket, print its cleanup, `/loop:small --status` to run in
-the main session, then `close this terminal`. A session that chains
+shipped. A session that chains
 features rereads every previous one at each turn; `/clear` is the user's command
 (it works from Remote Control), and after it the SessionStart hook
 `next-feature-on-clear.py` hands the fresh session the feature `go` starts.
