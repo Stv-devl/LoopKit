@@ -1,0 +1,12 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {"id": "F14", "severity": "Major", "claim": "row 3 replaces P step 7, but the auto widening sentence and the declared rewrites stay in the replaced text", "p1_class": "a", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "the auto widening sentence is an M row to auto.md 'Plan gate', its pin retargeted; auto.md 'Plan gate' points to frozen-cases.md 'Declared rewrites'; V3 has an auto plan with an unlisted widening, answered by a blocked stop", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F15", "severity": "Major", "claim": "row 11 replaces also the clean-up pointer and the red-gate paragraph of 4bis-local", "p1_class": "a", "kind": "demonstrated", "status": "new", "in_rewritten_section": true, "closure": "row 11 replaces items 1 and 2 only and LL1 checks it; V3's no-remote situation asks for the action after the merge", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F16", "severity": "Minor", "claim": "rows 2 and 8 say replaces where adds is right", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F17", "severity": "Minor", "claim": "row 18 adds at Phase 5 step 2, where Codex and the implementer are alternatives", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F18", "severity": "Minor", "claim": "the small row ends one line too early", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F19", "severity": "Minor", "claim": "the drifting-assertion half-sentence has a conditional state", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

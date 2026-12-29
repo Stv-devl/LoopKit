@@ -137,7 +137,7 @@ Il a **deux modes**, détectés automatiquement (`--new` / `--extract` pour forc
 **Validation : `moi` ou `auto`**, demandé une fois au cadrage. En `auto`, tu valides le
 contrat après la recherche (`Contract gate`), puis des agents `arbiter` tranchent chaque
 arrêt jusqu'à la PR ; tu ne fais que merger. Le tableau des arrêts par mode est dans
-`/loop:orchestrate`, « Validation mode ». Si la passe touche du code du kit (refusé en `auto`),
+`.claude/guides/loop/auto.md`. Si la passe touche du code du kit (refusé en `auto`),
 le `Contract gate` pose une 2e question, `Kit release` : ton `go` lève le premier refus une
 seule fois et la passe continue en `moi` (chaque écriture du kit demande alors un clic). Un arrêt
 bloqué se lève dans une nouvelle session : `./workflow.sh` l'ouvre sur le handoff et te pose
@@ -322,6 +322,11 @@ frontières est justifié dans `docs/RATIONALE.md` (dépôt LoopKit uniquement).
 | EXECUTE     | Inline, séquentiel, dans l'ordre du plan (les écritures sont couplées)        | le code                        |
 | `/loop:review`   | Étage 0 : passe visuelle (UI) · Étage 0bis : jeu complet en arrière-plan · Étage 1 : 5 dimensions · Étage 2 : réfutation | verdict PASS/CONCERNS/FAIL     |
 | `/loop:ship`     | Gates parallèles, commit via l'agent `github`, board à jour, feature suivante | le commit                      |
+
+**Les cas rares sont à part.** Ces prompts gardent la passe normale. Le mode `auto`, le petit
+ticket, le worktree, la clôture après un merge, l'absence de remote, l'écran à regarder, le test
+gelé à corriger et le relais Codex sont chacun dans un fichier de `.claude/guides/loop/`, lu en
+entier seulement quand le cas se présente : le prompt garde une ligne avec la condition et le chemin.
 
 **Impeccable, sur une feature UI seulement.** `designer` le charge avec
 `frontend-design` (`/loop:interface`), l'étage 0 de `/loop:review` lance son

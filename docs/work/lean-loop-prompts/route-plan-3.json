@@ -1,0 +1,8 @@
+{
+  "mode": "plan",
+  "pass": 3,
+  "findings": [
+    {"id": "F20", "severity": "Minor", "claim": "only one needle of AMC26.5c moves with P 193-195", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F21", "severity": "Minor", "claim": "no case reads the link from auto.md to frozen-cases.md", "p1_class": null, "kind": "vigilance", "status": "new", "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

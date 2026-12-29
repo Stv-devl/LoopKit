@@ -1,0 +1,8 @@
+- [correctness] .claude/commands/loop/ship.md:197 — E3 no longer says to hand <base> to the github agent on a pass without screenshots (minor)
+- [correctness] .claude/commands/loop/ship.md:253 — the no-remote pointer replaces items 1 and 2, which the file no longer shows; small.md cites 4bis.1 and 4bis.2 (minor)
+- [correctness] .claude/guides/loop/frozen-cases.md:8 — the section opens on 'Any other correction' with no antecedent in the guide (minor)
+- [correctness] .claude/commands/loop/orchestrate.md:54 — 'already read in this session' stays true after an automatic compaction dropped the guide's text (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:4825 — LL1 rows 6, 9 before the commit and 15 (twice) do not pin their effect (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:4868 — the two sentences moved to guides/review/tests.md have no LL3 case (minor)
+- [tests] .claude/hooks/test-workflow-contracts.sh:2113 — the PK33 and PK35 labels lost the space before the file name (minor)
+- [correctness] .claude/guides/loop/closing.md:45 — doubts already in the Base: nobody writes phase: shipped after a local merge with no worktree; --clear is asked by the closing check and by the clean-up; --mode is said 'before step 0' inside step 2; no source for the user's view of a story in auto; contract attempt on a plan.md that does not exist yet; kit-local hand-over readable as before or after the merge (minor)

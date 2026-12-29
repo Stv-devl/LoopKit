@@ -16,6 +16,14 @@ GITHUB_AGENT="$ROOT/.claude/agents/github.md"
 RESEARCH="$ROOT/.claude/commands/loop/research.md"
 SPIKE="$ROOT/.claude/commands/loop/spike.md"
 RECIPE="$ROOT/.claude/commands/kit/recipe.md"
+# The rare branches of the four big loop prompts (LL1-LL11, at the end of this file).
+G_AUTO="$ROOT/.claude/guides/loop/auto.md"
+G_SMALL="$ROOT/.claude/guides/loop/small.md"
+G_FORK="$ROOT/.claude/guides/loop/fork.md"
+G_CLOSING="$ROOT/.claude/guides/loop/closing.md"
+G_FROZEN="$ROOT/.claude/guides/loop/frozen-cases.md"
+G_UI="$ROOT/.claude/guides/loop/ui-review.md"
+G_LOCAL="$ROOT/.claude/guides/loop/no-remote.md"
 
 grep -Fq 'No fix is written or' "$DEBUG"
 grep -Fq 'least two candidate causes' "$DEBUG"
@@ -44,17 +52,20 @@ grep -Fq 'automatic' "$RECIPE"
 INTERFACE="$ROOT/.claude/commands/loop/interface.md"
 DESIGNER="$ROOT/.claude/agents/designer.md"
 skip_line=$(grep -nF 'Skip first' "$REVIEW" | head -1 | cut -d: -f1)
-detect_line=$(grep -nF 'pnpm dlx impeccable detect' "$REVIEW" | head -1 | cut -d: -f1)
-[ -n "$skip_line" ] && [ -n "$detect_line" ] && [ "$skip_line" -lt "$detect_line" ]
-grep -Fq 'an Impeccable failure is a gap in the gate, never clean' "$REVIEW"
-grep -Fq 'Impeccable findings bypass stage 2' "$REVIEW"
-grep -Fq 'any exit other than 0 or 2 is a gap' "$REVIEW"
-grep -Fq 'an exit 0 that scanned nothing is not' "$REVIEW"
-grep -Fq '22.18' "$REVIEW"
-if grep -Fq 'impeccable install' "$REVIEW"; then exit 1; fi
+look_line=$(grep -nF '`.claude/guides/loop/ui-review.md`, "Stage 0"' "$REVIEW" | head -1 | cut -d: -f1)
+[ -n "$skip_line" ] && [ -n "$look_line" ] && [ "$skip_line" -lt "$look_line" ]
+ui_stage0="$(sed -n '/^## Stage 0$/,/^## E2E$/p' "$G_UI")"
+grep -Fq 'pnpm dlx impeccable detect' <<<"$ui_stage0"
+grep -Fq 'an Impeccable failure is a gap in the gate, never clean' <<<"$ui_stage0"
+grep -Fq 'Impeccable findings bypass stage 2' <<<"$ui_stage0"
+grep -Fq 'any exit other than 0 or 2 is a gap' <<<"$ui_stage0"
+grep -Fq 'an exit 0 that scanned nothing is not' <<<"$ui_stage0"
+grep -Fq '22.18' <<<"$ui_stage0"
+if grep -Fq 'impeccable install' "$REVIEW" "$G_UI"; then exit 1; fi
 if grep -Fiq 'impeccable' "$ROOT/.claude/commands/loop/ship.md"; then exit 1; fi
-grep -Fq 'Impeccable is never a ship gate' "$REVIEW"
-grep -Fq 'Playwright stays the flow proof' "$REVIEW"
+if grep -Fiq 'impeccable' <<<"$(sed -n '/^## Ship$/,$p' "$G_UI")"; then exit 1; fi
+grep -Fq 'Impeccable is never a ship gate' <<<"$ui_stage0"
+grep -Fq 'Playwright stays the flow proof' <<<"$ui_stage0"
 grep -Fq 'impeccable' "$DESIGNER"
 grep -Fq 'frontend-design' "$DESIGNER"
 grep -Fq 'Impeccable, loaded by `designer`' "$INTERFACE"
@@ -923,6 +934,8 @@ sv_is PR51 2 exit
 # A section whose end anchor is missing fails instead of reading to the end of
 # the file; a section is always assigned first so `set -e` sees that failure.
 section() { awk -v s="$2" -v e="$3" '!on && index($0, s) { on = 1; print; next } on && index($0, e) { ended = 1; exit } on; END { exit !ended }' "$1"; }
+# A guide's last section has no end anchor: `last_section` fails when the heading is missing.
+last_section() { awk -v s="$2" '$0 == s { on = 1 } on; END { exit !on }' "$1"; }
 TESTS_GUIDE="$ROOT/.claude/guides/review/tests.md"
 TEST_WRITER="$ROOT/.claude/agents/test-writer.md"
 SHIP="$ROOT/.claude/commands/loop/ship.md"
@@ -941,7 +954,7 @@ pr_text "$(section "$ORCHESTRATE" '## Phase boundaries' '## Gate attempt ceiling
     'Pas de redémarrage : <raison>' 'phase restart refused: <reason>' \
     'Not supervised, `moi`' 'header `Contexte`' 'Not supervised, `auto`: never request, never stop' \
     'entered a worktree' 'the branch switch and the record check come first'
-pr_text "$(section "$ORCHESTRATE" '## Phase 1 — RESEARCH' '## Phase 2 — INTERFACE' | pr_flat)" 'orchestrate.md, Contract gate' \
+pr_text "$(section "$G_AUTO" '## Contract gate' '## Plan gate' | pr_flat)" 'guides/loop/auto.md, Contract gate' \
     'Purge automatique : lance ./workflow.sh'
 pr_text "$(section "$ORCHESTRATE" '## Phase 0 — Read & decide' '## Phase 0.5' | pr_flat)" 'orchestrate.md, Phase 0' \
     '`Token profile: unknown`' 'never `economy` in silence'
@@ -1009,7 +1022,7 @@ if grep -Fq "**s'arrête** — tu relis les critères" "$ROOT/docs/Claude_Workfl
 commit_step="$(section "$SHIP" '### 4. Commit' '### 4bis')"
 grep -Fq '`amended`' <<<"$commit_step"
 if grep -Fq '`## Gate` (step 2)' "$SHIP"; then exit 1; fi
-merge_step="$(section "$SHIP" '2. Present the branch' '3. After the merge')"
+merge_step="$(sed -n '/^2\. Present the branch/,$p' "$G_LOCAL")"
 grep -Fq '`amended`' <<<"$merge_step"
 grep -Fq 'test hunk' <<<"$merge_step"
 if grep -Fq 'otherwise ask for them here' "$SHIP"; then exit 1; fi
@@ -1052,15 +1065,21 @@ resume_rule=$(grep -nF 'is a resume' "$ORCHESTRATE" | head -1 | cut -d: -f1)
 [ "$small_pick" -lt "$ready_pick" ]
 [ "$small_pick" -lt "$resume_rule" ]
 small_branch=$(section "$ORCHESTRATE" 'Small pipeline' 'FEATURE READY check')
-for required in 'Pipeline: small' 'Entry:' 'small-plan.sh' 'one reviewer' 'one verifier' 'implementer' 'small-scope.sh'; do
+for required in 'Pipeline: small' 'Entry:'; do
   grep -Fq "$required" <<<"$small_branch"
 done
+small_guide=$(section "$G_SMALL" '## Pipeline' '## Ship')
+for required in 'small-plan.sh' 'one reviewer' 'one verifier' 'implementer' 'small-scope.sh'; do
+  grep -Fq "$required" <<<"$small_guide"
+done
 if grep -Fq 'AskUserQuestion' <<<"$small_branch"; then exit 1; fi
+if grep -Fq 'AskUserQuestion' "$G_SMALL"; then exit 1; fi
 
 grep -Fq 'small-ticket' "$WORKTREES"
 if grep -Fq 'What lives in the main tree only' "$WORKTREES"; then exit 1; fi
+small_ship="$(last_section "$G_SMALL" '## Ship')"
 for required in 'small-scope.sh' '4bis.1' '4bis.2' '4bis.3' 'merge --ff-only'; do
-  grep -Fq "$required" "$SHIP"
+  grep -Fq "$required" <<<"$small_ship"
 done
 
 small_slug=$(grep -nF -- '- entry `docs/specs/small/<name>.md`' "$RESEARCH" | head -1 | cut -d: -f1)
@@ -1068,14 +1087,14 @@ generic_slug=$(grep -nF -- '- entry `docs/specs/<x>.md`' "$RESEARCH" | head -1 |
 [ "$small_slug" -lt "$generic_slug" ]
 
 for required in 'docs/work/small-<name>/ejected' 're-enter: /loop:spec' 'S2 trigger:' 'review FAIL:' 'kit-attempts.py'; do
-  grep -Fq "$required" <<<"$small_branch"
+  grep -Fq "$required" <<<"$small_guide"
 done
-attempt_line=$(grep -F 'kit-attempts.py' <<<"$small_branch" | head -1)
+attempt_line=$(grep -F 'kit-attempts.py' <<<"$small_guide" | head -1)
 grep -Fq 'without `--board/--unit`' <<<"$attempt_line"
 for required in '--status' 'in flight' 'ejected' 'to clean'; do
   grep -Fq -- "$required" "$SMALL"
 done
-grep -Fq "plan's \`Acceptance criteria\`" "$REVIEW"
+grep -Fq "plan's \`Acceptance criteria\`" "$G_UI"
 github_small=$(section "$GITHUB_AGENT" 'For a small-ticket branch' '1. `git worktree list`')
 grep -Fq 'small-ticket' <<<"$github_small"
 grep -Fq 'merge --ff-only' <<<"$github_small"
@@ -1084,11 +1103,11 @@ grep -Fq 'Do not copy' <<<"$github_small"
 grep -Fq 'docs/work/' <<<"$github_small"
 grep -Fq 'small-ticket dirty-tree exception' "$TRACKS"
 grep -Fq 'unmerged `small-*` worktrees' "$TRACKS"
-grep -Fq 'close this terminal' "$SHIP"
-grep -Fq '/loop:small --status' "$SHIP"
-grep -Fq 'no board line to move' "$SHIP"
-grep -Fq 'Step 6 and the closing line print that cleanup' "$SHIP"
-grep -Fq 'git worktree remove .claude/worktrees/small-<name>' "$SHIP"
+grep -Fq 'close this terminal' <<<"$small_ship"
+grep -Fq '/loop:small --status' <<<"$small_ship"
+grep -Fq 'no board line to move' <<<"$small_ship"
+grep -Fq 'Step 6 and the closing line print that cleanup' <<<"$small_ship"
+grep -Fq 'git worktree remove .claude/worktrees/small-<name>' <<<"$small_ship"
 
 # W7 guard-writes: the TDD escape hatch is now a guarded write, and the deny
 # texts say so; ADAPTATION names the guarded set and the kit-repo prompts.
@@ -1109,9 +1128,9 @@ done
 # mutation audit say so, and the unattended claim is qualified; ADAPTATION names
 # the two settings files instead of a glob.
 MUTATION="$ROOT/.claude/commands/audit/mutation.md"
-grep -Fq 'the `.tdd-unfrozen` write asks the user' "$ORCHESTRATE"
+grep -Fq 'the `.tdd-unfrozen` write asks the user' "$G_FROZEN"
 grep -Fq 'the `.tdd-unfrozen` write asks the user' "$MUTATION"
-if grep -Fq 'Correcting one never stops EXECUTE — it may run unattended' "$ORCHESTRATE"; then exit 1; fi
+if grep -Fq 'Correcting one never stops EXECUTE — it may run unattended' "$ORCHESTRATE" "$G_FROZEN"; then exit 1; fi
 adapt_guard=$(section "$ADAPTATION" '## 14. Chemins gardés' '## Vérifier que le câblage tient')
 grep -Fq '`.claude/settings.json`' <<<"$adapt_guard"
 grep -Fq '`.claude/settings.local.json`' <<<"$adapt_guard"
@@ -1536,9 +1555,9 @@ grep -Fq -- '--nextjs </dev/null' "$K4_GATE" || { echo 'K4g: kit-lint.sh lints n
 fa_orch="$ROOT/.claude/commands/loop/orchestrate.md"
 grep -Fq 'kit scripts run from the project root by relative path, never behind `cd x;`' "$fa_orch"
 grep -Fq 'work artifacts are written with Write/Edit, never from the shell' "$fa_orch"
-grep -Fq 'all the entries a gate needs go in one Edit' "$fa_orch"
-grep -Fq "the chat never asks again what the hook's ask asks" "$fa_orch"
-grep -Fq '# U2, U5:' "$fa_orch"
+grep -Fq 'all the entries a gate needs go in one Edit' "$G_FROZEN"
+grep -Fq "the chat never asks again what the hook's ask asks" "$G_FROZEN"
+grep -Fq '# U2, U5:' "$G_FROZEN"
 grep -Fq 'hand the `github` agent the subject only' "$ROOT/.claude/commands/loop/ship.md"
 grep -Fq 'remove the applied `.tdd-unfrozen` entries in one Edit' "$ROOT/.claude/commands/loop/ship.md"
 grep -Fq 'a body asked by the caller goes into the PR body, never into the commit' "$ROOT/.claude/agents/github.md"
@@ -1607,9 +1626,10 @@ for pr_needle in PR_SHOTS PR_SHOTS_DIR .pr-shots/ emulateMedia PW_BASE_URL; do
     grep -Fq -- "$pr_needle" "$ROOT/.claude/skills/e2e-playwright/SKILL.md"
 done
 grep -Fq 'Screenshots:' "$ROOT/.claude/agents/e2e-tester.md"
-for pr_needle in 'kit-pr-assets.py ui --base' 'ls-files --others --exclude-standard' 'PR_SHOTS=before'; do
+for pr_needle in 'kit-pr-assets.py ui --base' 'ls-files --others --exclude-standard'; do
     grep -Fq -- "$pr_needle" "$REVIEW"
 done
+grep -Fq 'PR_SHOTS=before' "$G_UI"
 grep -Fq 'kit-pr-assets.py drop' "$SHIP"
 grep -Fq 'MERGED' "$SHIP"
 for pr_file in "$GITHUB_AGENT" "$ROOT/.claude/skills/e2e-playwright/SKILL.md" "$ROOT/.claude/agents/e2e-tester.md"; do
@@ -2050,38 +2070,53 @@ lacks_in() { ! grep -Fq -- "$2" <<<"$1"; }
 in_order() { local text="$1" rest; shift; for n in "$@"; do rest="${text#*"$n"}"; [[ "$rest" != "$text" ]] || return 1; text="$rest"; done; }
 pk_pr="$(section "$SHIP" '#### 4bis-PR' '#### 4bis-local' || true)"
 pk_local="$(section "$SHIP" '#### 4bis-local' '### 5.' || true)"
-pk_outside="$(awk '/^#### 4bis-local/{skip=1; next} /^### 5\./{skip=0} !skip' "$SHIP")"
+# What left ship.md for the guides: g_ship_moved holds every "Ship" section, g_clean the clean-up after a merge.
+g_auto_ship="$(last_section "$G_AUTO" '## Ship' || true)"
+g_ui_ship="$(last_section "$G_UI" '## Ship' || true)"
+g_small_ship="$(last_section "$G_SMALL" '## Ship' || true)"
+g_ship_moved="$g_auto_ship
+$g_ui_ship
+$g_small_ship"
+g_clean="$(last_section "$G_CLOSING" '## Clean-up' || true)"
+g_local="$(last_section "$G_LOCAL" '## Before the merge' || true)"
+for n in "$g_auto_ship" "$g_ui_ship" "$g_small_ship" "$g_clean" "$g_local"; do pk 'PK26 moved section' test -n "$n"; done
+pk_outside="$(awk '/^#### 4bis-local/{skip=1; next} /^### 5\./{skip=0} !skip' "$SHIP")
+$g_ship_moved"
 pk_push='git push -u origin <branch>'
 pk_create='gh pr create --repo <owner/repo> --base <recorded base> --head <branch> --title "<title>" --body-file docs/work/<slug>/pr-body.md'
 
 pk PK25 lacks "$GITHUB_AGENT" 'ALWAYS asks for validation before anything'
 for n in '`gh pr merge`' 'force-push' '`gh issue`' 'comment' 'explicit go-ahead'; do pk "PK25 $n" has "$GITHUB_AGENT" "$n"; done
 pk PK26 test -n "$pk_pr"
-for n in 'rebase' 'merge --ff-only' 'je pousse' '--force'; do pk "PK26 no $n" lacks_in "$pk_pr" "$n"; done
+for n in 'rebase' 'merge --ff-only' 'je pousse' '--force'; do
+    pk "PK26 no $n" lacks_in "$pk_pr" "$n"
+    pk "PK26 no $n, guides" lacks_in "$g_auto_ship$g_ui_ship" "$n"
+done
 for n in 'loop-pr-state.sh --chain' 'MERGED' 'baseRefName'; do pk "PK26 $n" has_in "$pk_pr" "$n"; done
 pk_gate="$(section "$PLAN" '7. **' '8. **' || true)"
 for n in 'AskUserQuestion' 'every pipeline' 'header `Plan gate`' 'Plan go — docs/work/<slug>/plan.md' 'Frozen cases to amend:'; do
     pk "PK27 $n" has_in "$pk_gate" "$n"
 done
-pk PK28 has "$ORCH" 'unfreeze-queue.md'
-pk PK28.2 has "$ORCH" 'stops once for the whole batch'
-pk PK28.3 lacks "$ORCH" 'confirms it at the merge'
-pk PK28.4 grep -Eq 'EnterWorktree[^.]*`path`' "$ORCH"
+pk PK28 has "$G_FROZEN" 'unfreeze-queue.md'
+pk PK28.2 has "$G_FROZEN" 'stops once for the whole batch'
+for f in "$ORCH" "$G_FROZEN"; do pk "PK28.3 $(basename "$f")" lacks "$f" 'confirms it at the merge'; done
+pk PK28.4 grep -Eq 'EnterWorktree[^.]*`path`' "$G_FORK"
 pk PK29 has "$TESTS_GUIDE" 'does not match its recorded new title'
 pk PK29.2 has "$TESTS_GUIDE" 'no row and no `amended` line'
 pk PK30 has "$ROOT/docs/Claude_Workflows.md" 'git push'
 pk PK30.2 has "$ROOT/docs/Claude_Workflows.md" 'gh pr'
 pk PK31 test -n "$pk_local"
-for n in 'Rebase' 'go-ahead' 'python3 .claude/hooks/loop-record.py --clear'; do pk "PK31 $n" has_in "$pk_local" "$n"; done
+for n in 'Rebase' 'go-ahead'; do pk "PK31 $n" has_in "$g_local" "$n"; done
+pk 'PK31 clear' has_in "$g_clean" 'python3 .claude/hooks/loop-record.py --clear'
 pk PK32 in_order "$pr_template" "${pr_order[@]}"
 pk PK32.2 has "$GITHUB_AGENT" '--body-file'
-for f in "$TRACKS" "$SMALL_CMD" "$ORCH"; do pk "PK33 $(basename "$f")" grep -Eq -- '-b feat/[^ `]+ <base>' "$f"; done
+for f in "$TRACKS" "$SMALL_CMD" "$G_FORK"; do pk "PK33$(basename "$f")" grep -Eq -- '-b feat/[^ `]+ <base>' "$f"; done
 pk PK33.2 lacks "$ROOT/.claude/agents/implementer.md" 'confirms it at the merge'
 pk PK34 lacks_in "$pk_outside" "waits for the user's explicit"
 pk PK34.2 lacks_in "$pk_outside" 'in the merge presentation (step 4bis, which every pass'
 pk PK34.3 has_in "$(section "$SHIP" '### 2. Acceptance' '### 3.' || true)" 'PR body (`Frozen cases`)'
-for f in "$ORCH" "$TRACKS"; do
-    pk "PK35 $(basename "$f")" has "$f" 'loop-pr-state.sh --chain'
+for f in "$G_CLOSING" "$TRACKS"; do
+    pk "PK35$(basename "$f")" has "$f" 'loop-pr-state.sh --chain'
     pk "PK35.2 $(basename "$f")" has "$f" 'phase: awaiting-merge'
 done
 pk PK35.3 has_in "$(section "$SHIP" '### 5. Advance' '### 6.' || true)" '`closable`'
@@ -2089,7 +2124,7 @@ pk PK36 has "$GITHUB_AGENT" "$pk_push"; pk PK36.2 has "$GITHUB_AGENT" "$pk_creat
 pk PK36.3 has_in "$pk_pr" "$pk_push"
 pk PK36.4 has_in "$pk_pr" "$pk_create"
 pk PK36.5 bash -c 'l="$(grep "gh pr create" "$1")"; ! { [[ -n "$l" ]] && grep -vq -- "--repo" <<<"$l"; }' _ "$GITHUB_AGENT"
-pk_small="$(section "$SHIP" '## Small-ticket integration' '## Output' || true)"
+pk_small="$g_small_ship"
 pk_gsmall="$(section "$GITHUB_AGENT" 'Asked to integrate' '###' || true)"
 for t in "$pk_small" "$pk_gsmall"; do
     pk PK37 has_in "$t" 'gh pr create'
@@ -2121,18 +2156,19 @@ pk LP49.4 has_in "$(lp49_ctx)" '/loop:orchestrate docs/work/cart-1.1/handoff.md'
 # PK40-PK42 (loop-to-pr review round 1): the closing check never switches an open pass away
 # (the new pass stacks), closes a merged main-tree pass from the default branch after the
 # fast-forward sync, and the local clean-up leaves a worktree with `keep` then `git worktree remove`.
-pk_close="$(section "$ORCH" '0. **Closing check**' '1. **Small pipeline**' || true)"
+pk_close="$(section "$G_CLOSING" '## Closing check' '## Clean-up' || true)"
 pk PK40.0 test -n "$pk_close"
 pk PK40 lacks_in "$pk_close" 'git switch <base>'
+pk 'PK40 prompt' lacks_in "$(section "$ORCH" '0. **Closing check**' '1. **Small pipeline**' || true)" 'git switch <base>'
 pk PK40.2 has_in "$pk_close" 'will stack on that branch'
 pk PK40.3 has_in "$pk_close" 'switch nothing'
 pk PK41 in_order "$pk_close" '`closable`' 'git switch <default branch>' 'git fetch origin' \
     'git merge --ff-only origin/<default branch>' '`/loop:ship` step 5' 'git branch -d'
 pk PK41.2 in_order "$(grep -F -A6 'closes the pass' "$TRACKS")" 'git switch <default branch>' \
     'git fetch origin' 'git merge --ff-only origin/<default branch>' '`/loop:ship` step 5' 'git branch -d'
-pk PK42 has_in "$pk_local" 'ExitWorktree` with `keep`'
-pk PK42.2 lacks_in "$pk_local" 'ExitWorktree` (`remove`)'
-pk PK42.3 in_order "$pk_local" 'ExitWorktree` with `keep`' 'git worktree remove .claude/worktrees/<slug>' 'git branch -d feat/<slug>'
+pk PK42 has_in "$g_clean" 'ExitWorktree` with `keep`'
+for n in "$pk_local" "$g_clean"; do pk PK42.2 lacks_in "$n" 'ExitWorktree` (`remove`)'; done
+pk PK42.3 in_order "$g_clean" 'ExitWorktree` with `keep`' 'git worktree remove .claude/worktrees/<slug>' 'git branch -d feat/<slug>'
 pk_status="$(section "$SMALL_CMD" '## Status (`--status`)' '## Template' || true)"
 pk PK43 has_in "$pk_status" 'loop-pr-state.sh feat/small-<name>'
 pk PK43.2 has_in "$pk_status" 'its PR `MERGED`'
@@ -2164,20 +2200,20 @@ SPEC_CMD="$ROOT/.claude/commands/loop/spec.md"
 INTERFACE_CMD="$ROOT/.claude/commands/loop/interface.md"
 REVIEW_CMD="$ROOT/.claude/commands/loop/review.md"
 BUDGET_RULE="$ROOT/.claude/rules/11-token-budget.md"
-pk AMC1 has "$ORCH" '| Gate after the contract | `moi` | `auto` |'
+pk AMC1 has "$G_AUTO" '| Gate after the contract | `moi` | `auto` |'
 for n in '| Interface: pick a mock-up (UI only) |' '| Contract question at the first gate (B3) |' \
          '| Plan-critic `interpretation` findings |' '| Open questions + test plan |' \
          '| Frozen-test correction (plan or EXECUTE) |' '| Commit, push, PR |' '| Merge of the PR |'; do
-    pk "AMC1 $n" has "$ORCH" "$n"
+    pk "AMC1 $n" has "$G_AUTO" "$n"
 done
 for n in 'blocked: <cause>' 'no push, no PR' 'a remaining ask' \
          'plan-critic `BLOCKED`' 'an attempts cap' 'a red gate after the fix budget' 'an undecidable case' \
          "changes an acceptance criterion's meaning"; do
-    pk "AMC2 $n" has "$ORCH" "$n"
+    pk "AMC2 $n" has "$G_AUTO" "$n"
 done
 for n in 'header `Contract gate`' 'Contract go — docs/work/<slug>/research.md' 'Validation: auto' '`as written`' \
          'Contract (validated by this go)'; do
-    pk "AMC3 $n" has "$ORCH" "$n"
+    pk "AMC3 $n" has "$G_AUTO" "$n"
 done
 amc_claude="$(tr '\n' ' ' <"$ROOT/CLAUDE.md" | tr -s ' ')"
 pk AMC4 has_in "$amc_claude" 'never proceed on silence in `moi`'
@@ -2195,15 +2231,17 @@ pk AMC6 grep -Eq '^\| `inherit` \|.*`arbiter`' "$ROOT/.claude/guides/11-token-bu
 pk AMC6.2 test "$(wc -l <"$BUDGET_RULE")" -le 21
 pk AMC7 has "$SPEC_CMD" '`Validation : moi | auto`'
 pk AMC7.2 has "$SPEC_CMD" 'in the same call'
-for n in '`arbiter`' '2 rounds' 'arbiter go'; do pk "AMC8 $n" has "$PLAN" "$n"; done
+g_auto_plan="$(section "$G_AUTO" '## Plan gate' '## Review' || true)"
+for n in '`arbiter`' '2 rounds' 'arbiter go'; do pk "AMC8 $n" has_in "$g_auto_plan" "$n"; done
 for n in 'In `auto`' 'no canvas render' 'no gate' 'reasons in `design.md`'; do pk "AMC9 $n" has "$INTERFACE_CMD" "$n"; done
 pk AMC10 in_order "$pr_template" "${pr_order[@]}"
 pk AMC11 has "$SHIP" 'python3 .claude/hooks/loop-record.py --guarded-block'
-pk AMC11.2 has "$SHIP" 'a blocked stop pushes nothing'
+pk AMC11.2 has_in "$g_auto_ship" 'a blocked stop pushes nothing'
 pk AMC12 has "$TESTS_GUIDE" 'no matching `unfreeze` verdict'
 pk AMC12.2 has "$TESTS_GUIDE" 'a `refuse`d case changed'
 pk AMC12.3 has "$TESTS_GUIDE" 'does not hash to its verdict'
-for n in 'In `auto`' 'without asking' '`arbiter`'; do pk "AMC13 $n" has "$REVIEW_CMD" "$n"; done
+g_auto_review="$(section "$G_AUTO" '## Review' '## Ship' || true)"
+for n in 'In `auto`' 'without asking' '`arbiter`'; do pk "AMC13 $n" has_in "$g_auto_review" "$n"; done
 pk AMC14 test "$(grep -c '14 subagents' "$ROOT/README.md")" -ge 2
 pk AMC14.2 lacks "$ROOT/README.md" '13 subagents'
 for n in 'only opens the `Contract gate`' 'python3 .claude/hooks/loop-record.py --mode' \
@@ -2211,40 +2249,40 @@ for n in 'only opens the `Contract gate`' 'python3 .claude/hooks/loop-record.py 
     pk "AMC15 $n" has "$ORCH" "$n"
 done
 for n in 'never issue a command that asks' 'auto mode — blocked stop:' 'without `barrier: true`'; do
-    pk "AMC16 $n" has "$ORCH" "$n"
+    pk "AMC16 $n" has "$G_AUTO" "$n"
 done
 for n in 'a snapshot update' 'a recursive delete' 'a secret read' 'cannot parse' 'a whole-folder formatter' \
          'written from the shell' 'safe list' 'outside the' 'a codegen target' 'git switch -c feat/<slug>'; do
-    pk "AMC16 asks: $n" has "$ORCH" "$n"
+    pk "AMC16 asks: $n" has "$G_AUTO" "$n"
 done
 for n in '(`vitest -u`)' '(`rm -r`)' 'a secret read, a command' 'the guard cannot parse' 'or a failed guard' \
          'a whole-folder formatter, a TypeScript' 'a TypeScript source' 'a deleted Vitest cache' \
          'an option off the safe list' 'a kit script' 'a write through a temporary-folder or fd path' \
          'a write outside the' 'a tool option aimed at a folder or file' 'a codegen target'; do
-    pk "AMC16 shell asks: $n" has "$ORCH" "$n"
+    pk "AMC16 shell asks: $n" has "$G_AUTO" "$n"
 done
 pk AMC17 jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[]
     | select(.command | test("enforce-git-workflow\\.sh")) | .timeout] | length == 1 and .[0] >= 20' "$SETTINGS"
 pk AMC18 has "$PLAN" 'In `auto`, `arbitrate` goes to the `arbiter`'
-pk AMC18.2 has "$ORCH" 'one fresh `arbiter` per queued case id'
+pk AMC18.2 has "$G_FROZEN" 'one fresh `arbiter` per queued case id'
 pk AMC19 has "$ORCH" 'Do not enter Phase 4 on silence in `moi`'
 pk AMC19.2 has "$ORCH" 'do not enter Phase 3 on silence in `moi`'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'AMC1-AMC19: failing, see above' >&2; exit 1; }
 
 # AMC2 (inverted), AMC20-AMC21, PK46-PK48 (docs/specs/auto-mode-trial-fixes.md): no self clear on a blocked
 # stop, imports under an unfreeze verdict, app roots in the ui decision and /kit:init, agent command shapes.
-amc_blocked="$(section "$ORCH" '**Blocked stop** (`auto` only).' '## Automatic checkpoints')"
+amc_blocked="$(section "$G_AUTO" '**Blocked stop** (`auto` only).' '## Contract gate')"
 pk AMC2.inv lacks_in "$amc_blocked" 'python3 .claude/hooks/loop-record.py --clear'
 pk AMC20 has_in "$amc_blocked" 'the record kept'
 pk AMC20.2 has_in "$amc_blocked" 'never runs `loop-record.py --clear`'
 pk AMC20.3 has_in "$amc_blocked" 'only the user lifts it'
-pk AMC20.4 has "$SHIP" 'opens no PR; the commits stay local and the record is kept'
+pk AMC20.4 has_in "$g_auto_ship" 'opens no PR; the commits stay local and the record is kept'
 pk AMC23 has "$ORCH" 'A blocked record stops a resume'
 pk AMC23.2 has "$ORCH" 'the only lift'
 pk AMC23.3 has_in "$amc_blocked" 'only the user'"'"'s'
-pk AMC23.4 has "$ORCH" 'never resumes a blocked record in `auto`'
-pk AMC23.5 has "$SHIP" 'The record allow does not hold on a blocked record'
-for f in "$ORCH" "$SHIP" "$ROOT/docs/specs/auto-mode.md" "$ROOT/README.md"; do
+pk AMC23.4 has "$G_AUTO" 'never resumes a blocked record in `auto`'
+pk AMC23.5 has_in "$g_auto_ship" 'The record allow does not hold on a blocked record'
+for f in "$ORCH" "$SHIP" "$G_AUTO" "$ROOT/docs/specs/auto-mode.md" "$ROOT/README.md"; do
     pk "AMC24 no gate-go lift $f" lacks "$f" 'gate go lifts the mark'
     pk "AMC24.2 no new-gate-go lift $f" lacks "$f" 'a new gate go'
 done
@@ -2255,22 +2293,25 @@ AUTO_SPEC="$ROOT/docs/specs/auto-mode.md"
 GITHUB_AGENT="$ROOT/.claude/agents/github.md"
 p0s2="$(section "$ORCH" '2. Parse the optional profile' '3. **FEATURE READY')"
 p0s3="$(section "$ORCH" '3. **FEATURE READY' '4. **Take the entry**')"
-orch_flat="$(tr -s ' \n' ' ' <"$ORCH")"
 pk AMC25 in_order "$p0s2" 'loop-record.py --mode' 'branch on `phase:`'
 pk AMC25.2 has_in "$p0s2" '`blocked` → stop before any phase'
 pk AMC25.3 has_in "$amc_blocked" 'loop-record.py --release'
 pk AMC25.3b has_in "$amc_blocked" 'deletes the record and its ledger'
 pk AMC25.4 has_in "$p0s3" 'unless the tree'"'"'s record is blocked'
-for f in "$SHIP" "$AUTO_SPEC" "$ROOT/README.md" "$GITHUB_AGENT"; do
+for f in "$AUTO_SPEC" "$ROOT/README.md" "$GITHUB_AGENT"; do
     pk "AMC25.5 release $f" has "$f" 'loop-record.py --release'
     pk "AMC25.5 ledger $f" has "$f" 'deletes the record and its ledger'
 done
-pk AMC25.5b lacks "$SHIP" 'only the user'"'"'s `--clear` lifts it'
+pk 'AMC25.5 release ship' has_in "$g_auto_ship" 'loop-record.py --release'
+pk 'AMC25.5 ledger ship' has_in "$g_auto_ship" 'deletes the record and its ledger'
+for f in "$SHIP" "$G_AUTO"; do pk "AMC25.5b $(basename "$f") clear" lacks "$f" 'only the user'"'"'s `--clear` lifts it'; done
 pk AMC25.5b lacks "$AUTO_SPEC" 'only the user'"'"'s `loop-record.py --clear` lifts it'
 pk AMC25.5b lacks "$AUTO_SPEC" 'until the user'"'"'s `loop-record.py --clear` lifts it'
 pk AMC25.5b lacks "$ROOT/README.md" '`python3 .claude/hooks/loop-record.py --clear`, then the pass resumes in `moi`'
-pk AMC25.5b lacks "$ORCH" 'tells the user to run `python3 .claude/hooks/loop-record.py --clear`'
-pk AMC25.5b lacks_in "$orch_flat" 'only the user'"'"'s `loop-record.py --clear` lifts it'
+for f in "$ORCH" "$G_AUTO"; do
+    pk "AMC25.5b $(basename "$f")" lacks "$f" 'tells the user to run `python3 .claude/hooks/loop-record.py --clear`'
+    pk "AMC25.5b $(basename "$f") flat" lacks_in "$(tr -s ' \n' ' ' <"$f")" 'only the user'"'"'s `loop-record.py --clear` lifts it'
+done
 for f in plan interface review; do
     pk "AMC25.6 $f" has "$ROOT/.claude/commands/loop/$f.md" '`blocked` → stop'
 done
@@ -2279,10 +2320,10 @@ pk AMC25.10 has_in "$pk_pr" 'in `auto` or on a released record'
 pk AMC25.11 has "$AUTO_SPEC" 'except a blocked record'
 pk AMC25.11b lacks "$AUTO_SPEC" 'resumes in the recorded mode.'
 pk AMC22 has_in "$amc_blocked" 'python3 .claude/hooks/loop-record.py --block'
-pk AMC22.2 has "$SHIP" 'python3 .claude/hooks/loop-record.py --block'
+pk AMC22.2 has_in "$g_auto_ship" 'python3 .claude/hooks/loop-record.py --block'
 # AMC26 (docs/specs/contract-go-release.md): the contract go can pre-authorise one V8 release (`Kit release`), a blocked
 # stop is lifted by the user's `Release` yes in a fresh session, a planned permission widening is asked once.
-amc_gate="$(section "$ORCH" '**End of Phase 1 in `auto`' '## Phase 2 —' || true)"
+amc_gate="$(section "$G_AUTO" '**End of Phase 1 in `auto`' '## Plan gate' || true)"
 pk AMC26.1 in_order "$amc_gate" 'Contract (validated by this go)' 'header `Kit release`' 'Kit release — docs/work/<slug>/research.md'
 pk AMC26.1b has_in "$amc_gate" '`go` / `no`'
 pk AMC26.1c has_in "$amc_gate" 'each widening'
@@ -2293,7 +2334,7 @@ pk AMC26.2d has_in "$amc_blocked" 'only the user lifts it'
 pk AMC26.3 has_in "$p0s2" 'header `Release`'
 pk AMC26.3b has_in "$p0s2" 'Release — docs/work/<slug>/handoff.md'
 pk AMC26.3c has_in "$p0s2" 'before step 0'
-pk AMC26.3d lacks "$ORCH" 'in their own terminal'
+for f in "$ORCH" "$G_AUTO"; do pk "AMC26.3d $(basename "$f")" lacks "$f" 'in their own terminal'; done
 amc_p4="$(section "$ORCH" '## Phase 4 —' '## Phase 5 —' || true)"
 pk AMC26.4 has_in "$amc_p4" 'header `Widening`'
 pk AMC26.4b has_in "$amc_p4" 'never a shell command handed back'
@@ -2301,9 +2342,10 @@ amc_ptpl="$(section "$PLAN" '## Template `docs/work/<slug>/plan.md`' '## Test pl
 pk AMC26.5 in_order "$amc_ptpl" '## Files' 'Permission widening:' '## Contracts'
 amc_p7="$(section "$PLAN" '7. **TEST PLAN GATE' '8. **Stop' || true)"
 pk AMC26.5b in_order "$amc_p7" 'Frozen cases to amend:' 'Permission widening:'
-for n in 'header `Widening`' '`go` / `refuse`' 'widening <entry> → go|refuse' 'not listed there asks the user once in moi after a `Kit release` go, and is a blocked stop without one'; do
+for n in 'header `Widening`' '`go` / `refuse`' 'widening <entry> → go|refuse'; do
     pk "AMC26.5c $n" has_in "$amc_p7" "$n"
 done
+pk 'AMC26.5c not listed' has_in "$g_auto_plan" 'not listed there asks the user once in moi after a `Kit release` go, and is a blocked stop without one'
 amc_gh_where="$(grep -F '**Where to look**' "$GITHUB_AGENT" | head -1)"
 pk AMC26.6 has_in "$amc_gh_where" 'permission widening'
 amc_ship2="$(section "$SHIP" '2. The main thread writes `docs/work/<slug>/pr-body.md`' '3. `gh pr create --repo' | tr -s ' \n' ' ' || true)"
@@ -2311,7 +2353,7 @@ pk AMC26.6b has_in "$amc_ship2" 'permission widening'
 pk AMC26.6c has "$GITHUB_AGENT" '`Release` yes'
 pk AMC26.9 has_in "$amc_gh_where" 'from plan.md'"'"'s `Permission widening:` line under `## Files` in every mode'
 pk AMC26.9b has_in "$amc_ship2" 'from `plan.md`'"'"'s `Permission widening:` line under `## Files` in every mode'
-amc_p4_auto="$(section "$ORCH" 'In `auto` (check it fresh' 'play the same roles' || true)"
+amc_p4_auto="$(section "$G_FROZEN" 'In `auto` (check it fresh' '## Declared rewrites' || true)"
 pk AMC26.11 has_in "$amc_gh_where" 'except each entry with a `widening <entry> → refuse` line in `## Gate`'
 pk AMC26.11b has_in "$amc_ship2" 'except each entry with a `widening <entry> → refuse` line in `## Gate`'
 pk AMC26.10 has_in "$amc_p4_auto" 'python3 .claude/hooks/loop-record.py --mode'
@@ -2319,19 +2361,19 @@ pk AMC26.7 lacks "$ROOT/README.md" 'in your own terminal'
 pk AMC26.7b has "$ROOT/README.md" 'one yes/no'
 pk AMC26.7c has "$AUTO_SPEC" 'released by your contract go'
 pk AMC26.7d has "$ROOT/docs/Claude_Workflows.md" 'Kit release'
-pk AMC26.8 lacks "$SHIP" 'only the user'"'"'s `python3 .claude/hooks/loop-record.py --release` lifts it'
+for f in "$SHIP" "$G_AUTO"; do pk "AMC26.8 $(basename "$f")" lacks "$f" 'only the user'"'"'s `python3 .claude/hooks/loop-record.py --release` lifts it'; done
 amc_f8b="$(section "$AUTO_SPEC" 'F8b' '- F15' || true)"
 pk AMC26.8b has_in "$amc_f8b" '`Release`'
 amc_readme_blocked="$(grep -F 'blocked' "$ROOT/README.md" | tr '\n' ' ')"
 pk AMC26.8c has_in "$amc_readme_blocked" './workflow.sh'
-for f in "$ROOT/README.md" "$AUTO_SPEC" "$ORCH"; do
+for f in "$ROOT/README.md" "$AUTO_SPEC" "$ORCH" "$G_AUTO"; do
     pk "AMC26.8d no refuses-to-launch $f" lacks "$f" 'refuses to launch'
 done
 for n in 'whole static import declarations' 'top import block' 'side-effect' 'dynamic `import(`' \
          'text after the specifier' 'test global' 'import-first' 'remove no assertion'; do
     pk "AMC21 $n" has "$ARBITER" "$n"
 done
-pk_ui="$(section "$REVIEW_CMD" 'kit-pr-assets.py ui' 'Screenshots run: <dir>')"
+pk_ui="$(section "$REVIEW_CMD" 'kit-pr-assets.py ui' 'Barrier: gather the verdicts')"
 pk PK46 has_in "$pk_ui" 'exit 2'
 pk PK46.2 has_in "$pk_ui" "an app root's \`src/\`"
 pk PK46.3 has_in "$pk_ui" 'decide `ui` anyway'
@@ -2359,25 +2401,25 @@ pk CW5 has "$SHIP" "$pk_cwd"
 pk CW6 has "$GITHUB_AGENT" "$pk_cwd"
 pk_probe='git check-ignore -q .claude/hooks/probe'
 pk WT1 has "$TRACKS" "$pk_probe"
-pk WT2 has "$ORCHESTRATE" "$pk_probe"
+pk WT2 has "$G_FORK" "$pk_probe"
 pk WT2.2 lacks "$WORKTREES" 'if `.claude/` is versioned'
 pk WT2.3 has "$WORKTREES" "$pk_probe"
-pk WT3 has_in "$pk_local" 'git -C <tree> status --porcelain -- docs/'
-pk WT3.2 has_in "$pk_local" 'ignored files under `docs/work/<slug>/`'
+pk WT3 has_in "$g_clean" 'git -C <tree> status --porcelain -- docs/'
+pk WT3.2 has_in "$g_clean" 'ignored files under `docs/work/<slug>/`'
 # WT4-WT12 (local-kit-tracks): a kit-local project forks and closes through kit-track.py, one closing order.
 pk_kl_order() { in_order "$1" 'kit-track.py close <slug> --merged' '`/loop:ship` step 5' 'main-tree handoff → `phase: shipped`' 'git branch -d feat/<slug>'; }
 pk_tr4="$(section "$TRACKS" '### 4. Prepare' '### 5. Hand over' || true)"
 pk WT4 has_in "$pk_tr4" 'python3 .claude/scripts/kit-track.py fork <track-slug>'
 pk WT4.2 lacks_in "$pk_tr4" 'Refuse to fork'
-pk_o05="$(section "$ORCHESTRATE" '## Phase 0.5 —' '## Phase 1 —' || true)"
+pk_o05="$(cat "$G_FORK")"
 pk WT5 has_in "$pk_o05" 'python3 .claude/scripts/kit-track.py fork <slug>'
 pk WT5.2 has_in "$pk_o05" 'never `EnterWorktree`'
-pk_o0="$(section "$ORCHESTRATE" '0. **Closing check**' '1. **Small pipeline**' || true)"
+pk_o0="$pk_close"
 pk WT5.3 pk_kl_order "$pk_o0"
 pk WT5.4 has_in "$pk_o0" 'no `loop-record.py --clear`'
 pk WT6 has_in "$pk_pr" 'kit-track.py close <slug> --merged'
-pk WT6.2 has_in "$pk_local" 'python3 .claude/scripts/kit-track.py close <slug>'
-pk WT6.3 has_in "$pk_local" 'main-tree session'
+pk WT6.2 has_in "$g_clean" 'python3 .claude/scripts/kit-track.py close <slug>'
+pk WT6.3 has_in "$g_clean" 'main-tree session'
 pk_wtk="$(section "$WORKTREES" '## Kit-local projects' '## Working remotely' || true)"
 for n in 'kit-track.py fork <slug>' 'kit-track.py close <slug>' './workflow.sh' 'never `EnterWorktree`' 'own test database'; do
     pk "WT7 $n" has_in "$pk_wtk" "$n"
@@ -2393,8 +2435,8 @@ pk WT10.2 has "$ROOT/.github/workflows/kit-ci.yml" 'src: .claude/hooks .claude/s
 pk WT11 has "$ROOT/.claude/commands/kit/doctor.md" 'kit-track.py fork'
 pk_tr0="$(section "$TRACKS" '### 0. Inputs and state' 'Stories: the directory passed' || true)"
 pk WT12 pk_kl_order "$pk_tr0"
-pk WT13 has_in "$pk_local" 'phase: awaiting-merge'
-pk WT13.2 has_in "$pk_local" 'prints the exact main-tree command'
+pk WT13 has_in "$g_clean" 'phase: awaiting-merge'
+pk WT13.2 has_in "$g_clean" 'prints the exact main-tree command'
 pk WT14 has_in "$pk_o0" 'merge-base --is-ancestor feat/<slug>'
 pk WT14.2 has_in "$pk_tr0" 'merge-base --is-ancestor feat/<slug>'
 pk WT15 has_in "$pk_o0" 'main-tree handoff at `awaiting-merge` with `pr: none`'
@@ -2413,9 +2455,11 @@ pk WT20.2 has_in "$pk_tr0" '`orphaned:<b>`'
 pk WT21 has "$ROOT/docs/Claude_Workflows.md" 'jamais en kit-local'
 pk WT22 has "$TRACKS" 'git ls-tree -r --name-only HEAD -- .claude/hooks'
 pk WT23 in_order "$pk_o05" 'git ls-tree -r --name-only HEAD --' '.claude/hooks` prints nothing'
-pk WT24 has_in "$pk_local" 'pr: none'
-pk WT24.2 lacks_in "$pk_local" 'close <slug> --merged'
-pk WT24.3 lacks_in "$pk_local" 'loop-pr-state.sh'
+pk WT24 has_in "$g_clean" 'pr: none'
+for n in "$pk_local" "$g_clean"; do
+    pk WT24.2 lacks_in "$n" 'close <slug> --merged'
+    pk WT24.3 lacks_in "$n" 'loop-pr-state.sh'
+done
 pk HF1 has "$ORCHESTRATE" 'rewrite its state line'
 for n in 'Contract gate' 'each plan-critic pass' 'the test-plan gate' 'each review round'; do pk "HF1 $n" has "$ORCHESTRATE" "$n"; done
 pk HF2 has "$PLAN" 'rewrite the handoff state line'
@@ -2458,8 +2502,8 @@ pk_clean="$(section "$GITHUB_AGENT" '**Clean up** when the PR is' 'drop` removes
 pk PK52 has "$REVIEW" 'kit-pr-assets.py ui --base'
 pk PK52.2 has_in "$pk_clean" 'kit-pr-assets.py drop --branch <B> --body-file'
 pk PK52.3 has_in "$pk_clean" 'gh pr view <n> --json body'
-pk PK53 in_order "$pk_pr" 'gh pr create' 'kit-pr-assets.py prune-local'
-pk PK53.2 has_in "$pk_pr" 'prune-local --slug <slug> --keep'
+pk PK53 in_order "$g_ui_ship" 'gh pr create' 'kit-pr-assets.py prune-local'
+pk PK53.2 has_in "$g_ui_ship" 'prune-local --slug <slug> --keep'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK51-PK53: failing, see above' >&2; exit 1; }
 
 # PK54-PK55 (item 7): the review's health probe goes through kit-health.py, and no kit prompt prescribes a shell
@@ -2495,16 +2539,17 @@ done
 # no `.tdd-unfrozen` line, and in `auto` one arbiter per declared rewrite ledgers `kind: declared-rewrite`.
 pk_s7="$(section "$PLAN" '7. **TEST PLAN GATE' '**First, clear research' || true)"
 pk_p4="$(section "$ORCHESTRATE" 'Once green, adding a case to a frozen file' 'Load what you need from `.claude/skills/patterns/`' || true)"
-pk PK56 has_in "$pk_s7" 'test-after file'
+g_rewrites="$(last_section "$G_FROZEN" '## Declared rewrites' || true)"
+pk PK56 has_in "$g_rewrites" 'test-after file'
 pk PK56.2 has_in "$pk_s7" 'Frozen cases to amend:'
-pk PK56.3 has_in "$pk_s7" 'writes no `.tdd-unfrozen` line'
+pk PK56.3 has_in "$g_rewrites" 'writes no `.tdd-unfrozen` line'
 pk PK56.4 has_in "$pk_p4" 'test-after file'
 pk PK56.5 has_in "$pk_p4" 'writes no `.tdd-unfrozen` line'
 pk PK58 has "$ARBITER" 'kind: declared-rewrite'
 pk PK58.2 has "$ARBITER" 'verdict: accept | refuse'
 pk PK58.3 has "$ARBITER" 'test_[A-Za-z0-9_]+'
-pk PK58.4 has_in "$pk_s7" 'one fresh `arbiter` per declared rewrite'
-pk PK58.5 has_in "$pk_s7" 'kind: declared-rewrite'
+pk PK58.4 has_in "$g_auto_plan" 'one fresh `arbiter` per declared rewrite'
+pk PK58.5 has_in "$g_auto_plan" 'kind: declared-rewrite'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK56, PK58: failing, see above' >&2; exit 1; }
 
 # PK57 (item 3): the guarded block is printed after the commit and the push are reported, never beside them.
@@ -2553,7 +2598,7 @@ pk "PK62 [one-Edit sentence is not Python]" lacks_in "$pk_arb_one_edit" 'Python'
 pk_tw_import="$(grep -F 'import a frozen test case needs' "$TEST_WRITER" || true)"
 pk "PK63 [test-writer unfreeze verdict]" has_in "$pk_tw_import" 'an unfreeze verdict'
 pk "PK63 [test-writer both freezes]" has_in "$pk_tw_import" 'TypeScript and Python'
-pk_ship4="$(section "$SHIP" '### 4. Commit' 'Also hand the agent' || true)"
+pk_ship4="$(section "$SHIP" '### 4. Commit' '### 4bis' || true)"
 pk "PK64 [ship bare prefix]" has_in "$pk_ship4" 'the bare `# ` prefix'
 pk "PK64 [ship one Edit kept]" has_in "$pk_ship4" 'remove the applied `.tdd-unfrozen` entries in one Edit'
 pk "PK65 [plan-critic not-fixed]" has "$CRITIC" 'status: new|fixed|not-fixed'
@@ -2601,7 +2646,7 @@ pk_spec_tpl="$(section "$SPEC_CMD" '## Template `docs/specs/<slug>.md`' '## Rule
 pk_res_tpl="$(section "$RESEARCH" '## Template `docs/work/<slug>/research.md`' '## Rules' || true)"
 pk_small_tpl="$(section "$SMALL_CMD" '## Template' '## Rules' || true)"
 pk_plan7="$(section "$PLAN" '7. **TEST PLAN GATE' '8. **Stop.**' || true)"
-pk_cg="$(section "$ORCH" '**End of Phase 1 in `auto`' '## Phase 2' || true)"
+pk_cg="$amc_gate"
 pk_amend="$(section "$ORCH" '**Contract amendment.**' '## Phase 4' || true)"
 pk_gh_tpl="$(section "$GITHUB_AGENT" '## PR title and body' 'The test plan is linked by path' || true)"
 pk_arb_row="$(grep -F 'Addition outside the view' "$ARBITER" | head -n1 || true)"
@@ -2634,8 +2679,8 @@ pk PK71.8 has_in "$pk_arb_row" '`kind: decision`'
 pk PK71.8b has_in "$pk_arb_row" '`verdict: accept`'
 pk PK71.8c has_in "$pk_arb_row" '`verdict: refuse`'
 pk PK71.8d has "$ARBITER" 'refuse a `majeur` addition no acceptance criterion requires'
-pk PK71.8e has_in "$pk_plan7" 'one fresh `arbiter` per `Hors vue :` line'
-pk PK71.8f has_in "$pk_plan7" 'rewritten inside the view'
+pk PK71.8e has_in "$g_auto_plan" 'one fresh `arbiter` per `Hors vue :` line'
+pk PK71.8f has_in "$g_auto_plan" 'rewritten inside the view'
 for pk_t in plan spec; do
     pk_v="pk_${pk_t}_tpl"
     pk "PK71.14 $pk_t" in_order "$(view_of "${!pk_v}")" '### Objectif' '### Ce que ça touche' '### Tables' '### Pourquoi chaque ajout' '### Comment tu testes'
@@ -2711,14 +2756,14 @@ pk RFC1 rfc1_same
 # PK73-PK74 (kit-paths-from-root): `loop-record.py --mode` is said to run alone on every line that
 # names it, and the closing checks show the multi-branch loop-pr-state.sh call.
 pk73_alone() {
-    local f="$ROOT/.claude/commands/loop/$1" lines rest
+    local f="$ROOT/.claude/$1" lines rest
     lines="$(grep -F -- 'python3 .claude/hooks/loop-record.py --mode' "$f")" || return 1
     rest="$(grep -vF -- 'alone' <<<"$lines")"
     ! grep -q . <<<"$rest"
 }
-for f in plan.md review.md interface.md orchestrate.md; do pk "PK73 $f" pk73_alone "$f"; done
-for f in orchestrate.md tracks.md; do
-    pk "PK74 $f" has "$ROOT/.claude/commands/loop/$f" 'loop-pr-state.sh --chain <branch> <branch>…'
+for f in commands/loop/{plan,review,interface,orchestrate}.md guides/loop/{auto,frozen-cases}.md; do pk "PK73 $f" pk73_alone "$f"; done
+for f in "$G_CLOSING" "$TRACKS"; do
+    pk "PK74 $(basename "$f")" has "$f" 'loop-pr-state.sh --chain <branch> <branch>…'
 done
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK73-PK74: failing, see above' >&2; exit 1; }
 
@@ -2733,7 +2778,7 @@ for pk_agent in explorer plan-critic reviewer arbiter verifier story-critic secu
     pk "PK76 [$pk_agent]" has "$ROOT/.claude/agents/$pk_agent.md" 'Command shape: absolute paths, Read/Grep/Glob to read'
     pk "PK77 [$pk_agent]" has "$ROOT/.claude/agents/$pk_agent.md" 'never a leading `cd <dir> &&`'
 done
-pk PK78 has "$ROOT/.claude/commands/loop/orchestrate.md" 'The shell asks the hook keeps are blocked stops in `auto`'
+pk PK78 has "$G_AUTO" 'The shell asks the hook keeps are blocked stops in `auto`'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK76-PK78: failing, see above' >&2; exit 1; }
 
 # ALC1-ALC7 (arbiter-lean-context): `arbiter` starts without CLAUDE.md, the rules and MEMORY.md, so
@@ -3396,7 +3441,7 @@ printf -- '---\nphase: execute\n---\n' > "$NX/docs/work/login-loop/handoff.md"
 pk 'LC3 bug resumed' has_in "$(next_ctx clear)" '/loop:orchestrate docs/work/login-loop/handoff.md'
 
 # LC4 one rule for what may be dirty at the fork, and where the contract and the story's Status go.
-lc_orch_fork="$(lc_part "$ORCH" '## Phase 0.5' '## Phase 1')"
+lc_orch_fork="$(lc_flat "$G_FORK")"
 lc_step3="$(lc_part "$ORCH" '3. **FEATURE READY check**' '4. **Take the entry**')"
 lc_step4="$(lc_part "$ORCH" '4. **Take the entry**' '5. Announce each')"
 for n in "$lc_orch_fork" "$(lc_flat "$TRACKS")" "$(lc_flat "$WORKTREES")"; do
@@ -3411,6 +3456,7 @@ pk 'LC4 main tree named' has_in "$lc_orch_fork" '`<main tree>` the absolute path
 pk 'LC4 guide bug stays' has_in "$(lc_flat "$WORKTREES")" 'a bug whose `debug.md` is not in the base does not fork'
 pk 'LC4 bug stays' has_in "$lc_orch_fork" 'a bug entry whose `debug.md` is not in `<base>` does not fork and stays in the main tree'
 pk 'LC4 bug commit' lacks_in "$lc_orch_fork" 'commits its `debug.md`'
+pk 'LC4 bug commit, prompt' lacks_in "$(lc_part "$ORCH" '## Phase 0.5' '## Phase 1')" 'commits its `debug.md`'
 pk 'LC4 tracks commits nothing' has_in "$(lc_flat "$TRACKS")" 'does not merge, and it commits nothing'
 pk 'LC4 tracks no exception' lacks_in "$(lc_flat "$TRACKS")" 'commits nothing but'
 pk 'LC4 tracks missing story' has_in "$(lc_flat "$TRACKS")" 'A story missing from the base always stops the fork'
@@ -4267,7 +4313,7 @@ pk 'SM11 rule length' test "$(wc -l <"$fa_dir/rules/07-backend.md")" -le 145
 
 # SM12 the loop commands: the record, the stories, the ignored files, and what a prompt names exists.
 sm_cmd="$ROOT/.claude/commands"
-sm_ship="$(section "$sm_cmd/loop/ship.md" '**mind who is standing where**' '### 5. Advance the state' | tr -s ' \n' '  ')"
+sm_ship="$(sed -n '/\*\*mind who is standing where\*\*/,$p' "$G_CLOSING" | tr -s ' \n' '  ')"
 pk 'SM12 record cleared before leaving' in_order "$sm_ship" '**inside** the worktree' 'loop-record.py --clear` there' '`ExitWorktree` with `keep`' 'git worktree remove'
 pk 'SM12 another track, its own tree' in_order "$sm_ship" '**another** track' 'git worktree remove' "never clear the main tree's"
 sm_rev="$sm_cmd/stories/review.md"
@@ -4276,7 +4322,7 @@ pk 'SM12 only drafts approved' rp_has "$sm_rev" 'mark each `Draft` story **you d
 pk 'SM12 every survivor' lacks "$sm_rev" 'one `READY` line per surviving story'
 pk 'SM12 ignored files, one owner' rp_has "$GITHUB_AGENT" '`/loop:ship`, `4bis-local` item 3, owns that check'
 pk 'SM12 ignored files, second rule' lacks "$GITHUB_AGENT" 'status --porcelain --ignored'
-pk 'SM12 ignored files, listed' rp_has "$SHIP" 'ls-files --others --ignored --exclude-standard'
+pk 'SM12 ignored files, listed' has_in "$g_clean" 'ls-files --others --ignored --exclude-standard'
 pk 'SM12 audit caller' sm_lacks "$sm_cmd/audit/security.md" 'One caller invokes this command on its own'
 pk 'SM12 audit caller, right' rp_has "$sm_cmd/audit/security.md" 'never runs this command' 'the surfaces the diff touches'
 pk 'SM12 designer fallback' rp_has "$DESIGNER" 'not shipped with the kit' 'say so in the proposal'
@@ -4739,5 +4785,157 @@ pk 'ASM4 audit' rp_has "$rp_sec" '- [ ] Model output rendered as Markdown or HTM
 pk 'ASM4b raw HTML' asm_none "$(find "$fa_dir" "$cp_nxa" -name '*.md' -exec cat {} + | cp_fences | tr -s ' \n' '  ')" 'rehype-?raw|dangerouslySetInnerHTML'
 pk 'ASM4b rule' rp_has "$fa_pat/rag-chat.md" 'never add `rehype-raw`'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'ASM1-ASM4: failing, see above' >&2; exit 1; }
+
+# LL1-LL7, LL11 (docs/work/lean-loop-prompts/plan.md): the rare branches of the four big loop prompts live in
+# guides/loop/. Each prompt keeps one pointer line per branch: its condition, its guide and what the guide does.
+ll_dir="$ROOT/.claude/guides/loop"
+# <id> <slice> <guide> <needle>…: one line of the slice names the guide and holds every needle.
+ll_ptr() {
+    local id="$1" slice="$2" guide="$3" line n ok
+    shift 3
+    while IFS= read -r line; do
+        ok=1
+        for n in "$@"; do [[ "$line" == *"$n"* ]] || ok=0; done
+        [[ "$ok" -eq 1 ]] && return 0
+    done < <(grep -F -- "\`.claude/guides/loop/$guide.md\`" <<<"$slice" || true)
+    echo "$id: no pointer to $guide.md holding: $*" >&2
+    PK_FAIL=1
+}
+ll_part() { section "$@" || true; }
+ll_o_mode="$(ll_part "$ORCH" '## Validation mode' '## Automatic checkpoints')"
+ll_o_p1="$(ll_part "$ORCH" '## Phase 1 —' '## Phase 2 —')"
+ll_o_s0="$(ll_part "$ORCH" '0. **Closing check**' '1. **Small pipeline**')"
+ll_o_s1="$(ll_part "$ORCH" '1. **Small pipeline**' '2. Parse the optional')"
+ll_o_fork="$(ll_part "$ORCH" '## Phase 0.5 —' '## Phase 1 —')"
+ll_o_p4="$(ll_part "$ORCH" '## Phase 4 —' '## Phase 5 —')"
+ll_o_p5="$(ll_part "$ORCH" '## Phase 5 —' '## Phase 6 —')"
+ll_p7="$(ll_part "$PLAN" '7. **TEST PLAN GATE' '8. **Stop')"
+ll_r0="$(ll_part "$REVIEW" '### Stage 0 —' '### Stage 0bis')"
+ll_r1="$(ll_part "$REVIEW" '### Stage 1 —' '### Stage 2 —')"
+ll_r5="$(ll_part "$REVIEW" '5. Propose the fixes' '## Output')"
+ll_s4="$(ll_part "$SHIP" '### 4. Commit' '### 4bis')"
+ll_s_pr="$(ll_part "$SHIP" '#### 4bis-PR' '#### 4bis-local')"
+ll_s_local="$(ll_part "$SHIP" '#### 4bis-local' '### 5.')"
+ll_s_small="$(ll_part "$SHIP" '## Small-ticket integration' '## Output')"
+ll_ptr 'LL1 row 1' "$ll_o_mode" auto "\`Validation:\` line" 'Phase 0 answer' "prints \`auto\` or \`blocked\`" 'adds to'
+ll_ptr 'LL1 row 2' "$ll_o_p1" auto "\`Validation:\` line" 'Phase 0 answer' '"Contract gate"' 'adds to' 'before Phase 2'
+ll_ptr 'LL1 row 3' "$ll_p7" auto "prints \`auto\`" '"Plan gate"' 'replaces this step'
+ll_ptr 'LL1 row 4' "$ll_r5" auto "prints \`auto\`" '"Review"' 'replaces this step'
+ll_ptr 'LL1 row 5' "$ll_s_pr" auto "prints \`auto\` or \`blocked\`" '"Ship"' 'adds to'
+ll_ptr 'LL1 row 6' "$ll_o_s0" closing "\`grep -rls --include=handoff.md --exclude-dir=node_modules '^phase: awaiting-merge' docs/work .claude/worktrees\`" '"Closing check"'
+# The condition is run as written: a glob that matches nothing aborts the command under zsh, so it holds none.
+ll_row6() {
+    local d="$WS/ll6" cmd main='docs/work/x/handoff.md' tree='.claude/worktrees/t/docs/work/y/handoff.md'
+    cmd="$(grep -F -- "\`.claude/guides/loop/closing.md\`" <<<"$ll_o_s0" || true)"
+    cmd="${cmd#*\`}"
+    cmd="${cmd%%\`*}"
+    [[ -n "$cmd" && "$cmd" != *[\*\?\[]* ]] || return 1
+    mkdir -p "$d/docs/work/x" "$d/docs/work/z"
+    echo 'phase: awaiting-merge' >"$d/$main"
+    echo 'phase: shipped' >"$d/docs/work/z/handoff.md"
+    [[ "$(cd "$d" && bash -c "$cmd" </dev/null)" == "$main" ]] || return 1
+    mkdir -p "$d/${tree%/*}"
+    echo 'phase: awaiting-merge' >"$d/$tree"
+    [[ "$(cd "$d" && bash -c "$cmd" </dev/null | LC_ALL=C sort)" == "$tree"$'\n'"$main" ]]
+}
+pk 'LL1 row 6 no glob' ll_row6
+ll_ptr 'LL1 row 7' "$ll_s_local" closing 'is merged, with a remote or not' '"Clean-up"' 'replaces this item'
+ll_ptr 'LL1 row 8' "$ll_o_s1" small 'which steps are skipped' 'adds to'
+ll_ptr 'LL1 row 9' "$ll_s_small" small "\`Pipeline: small\`" '"Ship"' 'adds to'
+ll_ptr 'LL1 row 9 before the commit' "$ll_s4" small "\`Pipeline: small\`" '"Ship"'
+ll_ptr 'LL1 row 10' "$ll_o_fork" fork "\`git worktree list\`" 'more than one tree' "\`IN LOOP\`" "other than \`shipped\`" 'in the background' 'adds to'
+ll_ptr 'LL1 row 11' "$ll_s_local" no-remote "\`git remote get-url origin\` fails" 'replaces items 1 and 2 only'
+ll_ptr 'LL1 row 12' "$ll_r0" ui-review "\`.tsx\`, \`.jsx\`, \`.css\` or \`.html\`" 'what a user sees' '"Stage 0"' 'adds to'
+ll_ptr 'LL1 row 13' "$ll_r1" ui-review 'crosses screens or depends on a guard' '"E2E"' 'adds to'
+ll_ptr 'LL1 row 14' "$ll_r1" ui-review "\`ui\`" 'overruled' '"Screenshots"' 'adds to'
+ll_ptr 'LL1 row 15' "$ll_s4" ui-review "\`Screenshots run:\` line" '"Ship"'
+ll_ptr 'LL1 row 15 after the PR' "$ll_s_pr" ui-review "\`Screenshots run:\` line" '"Ship"'
+ll_ptr 'LL1 row 16' "$ll_o_p4" frozen-cases 'frozen case must change' 'no gate row' 'adds to'
+ll_ptr 'LL1 row 17' "$ll_p7" frozen-cases 'test-after file' '"Declared rewrites"' 'adds to'
+ll_ptr 'LL1 row 18 execute' "$ll_o_p4" codex "\`provider: codex\`" "\`codex --version\` succeeds" "\`--inline-execute\` was not given" 'adds to'
+ll_ptr 'LL1 row 18 fixes' "$ll_o_p5" codex "\`provider: codex\`" "\`codex --version\` succeeds" "\`--inline-execute\` was not given" "replaces the \`implementer\` bullet" 'never both'
+# LL2 the guides: each exists, says who sends to it, holds the sections the pointers name; none is an orphan.
+ll_guide() { # <guide> <prompt>… -- <heading>…
+    local f="$ll_dir/$1.md" name="$1" head n
+    shift
+    pk "LL2 $name" test -s "$f"
+    [[ -s "$f" ]] || return 0
+    head="$(sed -n 1,6p "$f")"
+    while [[ "$1" != -- ]]; do pk "LL2 $name sent by $1" has_in "$head" "loop/$1.md"; shift; done
+    shift
+    for n in "$@"; do pk "LL2 $name section $n" grep -Fxq -- "## $n" "$f"; done
+}
+ll_guide auto orchestrate plan review ship -- 'Every gate after the contract' 'Contract gate' 'Plan gate' 'Review' 'Ship'
+ll_guide small orchestrate ship -- 'Pipeline' 'Ship'
+ll_guide fork orchestrate -- 'Whether and how to fork' 'The contract goes with the track'
+ll_guide closing orchestrate ship -- 'Closing check' 'Clean-up'
+ll_guide no-remote ship -- 'Before the merge'
+ll_guide ui-review review ship -- 'Stage 0' 'E2E' 'Screenshots' 'Ship'
+ll_guide frozen-cases orchestrate plan -- 'A frozen case must change' 'Declared rewrites'
+ll_guide codex orchestrate -- 'EXECUTE' 'Review fixes'
+pk 'LL2 eight guides' test "$(find "$ll_dir" -name '*.md' 2>/dev/null | wc -l)" -eq 8
+for ll_f in "$ll_dir"/*.md; do
+    [[ -f "$ll_f" ]] || continue
+    pk "LL2 named $(basename "$ll_f")" grep -Fq -- "\`.claude/guides/loop/$(basename "$ll_f")\`" "$ORCH" "$PLAN" "$REVIEW" "$SHIP"
+done
+ll_auto_plan="$(ll_part "$ll_dir/auto.md" '## Plan gate' '## Review' 2>/dev/null)"
+pk 'LL2 auto sends to the declared rewrites' has_in "$ll_auto_plan" "\`.claude/guides/loop/frozen-cases.md\`, \"Declared rewrites\""
+# LL3 a moved branch left its prompt and reached its guide, one telling sentence per row.
+ll_moved() { # <id> <prompt> <guide> <sentence>
+    pk "LL3 $1 left" sm_lacks "$2" "$4"
+    if [[ -f "$ll_dir/$3.md" ]]; then pk "LL3 $1 arrived" rp_has "$ll_dir/$3.md" "$4"; else pk "LL3 $1 arrived" false; fi
+}
+ll_moved 'gate table' "$ORCH" auto "| Plan-critic \`interpretation\` findings | the user | the \`arbiter\` |"
+ll_moved 'auto asks' "$ORCH" auto 'never resumed, never the agent that asked'
+ll_moved 'contradicted contract' "$ORCH" auto 'never rewrite the contract'
+ll_moved 'blocked stop' "$ORCH" auto 'the run that blocked never asks'
+ll_moved 'contract gate' "$ORCH" auto 'the one stop after the framing'
+ll_moved 'closing check' "$ORCH" closing 'say the commits never reached the default branch'
+ll_moved 'small pipeline' "$ORCH" small 'never a fresh judgment pass and never a second fix batch'
+ll_moved 'small review' "$ORCH" small 'replaced by the review of Phase 0 step 1'
+ll_moved 'small conclusion' "$ORCH" small 'no next feature; the ship cleanup commands'
+ll_moved 'fork' "$ORCH" fork 'would hold no kit and the git hook denies it'
+ll_moved 'contract in the track' "$ORCH" fork 'never the text by eye'
+ll_moved 'codex execute' "$ORCH" codex 'a question Codex stopped on goes to the user'
+ll_moved 'codex fixes' "$ORCH" codex 'Codex routed for `review-fixes` and running'
+ll_moved 'unfreeze queue' "$ORCH" frozen-cases 'stops once for the whole batch'
+ll_moved 'plan gate in auto' "$PLAN" auto "takes the whole gate"
+ll_moved 'widening in auto' "$PLAN" auto "is never the arbiter's"
+ll_moved 'declared rewrites' "$PLAN" frozen-cases 'does not report it as an undeclared rewrite'
+ll_moved 'stage 0 why' "$REVIEW" ui-review 'the one place someone actually looks'
+ll_moved 'stage 0 steps' "$REVIEW" ui-review 'an artboard edited after the gate'
+ll_moved 'stage 0 gaps' "$REVIEW" ui-review 'the review shipped a screen nobody looked at'
+ll_moved 'e2e' "$REVIEW" ui-review 'Each tester owns one spec file'
+ll_moved 'screenshots' "$REVIEW" ui-review 'Its failing exit is expected and is not a finding'
+ll_moved 'review in auto' "$REVIEW" auto 'in the same mechanism → blocked stop'
+ll_moved 'publish order' "$SHIP" ui-review 'the agent runs Publish steps 1-5'
+ll_moved 'prune' "$SHIP" ui-review 'delete nothing by hand'
+ll_moved 'ship in auto' "$SHIP" auto 'a blocked stop pushes nothing and opens no PR'
+ll_moved 'local merge' "$SHIP" no-remote 'the code that merges is not the code you tested'
+ll_moved 'clean-up' "$SHIP" closing 'mind who is standing where'
+ll_moved 'small ship' "$SHIP" small 'Step 5 has no board line to move'
+ll_moved 'small last line' "$SHIP" small 'For a small ticket, print its cleanup'
+# LL4 what loop-record.py parses, character for character, each in one place.
+ll_line() { local f="$1"; [[ -f "$f" ]] && grep -Eq -- "$2" "$f"; }
+pk 'LL4 contract go' ll_line "$ll_dir/auto.md" '^Contract go — docs/work/<slug>/research\.md$'
+pk 'LL4 contract mode' next_line_is "$(cat "$ll_dir/auto.md" 2>/dev/null)" 'Contract go — docs/work/<slug>/research.md' 'Validation: auto'
+for n in "header \`Contract gate\`" "header \`Kit release\`" "\`Kit release — docs/work/<slug>/research.md\`"; do
+    if [[ -f "$ll_dir/auto.md" ]]; then pk "LL4 $n" rp_has "$ll_dir/auto.md" "$n"; else pk "LL4 $n" false; fi
+done
+pk 'LL4 plan go' grep -Eq '^ +Plan go — docs/work/<slug>/plan\.md$' "$PLAN"
+pk 'LL4 release' has "$ORCH" "\`Release — docs/work/<slug>/handoff.md\`"
+# LL5 the order of Phase 0, LL6 `moi` stands alone, LL7 which source of the mode each place reads.
+pk 'LL5 order' in_order "$(ll_part "$ORCH" '0. **Closing check**' '4. **Take the entry**')" "\`.claude/guides/loop/closing.md\`" \
+    "\`.claude/guides/loop/small.md\`" '2. Parse the optional' '3. **FEATURE READY check**'
+pk 'LL6 moi gates' has_in "$(tr -s ' \n' '  ' <<<"$ll_o_mode")" "In \`moi\`, every gate after the contract is the user's: the mock-up, the contract at the first gate, the plan-critic's \`interpretation\` findings, the open questions and the test plan, a frozen-test correction. In both modes the agent commits, pushes and opens the PR; the user merges."
+pk 'LL6 plan gate' in_order "$ll_p7" "\`.claude/guides/loop/auto.md\`" "The rest of" "this step is the \`moi\` gate." 'Plan go —'
+for ll_t in "$ll_p7" "$ll_r5" "$ll_s_pr"; do
+    pk 'LL7 mode alone' lacks_in "$(grep -F 'guides/loop/auto.md' <<<"$ll_t" || true)" 'Validation:'
+    pk 'LL7 names the mode' has_in "$(grep -F 'guides/loop/auto.md' <<<"$ll_t" || true)" 'loop-record.py --mode'
+done
+# LL11 a merged track with a remote reaches the clean-up too.
+pk 'LL11 from the PR' has_in "$ll_s_pr" "\`4bis-local\` item 3"
+pk 'LL11 from the closing check' has_in "$(ll_part "$ll_dir/closing.md" '## Closing check' '## Clean-up' 2>/dev/null)" "\`4bis-local\` item 3"
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'LL1-LL11: failing, see above' >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'
