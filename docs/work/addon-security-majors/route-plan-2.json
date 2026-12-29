@@ -1,0 +1,31 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F9", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "the users block opens SELECT and does not say RLS and the own-row policies must be on, nor that DELETE and anon reads are closed",
+      "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F10", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "error_message can hold other types than the two named: the UI needs a default sentence",
+      "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F11", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "only the last two except clauses merge; except TimeoutError stays",
+      "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F12", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "ASM1 wording lags behind REVOKE ALL, and the mutation list misses the kill clause",
+      "in_rewritten_section": true, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F13", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "no step of the write chain runs the full kit set and kit-lint",
+      "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    }
+  ]
+}

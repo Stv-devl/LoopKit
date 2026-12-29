@@ -872,4 +872,59 @@ for a100_line in '<ThemeProvider value={theme}>' '    gcTime: 60 * 60 * 1000,'; 
     surfaces "A100 $a100_line" '[]'
 done
 
+# ---- Rendered answers, archives, parse workers (addon-security-majors) ----
+
+# A101 a react-markdown import, and a Markdown element in a file that already imports it, arm input-output.
+for a101_line in "import Markdown from 'react-markdown'" '    <Markdown>{answer}</Markdown>' '    <ReactMarkdown>' \
+    '    <Markdown'; do
+    new_repo
+    add src/app.tsx "$a101_line"
+    sel
+    surfaces "A101 $a101_line" '["input-output"]'
+done
+
+# A102 a change to the archive guard or the parse pool arms input-output, with no telling line in the hunk.
+for a102_path in app/services/ingestion/archive_guard.py app/services/ingestion/parse_pool.py; do
+    new_repo
+    put "$a102_path" 'MAX_BYTES = 1'
+    rebase_here
+    put "$a102_path" 'MAX_BYTES = 2'
+    sel
+    surfaces "A102 $a102_path" '["input-output"]'
+    reason_is "A102 $a102_path" input-output "parsing guard changed: $a102_path"
+done
+new_repo
+put app/services/ingestion/archive_guard.py 'MAX_BYTES = 1'
+rebase_here
+git -C "$REPO" rm -q app/services/ingestion/archive_guard.py
+sel
+surfaces 'A102 removed guard' '["input-output"]'
+
+# A103 archive reading and parse-worker lines arm input-output under any file name.
+for a103_line in 'import zipfile' 'from zipfile import ZipFile' '    with ZipFile(path) as archive:' 'import tarfile' \
+    'with tarfile.open(path) as tar:' 'shutil.unpack_archive(path, target)' '    assert_archive_size(path)' \
+    'pages = await run_in_parse_pool(read_pages, path)' 'worker = ProcessPoolExecutor(max_workers=1)' \
+    'resource.setrlimit(resource.RLIMIT_AS, (limit, hard))'; do
+    new_repo
+    put app/services/reader.py "$a103_line"
+    sel
+    surfaces "A103 $a103_line" '["input-output"]'
+done
+
+# A104 an ordinary component and an unrelated Python service stay unarmed.
+new_repo
+put src/OrderCard.tsx "import { formatPrice } from './price'" \
+    'export const OrderCard = ({ total }) => <p className="markdown-body">{formatPrice(total)}</p>;' \
+    'export const Editor = () => <MarkdownToolbar />;'
+put app/services/billing.py 'import gzip' 'from concurrent.futures import ThreadPoolExecutor' \
+    'def total(orders):' '    with gzip.GzipFile("o.gz") as archive:' '        return sum(o.amount for o in orders)'
+sel
+surfaces A104 '[]'
+
+# A105 a test of the parse pool is still skipped.
+new_repo
+put tests/services/parse_pool.py 'import zipfile'
+sel
+surfaces A105 '[]'
+
 echo 'audit-surface fixtures: green.'

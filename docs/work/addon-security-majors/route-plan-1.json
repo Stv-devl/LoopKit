@@ -1,0 +1,50 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1", "severity": "Major", "p1_class": "b", "kind": "demonstrated", "status": "new",
+      "claim": "an archive that understates its size does expand past it: zipfile truncates what it returns, not what it decompresses (run: 1.5 MB file, peak 1042 MB; a forged CRC is accepted, truncated)",
+      "in_rewritten_section": false,
+      "closure": "the note, the proof case and the contract sentence say that expansion is bounded by the memory limit; the proof records peak memory with a wrong and a matching CRC; the user confirms the wording",
+      "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F2", "severity": "Major", "p1_class": "a", "kind": "demonstrated", "status": "new",
+      "claim": "ASM2 and ASM3 do not pin the lines that refuse: the size comparison and its raise, setrlimit, REVOKE ALL and ENABLE ROW LEVEL SECURITY on team_members",
+      "in_rewritten_section": false,
+      "closure": "each of these lines is named in its case and in the mutation list",
+      "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F3", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "a signup trigger that copies role from raw_user_meta_data lets anyone sign up as admin, whatever the column grants",
+      "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F4", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "a C library out of memory may raise its own error type, and the worker would then be reused",
+      "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F5", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "the shown users block assumes grants a new table does not have: SELECT for authenticated, everything for service_role",
+      "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F6", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "CREATE TABLE IF NOT EXISTS team_members does nothing on an existing table, so its primary key may be missing",
+      "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F7", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "the confirmed email must be read from user.email_confirmed_at, never from user_metadata",
+      "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    },
+    {
+      "id": "F8", "severity": "Minor", "p1_class": null, "kind": "vigilance", "status": "new",
+      "claim": "the React proof checks for img and a elements, not for the characters src= in escaped text",
+      "in_rewritten_section": false, "closure": null, "hook": null, "leg": "claude", "test_path": null
+    }
+  ]
+}

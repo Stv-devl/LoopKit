@@ -32,7 +32,7 @@ Coche ce que tu retiens et indique l'ordre (1, 2, 3…).
 | [ ] | L2 | GREEN test-first à `implementer`, en A/B | 4-8 % |
 | [ ] | L3 = C3 | Alléger les prompts `/loop:*` | 3-6 % (audit tokens), ~2-3 % (audit contexte) |
 | [x] | C6 | Couper dans les règles, **avant C2** — fusionné le 2026-12-27 (PR #72), gain à mesurer | jusqu'à ~3,5 % |
-| [ ] | C2 | Agents sans le bloc fixe — essai sur `arbiter` fait le 2026-12-28, six agents restants | ~5 % |
+| [ ] | C2 | Agents sans le bloc fixe — essai sur `arbiter` fusionné le 2026-12-28 (PR #74), six agents restants | ~5 % |
 | [ ] | C5 | `07-backend.md` à la demande, et erreur sur les lignes `@` | ~1 % |
 | [ ] | L4 | Effort de la session découplé de `critical` | 2-4 % |
 | [ ] | L5 | `test-writer` neuf par couche — **justification à revoir**, voir section 6 | 2-4 % annoncés, non confirmés |

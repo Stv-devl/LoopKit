@@ -77,6 +77,8 @@ Then the patterns that say what "correct" looks like here:
 - [ ] SQLAlchemy expressions only — no f-string SQL, no `text()` with interpolation
 - [ ] Uploads: extension **and** content type **and** size checked; stored under a
       generated name, never the client's filename
+- [ ] Archive formats (docx, xlsx): expanded size capped before parsing, parse worker
+      memory-limited
 - [ ] No path built from user input without normalisation (path traversal)
 - [ ] SSRF: no server-side fetch of a user-supplied URL without an allowlist
 
@@ -102,6 +104,8 @@ Then the patterns that say what "correct" looks like here:
 - [ ] Per-tenant spend bounded (rate limit or quota), or the bill is unbounded
 - [ ] Model output that reaches SQL, a shell, or a URL is validated against a
       whitelist first
+- [ ] Model output rendered as Markdown or HTML: no remote image, no active link, no
+      raw HTML
 
 ### Layering
 

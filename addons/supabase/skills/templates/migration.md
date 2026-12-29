@@ -134,15 +134,18 @@ while the whole table is checked.
 
 ```sql
 -- Migration 1: add nullable, new rows already filled
-ALTER TABLE public.users ADD COLUMN role TEXT;
-ALTER TABLE public.users ALTER COLUMN role SET DEFAULT 'user';
+ALTER TABLE public.users ADD COLUMN locale TEXT;
+ALTER TABLE public.users ALTER COLUMN locale SET DEFAULT 'en';
 
 -- Migration 2: backfill (batch it if the table is large)
-UPDATE public.users SET role = 'user' WHERE role IS NULL;
+UPDATE public.users SET locale = 'en' WHERE locale IS NULL;
 
 -- Migration 3: constrain
-ALTER TABLE public.users ALTER COLUMN role SET NOT NULL;
+ALTER TABLE public.users ALTER COLUMN locale SET NOT NULL;
 ```
+
+A privilege column (`role`, `plan`) also needs column grants, or the user sets it on their
+own row: `patterns/rls.md`, "RLS filters rows, not columns".
 
 ## Rename column
 
