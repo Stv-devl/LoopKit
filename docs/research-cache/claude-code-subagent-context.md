@@ -1,6 +1,6 @@
 ---
 topic: claude-code-subagent-context
-checked: 2026-12-28
+checked: 2026-12-29
 stability: volatile
 sources:
   - https://code.claude.com/docs/en/sub-agents
@@ -17,6 +17,15 @@ In this repo, where the rules are `@` imports of `CLAUDE.md`: `CLAUDE.md`, every
 | --- | --- | --- | --- |
 | throwaway, same prompt | Haiku | 12,233 | 2,449 |
 | `arbiter` | Opus | 15,920 | 7,230 (its prompt also gained the carried rules) |
+| `verifier` | Opus | 15,394 | 6,255 |
+| `plan-critic` | Opus | 15,999 | 6,965 |
+| `reviewer` | Opus | 16,093 | 7,000 |
+| `story-critic` | Opus | 15,809 | 6,383 |
+| `github` | Sonnet | 20,823 | 11,485 |
+| `e2e-tester` | Sonnet | 25,366 | 15,991 |
+| `story-writer` | Sonnet | 15,263 | 5,804 |
+
+The seven last rows: 2026-12-29, same version, effort `medium`, each prompt with its carried bans. An agent then reads back the rule files its claims turn on: a median of 1,000 to 2,100 tokens for the three that judge code or plans. Runs and method: `docs/work/lean-agents-context/proof.md`.
 
 The `MEMORY.md` removal is not documented: measure again after a Claude Code upgrade before relying on it.
 

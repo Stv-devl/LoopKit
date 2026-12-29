@@ -15,12 +15,13 @@ silently. `/kit:doctor`'s `rules-loaded` compares the two lists.
 A `<!-- budget: N -->` comment on its first line; `/kit:doctor`'s `rules-budget`
 fails when a file passes it, and `test-rules-floor.sh` holds the total. The
 budget is not tidiness: these files are re-read in full by every session **and by
-every subagent**, so a paragraph added there is a paragraph multiplied by the
+the agents that write, explore or design**, so a paragraph added there is a paragraph multiplied by the
 whole fan-out of the loop. Passing a budget is a decision — raise the number in
 the same commit, and say what it bought.
 
-`arbiter` loads none of them (`omitClaudeMd: true`), so a new obligation that binds its
-decisions or its tool calls also goes into `.claude/agents/arbiter.md`.
+The agents marked `omitClaudeMd` load none of them: a new obligation that binds the decisions or
+the tool calls of one of them also goes into its prompt. Find them with
+`grep -l '^omitClaudeMd: true' .claude/agents/*.md`.
 
 ## Three exits for anything that does not fit, in this order
 

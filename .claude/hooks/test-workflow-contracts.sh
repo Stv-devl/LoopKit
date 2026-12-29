@@ -2797,13 +2797,21 @@ alc_rules_exist() {
     done <<<"$rules"
 }
 alc_no_floor() { [[ -n "$alc_ctx" ]] && ! grep -qE '(^|[^0-9])(85|90)([^0-9]|$)' <<<"$alc_ctx"; }
-alc_doc() { grep -qE 'arbiter`?( \(| loads none of them \()`?omitClaudeMd' <<<"$(pr_flat <"$1")"; }
-alc_only_arbiter() {
-    local f
-    for f in "$ROOT"/.claude/agents/*.md; do
-        [[ "$f" == "$alc_agent" ]] && continue
-        ! grep -q '^omitClaudeMd:' <<<"$(alc_front "$f")" || { echo "omitClaudeMd in $f" >&2; return 1; }
-    done
+# The agents that start without the instruction block, besides `arbiter` (lean-agents-context).
+LA_AGENTS=(verifier plan-critic github reviewer e2e-tester story-critic story-writer)
+alc_doc() {
+    local flat
+    flat="$(pr_flat <"$1")"
+    has_in "$flat" 'marked `omitClaudeMd` load none of them' || return 1
+    ! grep -qE 'except `?arbiter|arbiter`? loads none of them' <<<"$flat"
+}
+alc_exact_set() {
+    local f want got
+    want="$(printf '%s\n' arbiter "${LA_AGENTS[@]}" | sort)"
+    got="$(for f in "$ROOT"/.claude/agents/*.md; do
+        ! grep -q '^omitClaudeMd:' <<<"$(alc_front "$f")" || basename "$f" .md
+    done | sort)"
+    [[ "$got" == "$want" ]] || { echo "omitClaudeMd on: ${got//$'\n'/ }" >&2; return 1; }
 }
 pk ALC1 alc_option "$alc_agent"
 for alc_needle in 'Never read or search a secret file' '`.env`' '`.env.*`' '`*.pem`' '`*.key`' '`credentials.*`' \
@@ -2830,8 +2838,83 @@ pk 'ALC5 [no coverage number]' alc_no_floor
 for alc_file in README.md docs/RATIONALE.md .claude/guides/rules-index.md .claude/commands/kit/doctor.md; do
     pk "ALC6 [$alc_file]" alc_doc "$ROOT/$alc_file"
 done
-pk ALC7 alc_only_arbiter
-[[ "$PK_FAIL" -eq 0 ]] || { echo 'ALC1-ALC7: failing, see above' >&2; exit 1; }
+pk ALC7 alc_exact_set
+
+# LA1-LA8 (lean-agents-context): the seven others start without the block too, so each prompt carries
+# its bans, names its overlays, and names the rule files a claim turns on.
+la_file() { printf '%s/.claude/agents/%s.md' "$ROOT" "$1"; }
+la_ctx() { awk '/^## Project context \(load it yourself/ { on = 1; print; next } on && /^## / { exit } on' "$(la_file "$1")" | tr -s '[:space:]' ' '; }
+la_out() { awk '/^## Output/ { on = 1 } on' "$(la_file "$1")"; }
+la_no_floor() { [[ -n "$1" ]] && ! grep -qE '(^|[^0-9])(85|90)([^0-9]|$)' <<<"$1"; }
+la_rules_exist() {
+    local rules r
+    rules="$(grep -oE '`[0-9]{2}-[a-z-]+\.md`' <<<"$1" | tr -d '`' | sort -u)"
+    [[ -n "$rules" ]] || return 1
+    while IFS= read -r r; do
+        [[ -f "$ROOT/.claude/rules/$r" ]] && continue
+        [[ "$r" == 07-backend.md && -f "$ROOT/addons/fastapi/rules/$r" ]] || return 1
+    done <<<"$rules"
+}
+la_no_bash() { ! grep -q '^tools:.*Bash' <<<"$(alc_front "$1")"; }
+la_out_has() { grep -qF -- "$2" <<<"$(la_out "$1")"; }
+la_fields() { local agent="$1" n; shift; for n in "$@"; do pk "LA8 [$agent] $n" la_out_has "$agent" "$n"; done; }
+
+for la_agent in "${LA_AGENTS[@]}"; do
+    la_path="$(la_file "$la_agent")"
+    la_text="$(la_ctx "$la_agent")"
+    pk "LA1 [$la_agent]" alc_option "$la_path"
+    for la_needle in 'are not loaded for you (`omitClaudeMd`)' 'Never read or search a secret file' '`.env`' '`.env.*`' \
+        '`*.pem`' '`*.key`' '`credentials.*`' 'file holding a secret, API key or credential' \
+        'No star, rocket or lightning icon or emoji' '`.claude/overlays/<its path>`' "(\`agents/$la_agent.md\`)" \
+        'a checklist, a skill, a guide'; do
+        pk "LA2 [$la_agent] $la_needle" has_in "$la_text" "$la_needle"
+    done
+    pk "LA6 [$la_agent]" la_no_floor "$la_text"
+done
+for la_agent in verifier plan-critic reviewer story-critic; do
+    pk "LA3 [$la_agent] shell write" has_in "$(la_ctx "$la_agent")" 'Never write a file from the shell (redirection, `tee`, `sed -i`)'
+    pk "LA3 [$la_agent] inline" has "$(la_file "$la_agent")" 'Never run an inline program: no `python3 -`/`-c`, `node -e` or heredoc program'
+    pk "LA3 [$la_agent] English" has_in "$(la_ctx "$la_agent")" 'Write in English'
+done
+la_text="$(la_ctx github)"
+pk 'LA3 [github] shell write' has_in "$la_text" 'Never write a project file from the shell; the one redirection allowed is the scratchpad file of `Clean up`'
+pk 'LA3 [github] inline' has_in "$la_text" 'No inline program: no `python3 -`/`-c`, `node -e` or heredoc program'
+pk 'LA3 [github] redirection kept' has "$(la_file github)" '> <scratchpad>/pr-<n>-body.md'
+pk 'LA3 [e2e-tester]' has "$(la_file e2e-tester)" 'with Write/Edit only, never from the shell (`python3 -`/`-c`, `node -e`,'
+pk 'LA3 [story-writer] no Bash' la_no_bash "$(la_file story-writer)"
+for la_agent in verifier plan-critic reviewer; do
+    la_text="$(la_ctx "$la_agent")"
+    for la_needle in 01-stack 02-architecture 03-conventions 04-state 05-testing 06-database 07-backend 08-feedback; do
+        pk "LA4 [$la_agent] $la_needle" has_in "$la_text" "\`$la_needle.md\`"
+    done
+    pk "LA4 [$la_agent] paths exist" la_rules_exist "$la_text"
+    pk "LA4 [$la_agent] non-negotiables" has_in "$la_text" '`CLAUDE.md`, section "Non-negotiables"'
+done
+pk 'LA4 [heading in CLAUDE.md]' grep -qx '## Non-negotiables' "$ROOT/CLAUDE.md"
+pk 'LA4 [reviewer] 00-project' has_in "$(la_ctx reviewer)" '| the command to run a suite or a gate, an import alias | `00-project.md` (it wins over a command a checklist gives) |'
+pk 'LA4 [plan-critic] brief' has_in "$(la_ctx plan-critic)" '`docs/product/brief.md`'
+for la_agent in github e2e-tester story-writer; do
+    pk "LA5 [$la_agent]" has_in "$(la_ctx "$la_agent")" '`.claude/rules/03-conventions.md`'
+done
+pk 'LA5 [e2e-tester] no sleep' has_in "$(la_ctx e2e-tester)" 'Never sleep or poll for a server or a build'
+for la_agent in reviewer verifier plan-critic; do
+    la_path="$ROOT/.claude/overlays/agents/$la_agent.md"
+    pk "LA7 [$la_agent] overlay" grep -qsF -- 'protects against a careless agent, not an adversary' "$la_path"
+    pk "LA7 [$la_agent] not shipped" test ! -e "$ROOT/templates/overlays/agents/$la_agent.md"
+done
+la_fields verifier '## Verification batch' '### <finding, restated in one line>' '- refuted: true | false' '- evidence: path:line' \
+    '- failure scenario:' '- confidence: high | medium | low' '- notes:'
+la_fields plan-critic 'completeness:' 'quality:' '  score: <0-100>' '  missing:' '  findings:' '- id: F<n>' 'severity: Critical|Major|Minor' \
+    'p1_class: a|b|c|d|null' 'kind: demonstrated|interpretation|vigilance' 'claim:' 'evidence:' 'failure_scenario:' 'closure:' \
+    'status: new|fixed|not-fixed'
+la_fields github '## Git' '- Tree:' '- Committed:' '- Merge:' '- Remote:' '- Local:' '- PR:' '- Notes:'
+la_fields reviewer '## Review: <dimension group>' '### Prior findings (re-review only)' '- F<n> — fixed | not fixed' '### Critical' '### Major' \
+    '### Minor' 'class: <class> · scenario: <entry, input, wrong result | none> · regression: yes|no' \
+    'Closure: <observable closing state>' '### Verdict' 'PASS / FAIL'
+la_fields e2e-tester '## E2E: <flow>' '- Spec:' '- Run:' '- Criteria proven:' '- Criteria NOT proven:' '- Findings:' '- Spec health:' '- Screenshots:'
+la_fields story-critic '## Story review: <batch ids>' '### Critical' '### Major' '### Minor' '### Coverage matrix' '### Verdict' 'PASS / CONCERNS / FAIL'
+la_fields story-writer '## Story batch' '- <id> — <path> — covers <FR/epic> — depends on <ids/nothing> — <n> AC' '- Overlap risks:' '- Flags:'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'ALC1-ALC7, LA1-LA8: failing, see above' >&2; exit 1; }
 
 # NC1-NC5 (nextjs-ci): one bundle-secret pattern for VITE_ and NEXT_PUBLIC_, and the Next CI.
 nc_core="$ROOT/templates/github/ci.yml"

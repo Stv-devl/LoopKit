@@ -106,8 +106,8 @@ floor and the mutation scope must cover the same set, or a layer is frozen and
 unmeasured, which `guides/05-testing.md` calls the worst combination available.
 
 **Budget** — the cost nothing else measures. `CLAUDE.md` and `.claude/rules/**`
-are re-read in full by every session **and by every subagent**, except
-`arbiter` (`omitClaudeMd`), so a paragraph added there is a paragraph multiplied by the whole fan-out of the loop. Two
+are re-read in full by every session **and by the agents that write, explore or
+design** (the agents marked `omitClaudeMd` load none of them), so a paragraph added there is a paragraph multiplied by the whole fan-out of the loop. Two
 checks and one number:
 
 - `rules-loaded` — the `@` lines of `CLAUDE.md` are the **loader**, not an index:
@@ -123,7 +123,7 @@ checks and one number:
   nobody priced it.
 
 The `ok` line prints the **session floor**: total lines, characters and the
-token order of magnitude paid unconditionally, per session and per subagent.
+token order of magnitude paid unconditionally, per session and per subagent that loads them.
 Watch that number, not the individual budgets.
 
 **Where the overflow goes**, in this order: a hook's deny text already says it

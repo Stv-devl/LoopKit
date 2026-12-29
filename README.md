@@ -166,7 +166,7 @@ end of a phase, by itself, once the running agents are done.
 ## What's in here
 
 ```
-.claude/rules/      10 rules, loaded every session (and by every subagent except arbiter)
+.claude/rules/      10 rules, loaded every session (and by the agents that write, explore or design)
 .claude/hooks/      16 wired hooks + the status line + fixture suites
 .claude/scripts/    the /loop:small helpers, PR state, case hash, kit-apply, kit-track, kit-lint, kit-suites
 .claude/agents/     14 subagents
@@ -177,8 +177,8 @@ templates/          github/ (ci, deploy + publish targets, dependabot, CODEOWNER
 addons/             supabase/ · fastapi/ · nextjs/  (opt-in, see below)
 ```
 
-Session floor: **469 lines / ~5,300 tokens**, loaded once per session and per
-subagent, except `arbiter` (`omitClaudeMd`) — down 62% from 1,245 lines. `test-rules-floor.sh` holds the core at
+Session floor: **469 lines / ~5,300 tokens**, loaded once per session and by each
+agent that writes, explores or designs; the agents marked `omitClaudeMd` load none of them — down 62% from 1,245 lines. `test-rules-floor.sh` holds the core at
 471; an addon rule declares its extra (`addon +N` in its budget header, checked
 against the core rule it replaces), so FastAPI may add 184 lines and Supabase
 94. Contextual detail is routed through `.claude/skills/project-rules/`; traps

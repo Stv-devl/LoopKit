@@ -1,0 +1,12 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {"id": "F1", "severity": "Major", "claim": "project rules written in an installed project's own CLAUDE.md no longer reach reviewer, verifier and plan-critic, and no prompt names that file", "p1_class": "a", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "the plan names CLAUDE.md's Non-negotiables as a source these three read, with an LA case", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F2", "severity": "Major", "claim": "the overlay obligation is carried for the agent's own file only, not for the checklists and the skill it follows", "p1_class": "a", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "the common block says that any kit prompt the agent follows has its overlay at .claude/overlays/<its path>; LA2 checks it", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F3", "severity": "Major", "claim": "the coverage table holds wrong destinations, misses the JSDoc and comments obligation, and leaves cells without a reason", "p1_class": "a", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "the e2e-tester any cell names the hook, the reviewer commands cell is P, a JSDoc row exists, every not-applicable cell has a reason", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F4", "severity": "Major", "claim": "criterion 6, unchanged output blocks, has no case and no gate", "p1_class": "a", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "a named check compares the output section of each of the seven files with its Base text", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F5", "severity": "Major", "claim": "step 2 announces ALC7 and LA7 green while both need step 3", "p1_class": "c", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "step 2's expected result matches the cases", "hook": null, "leg": "claude", "test_path": null},
+    {"id": "F6", "severity": "Major", "claim": "the ALC block exits on a failure, so LA cases placed after it are never seen red", "p1_class": "c", "kind": "demonstrated", "status": "new", "in_rewritten_section": false, "closure": "the LA cases sit before the block's exit line, and step 2's run shows them failing together with ALC6", "hook": null, "leg": "claude", "test_path": null}
+  ]
+}

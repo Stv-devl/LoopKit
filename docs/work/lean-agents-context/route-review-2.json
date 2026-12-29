@@ -1,0 +1,45 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "F13",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "other",
+      "path": "docs/work/lean-agents-context/proof.md",
+      "line": 120,
+      "problem": "the refused-calls line lists reviewer-b run 2 as after only, while section 3 reports one on the before side too",
+      "scenario": "a reader gets two different counts",
+      "regression": false,
+      "status": "new",
+      "closure": "both lines agree with the transcripts: one refused call on each side"
+    },
+    {
+      "id": "F14",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "maintainability",
+      "path": "docs/work/lean-agents-context/plan.md",
+      "line": 144,
+      "problem": "the Contracts rule list does not mention the 00-project.md row that only reviewer has",
+      "scenario": "the plan disagrees with itself on what reviewer contains",
+      "regression": false,
+      "status": "new",
+      "closure": "the reviewer bullet of the rule list names the added row"
+    },
+    {
+      "id": "F15",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "other",
+      "path": "docs/work/lean-agents-context/plan.md",
+      "line": 194,
+      "problem": "the import-alias cell of plan-critic gives a reason that only fits verifier",
+      "scenario": "criterion 2 asks for a valid reason per cell",
+      "regression": false,
+      "status": "new",
+      "closure": "the cell gives a reason that fits plan-critic"
+    }
+  ]
+}
