@@ -1498,25 +1498,56 @@ def check_settled_ledger() -> list[Finding]:
 RETIRED_RULES = {"09-icons.md": "CLAUDE.md, Non-negotiables"}
 
 
+def split_rule(text: str) -> tuple[bool, str]:
+    """A rule's text as (path-scoped or not, body without its header).
+
+    Path-scoped: a closed `---` header whose `paths:` key holds at least one pattern.
+    Claude Code removes the header before loading, so only the body has a cost.
+    """
+    lines = text.split("\n")
+    if lines[0].rstrip() != "---":
+        return False, text
+    end = next((i for i, line in enumerate(lines[1:], 1) if line.rstrip() == "---"), None)
+    if end is None:
+        return False, text
+    header = "\n".join(lines[1:end])
+    scoped = re.search(r"""^paths:(?:[ \t]*\n(?:[ \t]*(?:#.*)?\n)*[ \t]*-[ \t]*|[ \t]*\[?[ \t]*)["']?[^\s"'\[\]#]""",
+                       header, re.M)
+    return scoped is not None, "\n".join(lines[end + 1:])
+
+
+def imported_rules(claude: str) -> set[str]:
+    """The rule files CLAUDE.md imports with an `@` line."""
+    return set(re.findall(r"@(\.claude/rules/[\w.-]+\.md)", claude))
+
+
 def check_rules_loaded() -> list[Finding]:
-    """The `@` lines in CLAUDE.md are the loader. Nothing else walks rules/.
+    """CLAUDE.md's `@` lines are the index of the rules every session loads.
 
     RETIRED_RULES names the rules the kit no longer ships and where their line
     went; install.sh holds the same list, change both together.
 
-    There is no SessionStart hook in this kit: Claude Code reads CLAUDE.md and
-    the files it imports. A rule dropped into `.claude/rules/` without an `@`
-    line never reaches a session, and nothing says so — the failure is a
-    guardrail everyone believes is on.
+    Claude Code also walks `.claude/rules/` itself: a rule with no `@` line and no
+    `paths:` header loads at launch all the same, outside the index. A rule with a
+    `paths:` header loads once a matching file is touched, unless an `@` line
+    imports it: the import wins, in silence, and every session pays for it.
     """
     claude = read("CLAUDE.md")
     if claude is None:
         return skip("rules-loaded", "CLAUDE.md")
 
-    imported = set(re.findall(r"@(\.claude/rules/[\w.-]+\.md)", claude))
-    on_disk = {str(p.relative_to(ROOT)) for p in ROOT.glob(".claude/rules/*.md")}
+    imported = imported_rules(claude)
+    paths = {str(p.relative_to(ROOT)): p for p in ROOT.glob(".claude/rules/*.md")}
+    on_disk = set(paths)
+    scoped = {rel for rel, p in paths.items()
+              if split_rule(p.read_text(encoding="utf-8", errors="replace"))[0]}
 
     findings = []
+    for both in sorted(scoped & imported):
+        findings.append(Finding("rules-loaded", MISSING,
+                                f"{both} has a `paths:` header, but CLAUDE.md imports it, so every session "
+                                f"loads it — remove only `@{both}` from its line"))
+    on_demand = 0
     for orphan in sorted(on_disk - imported):
         where = RETIRED_RULES.get(Path(orphan).name)
         if where:
@@ -1524,14 +1555,19 @@ def check_rules_loaded() -> list[Finding]:
                                     f"{orphan} is retired by the kit, its line belongs in {where}: "
                                     "check it is there, with what you changed, before deleting the file"))
             continue
+        if orphan in scoped:
+            on_demand += 1
+            continue
         findings.append(Finding("rules-loaded", MISSING,
-                                f"{orphan} is on disk and never loaded — add its @ line to CLAUDE.md"))
+                                f"{orphan} loads at launch without being in the index — "
+                                "add its @ line to CLAUDE.md, or a `paths:` header to the rule"))
     for ghost in sorted(imported - on_disk):
         if shipped_by_addon(Path(ghost).name):
             continue
         findings.append(Finding("rules-loaded", MISSING,
                                 f"CLAUDE.md imports {ghost}, which does not exist"))
-    return findings or [Finding("rules-loaded", OK, f"{len(imported)} rule(s) imported, all present")]
+    demand = f", {on_demand} loaded on demand" if on_demand else ""
+    return findings or [Finding("rules-loaded", OK, f"{len(imported)} rule(s) imported, all present{demand}")]
 
 
 def check_rules_budget() -> list[Finding]:
@@ -1543,6 +1579,9 @@ def check_rules_budget() -> list[Finding]:
     Passing a budget is a decision: raise the number in the same commit and say
     what it bought. A file with no budget line is the same gap as an agent with
     no model row — nobody priced it.
+    The budget covers the body: the header of a path-scoped rule never reaches the
+    context. Such a rule is held to its budget but left out of the session floor,
+    unless an `@` line imports it.
     """
     header = re.compile(r"^<!-- budget: (\d+) lines\b")
     targets = sorted(ROOT.glob(".claude/rules/*.md")) + sorted(ROOT.glob("addons/*/rules/*.md"))
@@ -1552,12 +1591,13 @@ def check_rules_budget() -> list[Finding]:
     if not targets:
         return skip("rules-budget", "CLAUDE.md", ".claude/rules/*.md")
 
+    imported = imported_rules(read("CLAUDE.md") or "")
     findings, total, chars, budgeted = [], 0, 0, 0
     for path in targets:
         rel = str(path.relative_to(ROOT))
-        text = path.read_text(encoding="utf-8", errors="replace")
+        scoped, text = split_rule(path.read_text(encoding="utf-8", errors="replace"))
         lines = len(text.rstrip("\n").split("\n"))
-        hot = not rel.startswith("addons/")
+        hot = not rel.startswith("addons/") and (not scoped or rel in imported)
         if hot:
             total += lines
             chars += len(text)

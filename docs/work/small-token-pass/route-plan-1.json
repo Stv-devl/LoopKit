@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "three loop fixes the plan promises have no suite case: phase shipped in the no-worktree clean-up, the kit-local no-remote pointer before the merge, the 4bis-local item references",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the test plan holds a case, seen red first, for each of the three",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "without the @ line, no file Codex always reads names 07-backend.md",
+      "p1_class": "a",
+      "kind": "interpretation",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "AGENTS.md says to read the rule before writing a Python file, with a case",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

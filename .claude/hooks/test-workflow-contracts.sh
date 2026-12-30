@@ -21,6 +21,8 @@ G_AUTO="$ROOT/.claude/guides/loop/auto.md"
 G_SMALL="$ROOT/.claude/guides/loop/small.md"
 G_FORK="$ROOT/.claude/guides/loop/fork.md"
 G_CLOSING="$ROOT/.claude/guides/loop/closing.md"
+G_SHOTS="$ROOT/.claude/guides/github/pr-screenshots.md"
+G_MERGE="$ROOT/.claude/guides/github/merge-back.md"
 G_FROZEN="$ROOT/.claude/guides/loop/frozen-cases.md"
 G_UI="$ROOT/.claude/guides/loop/ui-review.md"
 G_LOCAL="$ROOT/.claude/guides/loop/no-remote.md"
@@ -125,9 +127,20 @@ chmod +x "$WF_SCRATCH/claude"
 cp "$ROOT/workflow.py" "$WF_SCRATCH/workflow.py"
 wf_args() { CLAUDE_WORKFLOW_CLAUDE_BIN="$WF_SCRATCH/claude" python3 "$WF_SCRATCH/workflow.py" "$@" </dev/null >/dev/null 2>&1; tr '\n' ' ' < "$WF_SCRATCH/args"; }
 [[ "$(wf_args)" == "--model opus --effort medium " ]]
-[[ "$(wf_args --critical)" == "--model opus --effort high " ]]
+# ST4 `--critical` leaves the session at medium; ST5 an explicit effort wins, whatever the order.
+[[ "$(wf_args --critical)" == "--model opus --effort medium " ]] || { echo 'ST4: --critical must keep the session at medium' >&2; exit 1; }
+for wf_line in '--critical --effort high' '--effort high --critical'; do
+    # shellcheck disable=SC2086  # split on purpose: one word per argument
+    [[ "$(wf_args $wf_line)" == "--model opus --effort high " ]] || { echo "ST5: $wf_line" >&2; exit 1; }
+done
+[[ "$(wf_args --critical --effort=high)" == "--model opus --effort=high " ]] || { echo 'ST5: --effort=high' >&2; exit 1; }
 [[ "$(wf_args --model sonnet -c)" == "--effort medium --model sonnet -c " ]]
 [[ "$(wf_args --effort low)" == "--model opus --effort low " ]]
+# ST6 one line says so, only when `--critical` changes nothing the caller asked for.
+wf_says() { CLAUDE_WORKFLOW_CLAUDE_BIN="$WF_SCRATCH/claude" python3 "$WF_SCRATCH/workflow.py" "$@" </dev/null 2>/dev/null | grep -Fxc "[workflow] --critical ne change plus l'effort de la session (medium) : les gates et l'audit de sécurité restent en high. Pour la session : --effort high." || true; }
+[[ "$(wf_says --critical)" == 1 ]] || { echo 'ST6: --critical must print its line once' >&2; exit 1; }
+[[ "$(wf_says)$(wf_says --critical --effort high)$(wf_says --critical --effort=low)$(wf_says --effort high)" == 0000 ]] \
+    || { echo 'ST6: the line is only for --critical without --effort' >&2; exit 1; }
 rm -r "$WF_SCRATCH"
 
 # The supervisor and the Codex launcher run on a scratch project: a copy of both
@@ -165,7 +178,7 @@ chmod +x "$WS/bin/codex" "$WS/bin/claude"
 reset_ws() { rm -rf -- "$WS/docs" "$WS/codex-calls" "$WS/claude-calls" "$WS/saturated-once" "$WS/always-saturate" "$WS/say-limit" \
     "$WS/block-on-run" "$WS/unblock-on-run" "$WS/stderr" "$WS/.claude/.loop-record.json"; mkdir -p "$WS/docs/work/feat"; }
 cx() { rm -f "$WS/codex-calls"; PATH="$WS/bin:$PATH" "$WS/codex-handoff.sh" "$@" </dev/null >/dev/null 2>&1; }
-sup() { rm -f "$WS/claude-calls" "$WS/saturated-once"; PATH="$WS/bin:$PATH" CLAUDE_WORKFLOW_CLAUDE_BIN="$WS/bin/claude" python3 "$WS/workflow.py" </dev/null >/dev/null 2>&1; }
+sup() { rm -f "$WS/claude-calls" "$WS/saturated-once"; PATH="$WS/bin:$PATH" CLAUDE_WORKFLOW_CLAUDE_BIN="$WS/bin/claude" python3 "$WS/workflow.py" "$@" </dev/null >/dev/null 2>&1; }
 H="$WS/docs/work/feat/handoff.md"
 
 # codex-handoff.sh: routed model, E16 (offline gates only), E17 (stale handoff).
@@ -204,6 +217,13 @@ grep -q '^restarts: 2$' "$H"
 printf -- '---\nphase: execute\nrestarts: two\n---\n# Handoff\n' > "$H"
 if sup; then exit 1; fi
 [[ "$(wc -l < "$WS/claude-calls")" -eq 1 ]]
+# ST7 a restart after `--critical` keeps medium, and the flag never comes back.
+reset_ws
+printf '# plan\n' > "$WS/docs/work/feat/plan.md"
+sup --critical
+[[ "$(wc -l < "$WS/claude-calls")" -eq 2 && "$(grep -c -- '--model opus --effort medium' "$WS/claude-calls")" -eq 2 ]] \
+    || { echo 'ST7: a restart after --critical must keep medium' >&2; exit 1; }
+if grep -q -- '--critical' "$WS/claude-calls"; then echo 'ST7: --critical reached claude' >&2; exit 1; fi
 
 # The newest feature wins over a shipped feature's leftover handoff.
 reset_ws
@@ -1078,9 +1098,11 @@ if grep -Fq 'AskUserQuestion' "$G_SMALL"; then exit 1; fi
 grep -Fq 'small-ticket' "$WORKTREES"
 if grep -Fq 'What lives in the main tree only' "$WORKTREES"; then exit 1; fi
 small_ship="$(last_section "$G_SMALL" '## Ship')"
-for required in 'small-scope.sh' '4bis.1' '4bis.2' '4bis.3' 'merge --ff-only'; do
-  grep -Fq "$required" <<<"$small_ship"
+# ST29 the items of `4bis-local` are named as they are numbered there.
+for required in 'small-scope.sh' 'item 1 of `4bis-local`' 'item 2 of `4bis-local`' 'item 3 of `4bis-local`' 'merge --ff-only'; do
+  tr -s ' \n' '  ' <<<"$small_ship" | grep -F "$required" >/dev/null || { echo "ST29: small.md, \"Ship\" lacks: $required" >&2; exit 1; }
 done
+if grep -Eq '4bis\.[0-9]' "$G_SMALL"; then echo 'ST29: small.md still names 4bis.<n>' >&2; exit 1; fi
 
 small_slug=$(grep -nF -- '- entry `docs/specs/small/<name>.md`' "$RESEARCH" | head -1 | cut -d: -f1)
 generic_slug=$(grep -nF -- '- entry `docs/specs/<x>.md`' "$RESEARCH" | head -1 | cut -d: -f1)
@@ -1095,7 +1117,7 @@ for required in '--status' 'in flight' 'ejected' 'to clean'; do
   grep -Fq -- "$required" "$SMALL"
 done
 grep -Fq "plan's \`Acceptance criteria\`" "$G_UI"
-github_small=$(section "$GITHUB_AGENT" 'For a small-ticket branch' '1. `git worktree list`')
+github_small=$(section "$G_MERGE" 'For a small-ticket branch' '1. `git worktree list`')
 grep -Fq 'small-ticket' <<<"$github_small"
 grep -Fq 'merge --ff-only' <<<"$github_small"
 grep -Fq "spec's \`Base:\`" <<<"$github_small"
@@ -1619,8 +1641,11 @@ for pr_needle in "${pr_order[@]}"; do
     [[ -n "$pr_line" && "$pr_line" -gt "$pr_last" ]] || { echo "PR body order broken at: $pr_needle" >&2; exit 1; }
     pr_last=$pr_line
 done
-for pr_needle in 'kit-pr-body.py' '--body-file' 'kit-pr-assets.py commit' 'kit-pr-assets.py drop' 'pr-assets'; do
+for pr_needle in 'kit-pr-body.py' '--body-file' 'pr-assets'; do
     grep -Fq -- "$pr_needle" "$GITHUB_AGENT"
+done
+for pr_needle in 'kit-pr-assets.py commit' 'kit-pr-assets.py drop' 'pr-assets'; do
+    grep -Fq -- "$pr_needle" "$G_SHOTS"
 done
 for pr_needle in PR_SHOTS PR_SHOTS_DIR .pr-shots/ emulateMedia PW_BASE_URL; do
     grep -Fq -- "$pr_needle" "$ROOT/.claude/skills/e2e-playwright/SKILL.md"
@@ -1632,7 +1657,7 @@ done
 grep -Fq 'PR_SHOTS=before' "$G_UI"
 grep -Fq 'kit-pr-assets.py drop' "$SHIP"
 grep -Fq 'MERGED' "$SHIP"
-for pr_file in "$GITHUB_AGENT" "$ROOT/.claude/skills/e2e-playwright/SKILL.md" "$ROOT/.claude/agents/e2e-tester.md"; do
+for pr_file in "$GITHUB_AGENT" "$G_SHOTS" "$ROOT/.claude/skills/e2e-playwright/SKILL.md" "$ROOT/.claude/agents/e2e-tester.md"; do
     if grep -Eiq 'imgur|supabase|upload-artifact|s3\.' "$pr_file"; then echo "foreign image host in $pr_file" >&2; exit 1; fi
 done
 
@@ -2110,22 +2135,24 @@ for n in 'Rebase' 'go-ahead'; do pk "PK31 $n" has_in "$g_local" "$n"; done
 pk 'PK31 clear' has_in "$g_clean" 'python3 .claude/hooks/loop-record.py --clear'
 pk PK32 in_order "$pr_template" "${pr_order[@]}"
 pk PK32.2 has "$GITHUB_AGENT" '--body-file'
-for f in "$TRACKS" "$SMALL_CMD" "$G_FORK"; do pk "PK33$(basename "$f")" grep -Eq -- '-b feat/[^ `]+ <base>' "$f"; done
+for f in "$TRACKS" "$SMALL_CMD" "$G_FORK"; do pk "PK33 $(basename "$f")" grep -Eq -- '-b feat/[^ `]+ <base>' "$f"; done
 pk PK33.2 lacks "$ROOT/.claude/agents/implementer.md" 'confirms it at the merge'
 pk PK34 lacks_in "$pk_outside" "waits for the user's explicit"
 pk PK34.2 lacks_in "$pk_outside" 'in the merge presentation (step 4bis, which every pass'
 pk PK34.3 has_in "$(section "$SHIP" '### 2. Acceptance' '### 3.' || true)" 'PR body (`Frozen cases`)'
 for f in "$G_CLOSING" "$TRACKS"; do
-    pk "PK35$(basename "$f")" has "$f" 'loop-pr-state.sh --chain'
+    pk "PK35 $(basename "$f")" has "$f" 'loop-pr-state.sh --chain'
     pk "PK35.2 $(basename "$f")" has "$f" 'phase: awaiting-merge'
 done
 pk PK35.3 has_in "$(section "$SHIP" '### 5. Advance' '### 6.' || true)" '`closable`'
 pk PK36 has "$GITHUB_AGENT" "$pk_push"; pk PK36.2 has "$GITHUB_AGENT" "$pk_create"
 pk PK36.3 has_in "$pk_pr" "$pk_push"
 pk PK36.4 has_in "$pk_pr" "$pk_create"
-pk PK36.5 bash -c 'l="$(grep "gh pr create" "$1")"; ! { [[ -n "$l" ]] && grep -vq -- "--repo" <<<"$l"; }' _ "$GITHUB_AGENT"
+for f in "$GITHUB_AGENT" "$G_MERGE"; do
+    pk "PK36.5 $(basename "$f")" bash -c 'l="$(grep "gh pr create" "$1")"; [[ -n "$l" ]] && ! grep -vq -- "--repo" <<<"$l"' _ "$f"
+done
 pk_small="$g_small_ship"
-pk_gsmall="$(section "$GITHUB_AGENT" 'Asked to integrate' '###' || true)"
+pk_gsmall="$(cat "$G_MERGE" || true)"
 for t in "$pk_small" "$pk_gsmall"; do
     pk PK37 has_in "$t" 'gh pr create'
     pk PK37.2 has_in "$t" 'no remote'
@@ -2396,7 +2423,7 @@ pk CW1.2 has "$ORCHESTRATE" 'pnpm --dir'
 pk CW2 has "$GITHUB_AGENT" 'the bare exact form from the project root'
 pk CW3 has "$E2E_AGENT" 'pnpm --dir'
 pk CW3.2 has "$E2E_AGENT" "$pk_cwd"
-pk CW4 has "$GITHUB_AGENT" 'In `auto`, the image list is not asked'
+pk CW4 has "$G_SHOTS" 'In `auto`, the image list is not asked'
 pk CW5 has "$SHIP" "$pk_cwd"
 pk CW6 has "$GITHUB_AGENT" "$pk_cwd"
 pk_probe='git check-ignore -q .claude/hooks/probe'
@@ -2498,7 +2525,7 @@ pk PK51 pk51_clean
 for pk51_line in '| python3 .claude/hooks/x.py' '| python3 -I .claude/hooks/x.py' '| bash .claude/scripts/x.sh' '| .claude/hooks/x.py'; do
     pk "PK51 self-test [$pk51_line]" grep -Eq -- "$pk_pipe_re" <<<"git diff $pk51_line"
 done
-pk_clean="$(section "$GITHUB_AGENT" '**Clean up** when the PR is' 'drop` removes the images' || true)"
+pk_clean="$(section "$G_SHOTS" '**Clean up** when the PR is' 'drop` removes the images' || true)"
 pk PK52 has "$REVIEW" 'kit-pr-assets.py ui --base'
 pk PK52.2 has_in "$pk_clean" 'kit-pr-assets.py drop --branch <B> --body-file'
 pk PK52.3 has_in "$pk_clean" 'gh pr view <n> --json body'
@@ -2554,7 +2581,7 @@ pk PK58.5 has_in "$g_auto_plan" 'kind: declared-rewrite'
 
 # PK57 (item 3): the guarded block is printed after the commit and the push are reported, never beside them.
 pk_ship2="$(section "$SHIP" '2. The main thread writes `docs/work/<slug>/pr-body.md`' '3. `gh pr create --repo' | tr -s ' \n' ' ' || true)"
-pk_gh5="$(section "$GITHUB_AGENT" '5. For a PR, in this order:' '### PR screenshots on `pr-assets`' | tr -s ' \n' ' ' || true)"
+pk_gh5="$(section "$GITHUB_AGENT" '5. For a PR, in this order:' '### Rare procedures' | tr -s ' \n' ' ' || true)"
 pk PK57 has_in "$pk_ship2" 'only after the `github` agent reported the commit and the push'
 pk PK57.2 has_in "$pk_ship2" 'never in parallel'
 pk PK57.3 has_in "$pk_ship2" '--guarded-block'
@@ -2879,7 +2906,9 @@ done
 la_text="$(la_ctx github)"
 pk 'LA3 [github] shell write' has_in "$la_text" 'Never write a project file from the shell; the one redirection allowed is the scratchpad file of `Clean up`'
 pk 'LA3 [github] inline' has_in "$la_text" 'No inline program: no `python3 -`/`-c`, `node -e` or heredoc program'
-pk 'LA3 [github] redirection kept' has "$(la_file github)" '> <scratchpad>/pr-<n>-body.md'
+pk 'LA3 [github] redirection kept' has "$G_SHOTS" '> <scratchpad>/pr-<n>-body.md'
+pk 'LA3 [github] redirection located' has_in "$la_text" '`Clean up` (`.claude/guides/github/pr-screenshots.md`)'
+pk 'LA3 [github] kit script alone' has_in "$la_text" 'runs first and alone in its Bash call'
 pk 'LA3 [e2e-tester]' has "$(la_file e2e-tester)" 'with Write/Edit only, never from the shell (`python3 -`/`-c`, `node -e`,'
 pk 'LA3 [story-writer] no Bash' la_no_bash "$(la_file story-writer)"
 for la_agent in verifier plan-critic reviewer; do
@@ -4155,7 +4184,10 @@ rp_heads="$(section "$rp_auditor" '| Surface | Sections |' 'A Python backend wit
 pk 'RP6 heading list not empty' test -n "$rp_heads"
 while IFS= read -r n; do [[ -z "$n" ]] || pk "RP6 heading $n" grep -Fxq "### $n" "$rp_sec"; done <<<"$rp_heads"
 pk 'RP6 data-exposure reads Errors' grep -Eq '^\|[^|]*`data-exposure`[^|]*\|[^|]*Errors' "$rp_auditor"
-pk 'RP6 rule budget' test "$(wc -l <"$rp_rule")" -le 145
+# The cap covers the body: Claude Code removes the `paths:` header before loading.
+rule_body_lines() { awk 'NR == 1 && $0 == "---" { head = 1; next } head && $0 == "---" { head = 0; next } !head' "$1" | wc -l; }
+pk 'RP6 rule budget' test "$(rule_body_lines "$rp_rule")" -le 145
+pk 'RP6 rule has a body' test "$(rule_body_lines "$rp_rule")" -gt 100
 
 # RP7 a story has no state, and no section, that nothing writes.
 pk 'RP7 Dev Agent Record' rp_absent 'Dev Agent Record'
@@ -4392,7 +4424,7 @@ pk 'SM11 missing await' fa_absent '`await` \(`RUF006`\)'
 pk 'SM11 missing await, right' rp_has "$fa_dir/rules/07-backend.md" 'unused-coroutine'
 pk 'SM11 score' lacks "$rp_sec" '75-125'
 pk 'SM11 severity' rp_has "$rp_sec" 'without an account'
-pk 'SM11 rule length' test "$(wc -l <"$fa_dir/rules/07-backend.md")" -le 145
+pk 'SM11 rule length' test "$(rule_body_lines "$fa_dir/rules/07-backend.md")" -le 145
 
 # SM12 the loop commands: the record, the stories, the ignored files, and what a prompt names exists.
 sm_cmd="$ROOT/.claude/commands"
@@ -4403,8 +4435,8 @@ sm_rev="$sm_cmd/stories/review.md"
 pk 'SM12 only drafts approved' rp_has "$sm_rev" 'mark each `Draft` story **you did not drop at step 4** `Approved`' 'one `READY` line per story you just approved' \
     'already `Approved`, `InProgress`, `Done` or `Dropped`' 'whatever its status was'
 pk 'SM12 every survivor' lacks "$sm_rev" 'one `READY` line per surviving story'
-pk 'SM12 ignored files, one owner' rp_has "$GITHUB_AGENT" '`/loop:ship`, `4bis-local` item 3, owns that check'
-pk 'SM12 ignored files, second rule' lacks "$GITHUB_AGENT" 'status --porcelain --ignored'
+pk 'SM12 ignored files, one owner' rp_has "$G_MERGE" '`/loop:ship`, `4bis-local` item 3, owns that check'
+for f in "$GITHUB_AGENT" "$G_MERGE"; do pk "SM12 ignored files, second rule $(basename "$f")" lacks "$f" 'status --porcelain --ignored'; done
 pk 'SM12 ignored files, listed' has_in "$g_clean" 'ls-files --others --ignored --exclude-standard'
 pk 'SM12 audit caller' sm_lacks "$sm_cmd/audit/security.md" 'One caller invokes this command on its own'
 pk 'SM12 audit caller, right' rp_has "$sm_cmd/audit/security.md" 'never runs this command' 'the surfaces the diff touches'
@@ -4496,7 +4528,7 @@ pk 'SR6 gate effort' rp_has "$sr_tb" 'never runs below the session model' '`effo
 pk 'SR6 critical cases' rp_has "$sr_tb" 'only for payment, authorization, destructive data changes, or explicit user request' 'arms ship security'
 # SR12 each cut rule names the file that received its text, and the receiver holds it.
 pk 'SR12 11 names its guide' has "$sr_tb" '.claude/guides/11-token-budget.md'
-pk 'SR12 11 tiers received' rp_has "$sr_tbg" '| `haiku` | bounded extraction/transcription | default | `explorer` |' 'Opus medium (`./workflow.sh`, `--critical` for high)'
+pk 'SR12 11 tiers received' rp_has "$sr_tbg" '| `haiku` | bounded extraction/transcription | default | `explorer` |' 'Opus medium (`./workflow.sh`, `--effort high` for high): `--critical` raises the gates and `security-auditor`, never the session'
 pk 'SR12 11 thresholds received' rp_has "$sr_tbg" '`.token-stop-agents` at 95%' '`.token-context` at 200000 tokens' 'unlike `.quota-warning`'
 # SR21 no file attributes the moved text to the rule that lost it.
 for f in .claude/hooks/token-statusline.py .claude/commands/kit/doctor.md .claude/commands/audit/part.md AGENTS.md .gitignore; do
@@ -4905,7 +4937,7 @@ ll_ptr 'LL1 row 2' "$ll_o_p1" auto "\`Validation:\` line" 'Phase 0 answer' '"Con
 ll_ptr 'LL1 row 3' "$ll_p7" auto "prints \`auto\`" '"Plan gate"' 'replaces this step'
 ll_ptr 'LL1 row 4' "$ll_r5" auto "prints \`auto\`" '"Review"' 'replaces this step'
 ll_ptr 'LL1 row 5' "$ll_s_pr" auto "prints \`auto\` or \`blocked\`" '"Ship"' 'adds to'
-ll_ptr 'LL1 row 6' "$ll_o_s0" closing "\`grep -rls --include=handoff.md --exclude-dir=node_modules '^phase: awaiting-merge' docs/work .claude/worktrees\`" '"Closing check"'
+ll_ptr 'LL1 row 6' "$ll_o_s0" closing "\`grep -rls --include=handoff.md --exclude-dir=node_modules '^phase: awaiting-merge' docs/work .claude/worktrees\`" '"Closing check"' 'adds to'
 # The condition is run as written: a glob that matches nothing aborts the command under zsh, so it holds none.
 ll_row6() {
     local d="$WS/ll6" cmd main='docs/work/x/handoff.md' tree='.claude/worktrees/t/docs/work/y/handoff.md'
@@ -4922,17 +4954,17 @@ ll_row6() {
     [[ "$(cd "$d" && bash -c "$cmd" </dev/null | LC_ALL=C sort)" == "$tree"$'\n'"$main" ]]
 }
 pk 'LL1 row 6 no glob' ll_row6
-ll_ptr 'LL1 row 7' "$ll_s_local" closing 'is merged, with a remote or not' '"Clean-up"' 'replaces this item'
+ll_ptr 'LL1 row 7' "$ll_s_local" closing 'is merged, with a remote or not' 'kit-local track with no remote' 'before the merge' '"Clean-up"' 'replaces this item'
 ll_ptr 'LL1 row 8' "$ll_o_s1" small 'which steps are skipped' 'adds to'
 ll_ptr 'LL1 row 9' "$ll_s_small" small "\`Pipeline: small\`" '"Ship"' 'adds to'
-ll_ptr 'LL1 row 9 before the commit' "$ll_s4" small "\`Pipeline: small\`" '"Ship"'
+ll_ptr 'LL1 row 9 before the commit' "$ll_s4" small "\`Pipeline: small\`" '"Ship"' 'adds to'
 ll_ptr 'LL1 row 10' "$ll_o_fork" fork "\`git worktree list\`" 'more than one tree' "\`IN LOOP\`" "other than \`shipped\`" 'in the background' 'adds to'
-ll_ptr 'LL1 row 11' "$ll_s_local" no-remote "\`git remote get-url origin\` fails" 'replaces items 1 and 2 only'
+ll_ptr 'LL1 row 11' "$ll_s_local" no-remote "\`git remote get-url origin\` fails" 'holds items 1 and 2' 'item 3' 'still apply'
 ll_ptr 'LL1 row 12' "$ll_r0" ui-review "\`.tsx\`, \`.jsx\`, \`.css\` or \`.html\`" 'what a user sees' '"Stage 0"' 'adds to'
 ll_ptr 'LL1 row 13' "$ll_r1" ui-review 'crosses screens or depends on a guard' '"E2E"' 'adds to'
 ll_ptr 'LL1 row 14' "$ll_r1" ui-review "\`ui\`" 'overruled' '"Screenshots"' 'adds to'
-ll_ptr 'LL1 row 15' "$ll_s4" ui-review "\`Screenshots run:\` line" '"Ship"'
-ll_ptr 'LL1 row 15 after the PR' "$ll_s_pr" ui-review "\`Screenshots run:\` line" '"Ship"'
+ll_ptr 'LL1 row 15' "$ll_s4" ui-review "\`Screenshots run:\` line" '"Ship"' 'adds to' 'its order replaces the one above'
+ll_ptr 'LL1 row 15 after the PR' "$ll_s_pr" ui-review "\`Screenshots run:\` line" '"Ship"' 'item 4 (the prune)' 'adds to'
 ll_ptr 'LL1 row 16' "$ll_o_p4" frozen-cases 'frozen case must change' 'no gate row' 'adds to'
 ll_ptr 'LL1 row 17' "$ll_p7" frozen-cases 'test-after file' '"Declared rewrites"' 'adds to'
 ll_ptr 'LL1 row 18 execute' "$ll_o_p4" codex "\`provider: codex\`" "\`codex --version\` succeeds" "\`--inline-execute\` was not given" 'adds to'
@@ -5020,5 +5052,119 @@ done
 pk 'LL11 from the PR' has_in "$ll_s_pr" "\`4bis-local\` item 3"
 pk 'LL11 from the closing check' has_in "$(ll_part "$ll_dir/closing.md" '## Closing check' '## Clean-up' 2>/dev/null)" "\`4bis-local\` item 3"
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'LL1-LL11: failing, see above' >&2; exit 1; }
+
+# ST18-ST29 (docs/work/small-token-pass/plan.md).
+# ST18 the two rare procedures of the `github` agent: one pointer line each, its condition and its guide.
+st_ptr() { # <id> <guide> <needle>…: one line of the prompt names the guide and holds every needle
+    local id="$1" guide="$2" line n ok
+    shift 2
+    while IFS= read -r line; do
+        ok=1
+        for n in "$@"; do [[ "$line" == *"$n"* ]] || ok=0; done
+        [[ "$ok" -eq 1 ]] && return 0
+    done < <(grep -F -- "→ \`.claude/guides/github/$guide.md\`" "$GITHUB_AGENT" || true)
+    echo "$id: no pointer to $guide.md holding: $*" >&2
+    PK_FAIL=1
+}
+st_ptr 'ST18 screenshots' pr-screenshots "\`Screenshots run:\` dir" "whose screenshots were published is \`MERGED\`" 'Read the file in full before acting'
+st_ptr 'ST18 merge' merge-back "integrate a \`feat/<slug>\` branch" "\`feat/small-<name>\`" 'Read the file in full before acting'
+for st_f in "$G_SHOTS" "$G_MERGE"; do
+    pk "ST18 $(basename "$st_f") names its sender" has_in "$(sed -n 1,4p "$st_f" 2>/dev/null)" "\`.claude/agents/github.md\`"
+    pk "ST18 $(basename "$st_f") has a body" test "$(wc -l <"$st_f" 2>/dev/null || echo 0)" -gt 20
+done
+pk 'ST18 publish steps located' test "$(rp_flat "$GITHUB_AGENT" | grep -oE 'ublish \(?steps 1-5 (of|in) `\.claude/guides/github/pr-screenshots\.md`' | wc -l)" -eq 2
+pk 'ST18 no dangling below' cp_no_re "$(rp_flat "$GITHUB_AGENT")" 'steps 1-5\)? below'
+pk 'ST18 ui-review' rp_has "$G_UI" "Publish steps 1-5 (\`.claude/guides/github/pr-screenshots.md\`)"
+# ST19 each sentence and exact command that moved left the prompt and reached its guide.
+st_moved() { # <guide file> <text>
+    pk "ST19 left: $2" sm_lacks "$GITHUB_AGENT" "$2"
+    if [[ -f "$1" ]]; then pk "ST19 arrived: $2" rp_has "$1" "$2"; else pk "ST19 arrived: $2" false; fi
+}
+for st_t in 'Images never land on the work branch' 'has no settings allow, so each call prompts' \
+    'python3 .claude/hooks/kit-pr-assets.py plan --dir <run dir> --branch <B> --sha <sha> --repo <owner/name>' \
+    'Show the image list and its URLs. **Ask** (`moi`)' 'images are world-readable: test data only' \
+    '`python3 .claude/hooks/kit-pr-assets.py commit` with the same args' '`git push origin refs/heads/pr-assets` in that bare form' \
+    '`python3 .claude/hooks/kit-pr-assets.py section` with the same args' 'Exit 2 is a refusal with its reason on stderr: report it, never retry around it' \
+    'gh pr view <n> --json body -q .body > <scratchpad>/pr-<n>-body.md' \
+    'python3 .claude/hooks/kit-pr-assets.py drop --branch <B> --body-file <scratchpad>/pr-<n>-body.md' \
+    'Show the removed folders (`git show --stat refs/heads/pr-assets`). **Ask**' 'Never put any other image host in a PR body'; do
+    st_moved "$G_SHOTS" "$st_t"
+done
+for st_t in 'gh pr create --repo <owner/repo> --base <Base> --head feat/small-<name>' 'git -C <main-tree> merge --ff-only feat/small-<name>' \
+    'that **no other merge is in flight**' 'Conflicts → stop and report them' 'the gates must be re-run **before** the merge' \
+    '`git diff --stat <base>...<branch>` and the exact merge command. **Ask. Then merge.**' 'Copy nothing yourself' \
+    '`git worktree remove .claude/worktrees/<slug>` — never `--force` on a dirty tree' '`git branch -d feat/<slug>`' \
+    'worktree still active, main thread must exit it' 'Do not copy `docs/work/` and do not clean up'; do
+    st_moved "$G_MERGE" "$st_t"
+done
+# ST20 the validation gate stays in the prompt: its two exact forms, its bans, what needs a go first.
+st_gate="$(section "$GITHUB_AGENT" '## The validation gate (most important)' '## Method' | tr -s ' \n' '  ' || true)"
+for st_t in 'Anything **local** (stage, commit, read state) you do directly' 'git push -u origin <branch>' \
+    'gh pr create --repo <owner/repo> --base <recorded base> --head <branch> --title "<title>" --body-file docs/work/<slug>/pr-body.md' \
+    'read it, never write it' 'never prefixed by a `cd`' 'report it, never retry around it' \
+    '`gh pr merge`, `gh pr edit`, a force-push (`--force`, `--force-with-lease`), the `gh issue` commands, `gh … comment`, any other push' \
+    '**and every local merge back of a track'"'"'s branch into the base branch** requires the user'"'"'s explicit go-ahead **first**' \
+    'never try to bypass or pre-authorize it' 'Never push or open a PR "to be helpful" if the user only asked to commit'; do
+    pk "ST20 $st_t" has_in "$st_gate" "$st_t"
+done
+# ST21 the two sentences PR #76 moved to the `tests` checklist left /loop:review and are there.
+for st_t in 'An assertion that migrated toward what the code happens to do is a **Major**, even with the suite green' \
+    'A case **added** beyond the plan is the one legitimate divergence'; do
+    pk "ST21 left: $st_t" sm_lacks "$REVIEW" "$st_t"
+    pk "ST21 arrived: $st_t" rp_has "$TESTS_GUIDE" "$st_t"
+done
+# ST22 every loop pointer asks whether the guide is still in the context, not whether it was once read.
+st_ptrs="$(grep -hF -- "→ \`.claude/guides/loop/" "$ORCH" "$PLAN" "$REVIEW" "$SHIP" || true)"
+pk 'ST22 21 pointers' test "$(wc -l <<<"$st_ptrs")" -eq 21
+pk 'ST22 still in your context' test "$(grep -cF 'Read the file in full first, unless it is still in your context' <<<"$st_ptrs")" -eq 21
+pk 'ST22 old wording' bash -c '! grep -rqF "already read in this session" "$@"' _ "$ROOT/.claude/commands" "$ROOT/.claude/guides" "$ROOT/.claude/agents"
+# ST23 the rule table of the three judging agents, row by row.
+st_rows=('| where code goes, an import, `Result`, a file'"'"'s size, the backend layout | `02-architecture.md` |'
+    '| `any`, an explicit return type, Zod at a boundary, JSDoc, a comment, memoization, accessibility, SOLID, the language of a message | `03-conventions.md` |'
+    '| where a state lives; a loading, error or empty state | `04-state.md`; `08-feedback.md` |'
+    '| test-first layers, the freeze, mocks, expected values, coverage | `05-testing.md` |'
+    '| the data client, a privileged key, authorization, a dependency or version; a schema change | `01-stack.md`; `06-database.md` |'
+    '| anything in a Python backend | `07-backend.md`, when it exists |')
+for la_agent in reviewer verifier plan-critic; do
+    for st_t in "${st_rows[@]}"; do pk "ST23 [$la_agent] $st_t" grep -Fxq -- "$st_t" "$(la_file "$la_agent")"; done
+done
+la_fields reviewer '- path:line — problem + why it breaks' '- path:line — problem' 'class: <class>'
+la_fields story-critic '- [<story id or SET>] <problem> → <concrete fix>' '- [<story id or SET>] <problem> → <fix>' '- <FR/NFR> → <story ids or ORPHAN>'
+pk 'ST23 [e2e-tester] redirection' rp_has "$(la_file e2e-tester)" 'never from the shell (`python3 -`/`-c`, `node -e`, `perl -i`, heredocs, redirection)'
+# ST26 an overlay adds local rules, it lifts no ban; the two agents that hold Write get the write half too.
+for la_agent in "${LA_AGENTS[@]}"; do
+    pk "ST26 [$la_agent] overlay limit" has_in "$(la_ctx "$la_agent")" 'An overlay never lifts a ban of this file.'
+done
+for la_agent in e2e-tester story-writer; do
+    pk "ST26 [$la_agent] secret write" has_in "$(la_ctx "$la_agent")" 'Never write one either'
+done
+for la_agent in reviewer verifier plan-critic; do
+    pk "ST26 [$la_agent] overlay text" rp_has "$ROOT/.claude/overlays/agents/$la_agent.md" 'record it as Minor' \
+        'A secret read and the loop record are outside this rule'
+done
+# ST27 a pass with no worktree ends on `phase: shipped`, written before its branch goes.
+st_clean="$(tr -s ' \n' '  ' <<<"$g_clean")"
+pk ST27 in_order "$st_clean" 'No worktree →' 'after `/loop:ship` step 5' 'loop-record.py --clear' 'phase: shipped' 'when it is not written yet' 'git branch -d feat/<slug>' 'A **kit-local** worktree'
+# ST28 the kit-local track hands over before the merge.
+pk ST28 in_order "$st_clean" 'The track session' 'before the merge' '`phase: awaiting-merge` with `pr: none`' 'kit-track.py close <slug>` and stops'
+pk 'ST28 both main-tree commands, merge first' in_order "$st_clean" 'The track session' 'git -C <main-tree> merge --ff-only feat/<slug>' 'kit-track.py close <slug>` and stops'
+st_item2="$(sed -n '/^2\. /,$p' "$G_LOCAL" | tr -s ' \n' '  ')"
+pk 'ST28 no-remote item 2' in_order "$st_item2" 'kit-local' 'does not merge' 'item 3'
+# ST21 the section of a frozen case is readable on its own.
+pk 'ST21 frozen-cases opens alone' rp_has "$G_FROZEN" '## A frozen case must change A correction that no gate row covers is the one step of EXECUTE'
+# ST24 the five texts that said a rule with no `@` line never loads say what really happens.
+st_false='without one never loads|\*\*never reaches a session|never reaches a session|[Nn]othing walks|no directory is walked|Nothing else walks'
+for st_f in CLAUDE.md .claude/guides/rules-index.md .claude/commands/kit/doctor.md docs/RATIONALE.md .claude/hooks/kit-doctor.py; do
+    st_t="$(rp_flat "$ROOT/$st_f")"
+    pk "ST24 $st_f, false statement" cp_no_re "$st_t" "$st_false"
+    pk "ST24 $st_f, no @ line" grep -Eiq 'loads? at (every )?launch' <<<"$st_t"
+    pk "ST24 $st_f, paths:" grep -Eq '`paths:`[^.]*(touch|on demand)|(touch|on demand)[^.]*`paths:`' <<<"$st_t"
+done
+# ST25 the backend rule arrives after the first Python file is touched: whoever creates one reads it before.
+st_flat() { tr -s ' \n' '  ' <<<"$1"; }
+for st_t in "$(st_flat "$ll_o_p4")" "$(rp_flat "$ROOT/.claude/agents/implementer.md")" "$(rp_flat "$ROOT/AGENTS.md")"; do
+    pk "ST25 ${st_t:0:40}" grep -Eiq 'before (creating|the first|your first)[^.]*Python file[^.]*`\.claude/rules/07-backend\.md`|`\.claude/rules/07-backend\.md`[^.]*before (creating|the first|your first)[^.]*Python file' <<<"$st_t"
+done
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'ST18-ST29: failing, see above' >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'

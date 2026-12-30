@@ -33,8 +33,8 @@ Coche ce que tu retiens et indique l'ordre (1, 2, 3…).
 | [x] | L3 = C3 | Alléger les prompts `/loop:*` — fait le 2026-12-29 (branche `feat/lean-loop-prompts`), gain à mesurer | 3-6 % (audit tokens), ~2-3 % (audit contexte) |
 | [x] | C6 | Couper dans les règles, **avant C2** — fusionné le 2026-12-27 (PR #72), gain à mesurer | jusqu'à ~3,5 % |
 | [x] | C2 | Agents sans le bloc fixe — `arbiter` fusionné le 2026-12-28 (PR #74), sept autres faits le 2026-12-29 (branche `feat/lean-agents-context`), gain à mesurer | 2-3 % (estimation corrigée, ~5 % avant) |
-| [ ] | C5 | `07-backend.md` à la demande, et erreur sur les lignes `@` | ~1 % |
-| [ ] | L4 | Effort de la session découplé de `critical` | 2-4 % |
+| [x] | C5 | `07-backend.md` à la demande, et erreur sur les lignes `@` — fait le 2026-12-30 (branche `feat/small-token-pass`), gain à mesurer sur EcoCrew après réinstallation | ~1 % |
+| [x] | L4 | Effort de la session découplé de `critical` — fait le 2026-12-30 (branche `feat/small-token-pass`) ; gain nul pour qui ne tape jamais `--critical`, `workflow.py` était déjà en medium | 2-4 % annoncés, 0 % sans `--critical` |
 | [ ] | L5 | `test-writer` neuf par couche — **justification à revoir**, voir section 6 | 2-4 % annoncés, non confirmés |
 | [ ] | L6 | Reviewers avec moins de tours | 2-3 % |
 

@@ -1,0 +1,7 @@
+- [security] .claude/hooks/prevent-destructive-commands.sh:121 — a backslash-newline inside the command escapes the rule, as before this pass (minor)
+- [correctness] install.sh:1191 — the installer takes an unclosed header or an empty paths: list for a valid one, unlike the doctor (minor)
+- [correctness] .claude/hooks/kit-doctor.py:92 — paths: followed by a comment then a list is read as unscoped, and CRLF headers are read differently by the doctor and the floor suite (minor)
+- [tests] .claude/hooks/test-rules-floor.sh:60 — ST17 has no unclosed header and no empty paths: case (minor)
+- [correctness] .claude/guides/10-worktrees.md:211 — stale copy of the kit-local hand-over: names only close, not the merge before it (minor)
+- [security] .claude/hooks/prevent-destructive-commands.sh:124 — the sed assignment has no fallback: a failing sed would end the hook under set -e and skip every later deny (minor)
+- [security] .claude/hooks/prevent-destructive-commands.sh:120 — a backtick value holding a space, or a $(…) nested three levels deep, still escapes the forced-removal rule (minor)

@@ -5,7 +5,7 @@ Sent here by `.claude/commands/loop/orchestrate.md` (Phase 4) and
 
 ## A frozen case must change
 
-Any other correction is
+A correction that no gate row covers is
 the one step of EXECUTE that waits for the user:
 the `.tdd-unfrozen` write asks the user (a guarded path), and a headless run cannot answer. The agent that hits the
 freeze stops and reports; you **queue** it in `docs/work/<slug>/unfreeze-queue.md`

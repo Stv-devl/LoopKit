@@ -42,12 +42,14 @@ new pass will stack on that branch (its PR targets it): stay on it, switch nothi
 
 ## Clean-up
 
-3. After the merge, clean up. No worktree → `python3 .claude/hooks/loop-record.py --clear`, then `git branch -d feat/<slug>`, done.
+3. After the merge, clean up. No worktree → after `/loop:ship` step 5,
+   `python3 .claude/hooks/loop-record.py --clear`, then the handoff → `phase: shipped` when it is not written yet, then `git branch -d feat/<slug>`, done.
    A **kit-local** worktree (its `.claude/.kit-snapshot` exists) → from a main-tree session, never the
    track's own: `python3 .claude/scripts/kit-track.py close <slug>` copies the track's docs back, reports kit
    drift and removes the tree, before step 5; then the main-tree handoff → `phase: shipped` and
-   `git branch -d feat/<slug>`. The track session (it stands in the worktree) writes its handoff
-   `phase: awaiting-merge` with `pr: none`, prints the exact main-tree command
+   `git branch -d feat/<slug>`. The track session (it stands in the worktree), with no remote and before the merge, writes its handoff
+   `phase: awaiting-merge` with `pr: none`, prints the exact main-tree commands in order,
+   `git -C <main-tree> merge --ff-only feat/<slug>` first, then
    `python3 .claude/scripts/kit-track.py close <slug>` and stops: the closing check picks it up
    once `feat/<slug>` is an ancestor of the main tree's HEAD. It replaces everything below; never a bare `git worktree remove`.
    Otherwise, before any removal, check the track's `docs/`: `git -C <tree> status --porcelain -- docs/`

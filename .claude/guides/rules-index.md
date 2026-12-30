@@ -3,19 +3,28 @@
 Read when adding, moving or cutting a line of `CLAUDE.md` or `.claude/rules/`.
 `CLAUDE.md` keeps one line pointing here.
 
-## The `@` lines are the loader, not an index
+## What makes a rule load
 
-Nothing walks `.claude/rules/` on its own — there is no `SessionStart` hook for
-rules, and Claude Code reads `CLAUDE.md` plus its imports. A rule dropped into
-that directory without an `@` line in `CLAUDE.md` **never reaches a session**,
-silently. `/kit:doctor`'s `rules-loaded` compares the two lists.
+Claude Code walks `.claude/rules/` itself, and also follows the `@` lines of `CLAUDE.md`:
+
+| `@` line | `paths:` header | The rule loads |
+| --- | --- | --- |
+| yes | no | at launch, in every session: the kit's normal form |
+| no | yes | on demand, once a matching file is read or written |
+| yes | yes | at launch: the `@` line cancels `paths:`, in silence |
+| no | no | nothing holds it back: it loads at launch, outside the index |
+
+`/kit:doctor`'s `rules-loaded` accepts the first two and reports the others. Only
+`07-backend.md` (FastAPI addon) is scoped today. **A new file is written before its scoped
+rule arrives**: whoever creates one is told by its prompt to read the rule first.
+Measurements: `docs/research-cache/claude-code-path-rules.md`.
 
 ## Every rule declares a line budget
 
-A `<!-- budget: N -->` comment on its first line; `/kit:doctor`'s `rules-budget`
+A `<!-- budget: N -->` comment on its first line, after the `paths:` header when it has one; `/kit:doctor`'s `rules-budget`
 fails when a file passes it, and `test-rules-floor.sh` holds the total. The
 budget is not tidiness: these files are re-read in full by every session **and by
-the agents that write, explore or design**, so a paragraph added there is a paragraph multiplied by the
+the agents not marked `omitClaudeMd`**, so a paragraph added there is a paragraph multiplied by the
 whole fan-out of the loop. Passing a budget is a decision — raise the number in
 the same commit, and say what it bought.
 

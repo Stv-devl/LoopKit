@@ -222,6 +222,53 @@ sr_row="$(grep -E 'MISSING +rules-loaded' <<<"$KD_OUT" || true)"
 grep -Fq '20-extra.md' <<<"$sr_row" && grep -Fq 'add its @ line' <<<"$sr_row" \
     || { echo 'SR8: an ordinary orphan rule lost its advice' >&2; exit 1; }
 rm -r "$SR8"
+# ST8-ST12 a path-scoped rule (`paths:` header) loads on demand: no `@` line wanted, one that is there is reported.
+ST8="$SCRATCH/st8"
+st_rule='.claude/rules/07-backend.md'
+mkdir -p "$ST8/.claude/rules"
+printf '<!-- budget: 9 lines -->\n# Db\n' > "$ST8/.claude/rules/06-database.md"
+st_run() { # <CLAUDE.md rule lines> <rule text, printf format>: KD_OUT and the rows of the two checks
+    printf '<!-- budget: 9 lines -->\n%s\n' "$1" > "$ST8/CLAUDE.md"
+    # shellcheck disable=SC2059  # the format is the fixture
+    printf -- "$2" > "$ST8/$st_rule"
+    KD_OUT="$(python3 "$HOOKS_DIR/kit-doctor.py" "$ST8" || true)"
+    st_loaded="$(grep -E ' rules-loaded ' <<<"$KD_OUT" || true)"
+    st_budget="$(grep -E ' rules-budget ' <<<"$KD_OUT" || true)"
+}
+st_need() { grep -Fq -- "$2" <<<"$3" || { echo "$1: missing '$2' in: $3" >&2; exit 1; }; }
+st_not() { ! grep -Fq -- "$2" <<<"$3" || { echo "$1: unexpected '$2' in: $3" >&2; exit 1; }; }
+st_db='@.claude/rules/06-database.md'
+st_head='---\npaths:\n  - "**/*.py"\n---\n'
+st_body='<!-- budget: 3 lines -->\n# Backend\nrule\n'
+st_run "$st_db" "$st_head$st_body"
+st_need ST8 'ok ' "$st_loaded"
+st_need ST8 '1 loaded on demand' "$st_loaded"
+st_not ST8 'MISSING' "$st_loaded"
+st_need 'ST11 floor' 'session floor: 4 lines' "$st_budget"
+st_need 'ST11 budgeted' '3 file(s) budgeted' "$st_budget"
+st_not 'ST11 header not counted' 'OVER' "$st_budget"
+st_run "$st_db" "$st_head${st_body}one too many\n"
+st_need 'ST11 over budget' "$st_rule: 4 lines, budget 3 (+1)" "$st_budget"
+st_run "$st_db" "$st_head# Backend\n"
+st_need 'ST11 no budget' "$st_rule declares no budget" "$st_budget"
+st_run "$st_db @$st_rule" "$st_head$st_body"
+st_need ST9 'MISSING' "$st_loaded"
+st_need ST9 "remove only \`@$st_rule\` from its line" "$st_loaded"
+st_not ST9 '06-database.md' "$st_loaded"
+st_need 'ST9 an @ import is in the floor' 'session floor: 7 lines' "$st_budget"
+st_run "$st_db" "$st_body"
+st_need ST10 'add its @ line' "$st_loaded"
+st_need ST10 'loads at launch' "$st_loaded"
+st_not ST10 'never loaded' "$KD_OUT"
+for st_bad in '---\npaths:\n  - "**/*.py"\n' '---\npaths:\n---\n' '---\npaths: []\n---\n' '---\nname: x\n---\n'; do
+    st_run "$st_db" "$st_bad$st_body"
+    st_need "ST12 ${st_bad//\\n/ }" 'add its @ line' "$st_loaded"
+    st_run "$st_db @$st_rule" "$st_bad$st_body"
+    st_not "ST12 imported, ${st_bad//\\n/ }" 'MISSING' "$st_loaded"
+done
+st_run "$st_db" '---\npaths: ["**/*.py"]\n---\n'"$st_body"
+st_need 'ST12 inline list' '1 loaded on demand' "$st_loaded"
+rm -r "$ST8"
 # SR22-SR25 an installed project tiers its own agent in the `agent-tiers` section of the guide's overlay.
 SR22="$SCRATCH/sr22"
 sr_overlay='.claude/overlays/guides/11-token-budget.md'

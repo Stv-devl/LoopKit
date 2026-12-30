@@ -180,7 +180,7 @@ Announce what needs deploying and **ask** before running it.
 
 ### 4. Commit
 
-**The plan header says `Pipeline: small`** → `.claude/guides/loop/small.md`, "Ship", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**The plan header says `Pipeline: small`** → `.claude/guides/loop/small.md`, "Ship", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 First remove the applied `.tdd-unfrozen` entries in one Edit (delete the lines
 or comment them out with the bare `# ` prefix of the exact line, nothing else: an annotated
@@ -198,7 +198,7 @@ The order, when a PR is opened: the agent commits and pushes; the main thread wr
 `docs/work/<slug>/pr-body.md` with Write; the agent is called again to run
 `gh pr create … --body-file`.
 
-**`plan.md`'s `## Gate` holds a `Screenshots run:` line** → `.claude/guides/loop/ui-review.md`, "Ship", adds to what follows here, and its order replaces the one above. Read the file in full first; already read in this session, apply it without reading it again.
+**`plan.md`'s `## Gate` holds a `Screenshots run:` line** → `.claude/guides/loop/ui-review.md`, "Ship", adds to what follows here, and its order replaces the one above. Read the file in full first, unless it is still in your context.
 
 ### 4bis. Integrate
 
@@ -211,7 +211,7 @@ Every loop pass ends on a branch, worktree or not — so this step always applie
 Nothing is replayed or merged locally and nothing is force-pushed: the server
 merges.
 
-**`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto` or `blocked`** → `.claude/guides/loop/auto.md`, "Ship", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto` or `blocked`** → `.claude/guides/loop/auto.md`, "Ship", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 Via the `github` agent, in this order:
 
@@ -235,7 +235,7 @@ Via the `github` agent, in this order:
    it byte for byte.
 3. `gh pr create --repo <owner/repo> --base <recorded base> --head <branch> --title "<title>" --body-file docs/work/<slug>/pr-body.md`.
 
-**`plan.md`'s `## Gate` holds a `Screenshots run:` line** → `.claude/guides/loop/ui-review.md`, "Ship", item 4 (the prune), adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**`plan.md`'s `## Gate` holds a `Screenshots run:` line** → `.claude/guides/loop/ui-review.md`, "Ship", item 4 (the prune), adds to what follows here. Read the file in full first, unless it is still in your context.
 
 With the tree's valid loop record (the user's plan-gate go) and the server barrier,
 and unless the record is released (then each asks), 1 and 3 run without a prompt and **without a chat confirmation**; otherwise each asks
@@ -250,11 +250,11 @@ reads the PR's `MERGED` state and `baseRefName`; `closable` runs step 5, then
 
 #### 4bis-local (no remote)
 
-**`git remote get-url origin` fails** → `.claude/guides/loop/no-remote.md`, "Before the merge", replaces items 1 and 2 only: item 3 and the red-gate paragraph still apply. Read the file in full first; already read in this session, apply it without reading it again.
+**`git remote get-url origin` fails** → `.claude/guides/loop/no-remote.md`, "Before the merge", holds items 1 and 2: item 3 and the red-gate paragraph below still apply. Read the file in full first, unless it is still in your context.
 
 3. After the merge, clean up.
 
-   **The branch of a pass is merged, with a remote or not** → `.claude/guides/loop/closing.md`, "Clean-up", replaces this item. Read the file in full first; already read in this session, apply it without reading it again.
+   **The branch of a pass is merged, with a remote or not, or this session stands in a kit-local track with no remote (then before the merge)** → `.claude/guides/loop/closing.md`, "Clean-up", replaces this item. Read the file in full first, unless it is still in your context.
 
 A red gate or a failed review means the track stays in its worktree and loops on
 the fix. It does not merge. **Not fixing it today → give the line back**: board
@@ -288,7 +288,7 @@ story `Approved`).
   `MERGED` PRs (`gh pr list --state merged --json number,headRefName`). Skip any
   branch name that still has an open PR (`gh pr list --state open --head <B>`).
   For each of the others, offer the cleanup: `kit-pr-assets.py drop` on that
-  PR's body, as in `github.md`. Each `gh` call and the push keep their default
+  PR's body, as in `.claude/guides/github/pr-screenshots.md`. Each `gh` call and the push keep their default
   prompt.
 
 ### 6. Next feature
@@ -313,7 +313,7 @@ is the line staying `READY` below, or `BLOCKED` with its reason.
 
 ## Small-ticket integration
 
-**The plan header says `Pipeline: small`** → `.claude/guides/loop/small.md`, "Ship", adds to what precedes. Read the file in full first; already read in this session, apply it without reading it again.
+**The plan header says `Pipeline: small`** → `.claude/guides/loop/small.md`, "Ship", adds to what precedes. Read the file in full first, unless it is still in your context.
 
 ## Output
 

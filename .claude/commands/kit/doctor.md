@@ -106,18 +106,20 @@ floor and the mutation scope must cover the same set, or a layer is frozen and
 unmeasured, which `guides/05-testing.md` calls the worst combination available.
 
 **Budget** — the cost nothing else measures. `CLAUDE.md` and `.claude/rules/**`
-are re-read in full by every session **and by the agents that write, explore or
-design** (the agents marked `omitClaudeMd` load none of them), so a paragraph added there is a paragraph multiplied by the whole fan-out of the loop. Two
+are re-read in full by every session **and by the agents not marked `omitClaudeMd`**
+(the agents marked `omitClaudeMd` load none of them), so a paragraph added there is a paragraph multiplied by the whole fan-out of the loop. Two
 checks and one number:
 
-- `rules-loaded` — the `@` lines of `CLAUDE.md` are the **loader**, not an index:
-  there is no `SessionStart` hook, and nothing walks `.claude/rules/` on its own.
-  A rule on disk with no `@` line never reaches a session, and until this check
-  existed nothing said so — a guardrail everyone believes is on. A rule the kit
+- `rules-loaded` — the `@` lines of `CLAUDE.md` are the index of what every session
+  loads. A rule on disk with neither an `@` line nor a `paths:` header loads at launch
+  all the same: reported, because nobody priced it. One with a `paths:` header loads on
+  demand and needs no `@` line; with both, the `@` line wins in silence: reported,
+  remove only that import. A rule the kit
   retired (`RETIRED_RULES` in `kit-doctor.py`) is reported as such instead: carry
   over what the project changed, then delete the file.
 - `rules-budget` — every loaded file declares `<!-- budget: N lines -->` on its
-  first line and stays under it. `OVER` is a **decision**, not a defect: raise
+  first line, after the `paths:` header if any, and stays under it. A rule loaded on
+  demand is held to its budget but left out of the session floor. `OVER` is a **decision**, not a defect: raise
   the number in the same commit and say what it bought, or move the overflow.
   A file with no budget line is the same gap as an agent with no model row —
   nobody priced it.

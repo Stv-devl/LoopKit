@@ -1,3 +1,8 @@
+---
+paths:
+  - "**/*.py"
+  - "**/alembic.ini"
+---
 <!-- budget: 145 lines · addon +145 · /kit:doctor rules-budget -->
 # Backend — FastAPI + Python
 

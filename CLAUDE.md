@@ -130,8 +130,8 @@ the loop: absent means "not generated yet". Write them with their full directory
 
 ## Rules Index
 
-The `@` lines below are the loader: a rule without one never loads. Each rule
-has a line budget; where a new line goes · `.claude/guides/rules-index.md`.
+The `@` lines below index what every session loads. A rule not listed still loads at launch, unless
+its `paths:` header makes it load on demand (never both). Budgets, exits · `.claude/guides/rules-index.md`.
 
 @.claude/rules/00-project.md @.claude/rules/01-stack.md
 @.claude/rules/02-architecture.md @.claude/rules/03-conventions.md

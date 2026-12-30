@@ -96,8 +96,8 @@ its place only where a unit test cannot reach.
 
 Also hand the agent the `Screenshots run:` dir from `## Gate` (or `none`) and
 `<base>`. The order, when a PR is opened: (a) the agent commits; (b) on a PR with
-a recorded run, the agent runs Publish steps 1-5 (`github.md`, "PR screenshots on
-`pr-assets`") and returns the `section` text; (c) the main thread then writes
+a recorded run, the agent runs Publish steps 1-5 (`.claude/guides/github/pr-screenshots.md`)
+and returns the `section` text; (c) the main thread then writes
 `docs/work/<slug>/pr-body.md` with Write, `Screenshots` block included; (d) the
 agent is called again to run `gh pr create ... --body-file`.
 

@@ -1000,3 +1000,25 @@
 {"id":"X24.485","verdict":"deny","cwd":"__PROJECT_ROOT__/docs/x","command":"bash .claude/hooks/test-hooks.sh","reason":"The shell is in '__PROJECT_ROOT__/docs/x'; the root to aim at is '__PROJECT_ROOT__'."}
 {"id":"X24.487","verdict":"deny","setup":"kitwt","cwd":"__FIXTURE_ROOT__/.claude/worktrees/copy","command":"bash .claude/hooks/test-hooks.sh","reason":"the root to aim at is '__FIXTURE_ROOT__'."}
 {"id":"X24.486","verdict":"deny","cwd":"__PROJECT_ROOT__/docs","command":".claude/scripts/loop-pr-state.sh --chain feat/a","reason":"The shell is in '__PROJECT_ROOT__/docs'; the root to aim at is '__PROJECT_ROOT__'."}
+{"id":"X48.1","verdict":"deny","command":"git -C __PROJECT_ROOT__ worktree remove --force .claude/worktrees/x","reason":"destroys uncommitted work"}
+{"id":"X48.2","verdict":"deny","command":"git -C __PROJECT_ROOT__ worktree remove .claude/worktrees/x --force","reason":"destroys uncommitted work"}
+{"id":"X48.3","verdict":"deny","command":"git -C __PROJECT_ROOT__ worktree remove -f .claude/worktrees/x","reason":"destroys uncommitted work"}
+{"id":"X48.4","verdict":"deny","command":"git -C __PROJECT_ROOT__ worktree remove -ff .claude/worktrees/x","reason":"destroys uncommitted work"}
+{"id":"X48.5","verdict":"deny","command":"git -C __PROJECT_ROOT__ worktree remove .claude/worktrees/x -f -f","reason":"destroys uncommitted work"}
+{"id":"X48.6","verdict":"deny","command":"git worktree remove -ff .claude/worktrees/x","reason":"destroys uncommitted work"}
+{"id":"X48.7","verdict":"deny","command":"git -C \"/tmp/my project\" worktree remove --force x","reason":"destroys uncommitted work"}
+{"id":"X48.8","verdict":"deny","command":"git -C '/tmp/my project' worktree remove x -f","reason":"destroys uncommitted work"}
+{"id":"X48.9","verdict":"deny","command":"git --git-dir=/tmp/a/.git worktree remove --force x","reason":"destroys uncommitted work"}
+{"id":"X48.10","verdict":"deny","command":"git --git-dir=\"/tmp/my a/.git\" worktree remove --force x","reason":"destroys uncommitted work"}
+{"id":"X48.11","verdict":"deny","command":"git --no-pager -C /tmp/a worktree remove --force x","reason":"destroys uncommitted work"}
+{"id":"X48.12","verdict":"deny","command":"git -c core.quotePath=false --git-dir /tmp/a/.git worktree remove -f x","reason":"destroys uncommitted work"}
+{"id":"X48.13","verdict":"deny","command":"git worktree remove --force .claude/worktrees/x","reason":"destroys uncommitted work"}
+{"id":"X48.14","verdict":"deny","command":"git worktree remove .claude/worktrees/x -f","reason":"destroys uncommitted work"}
+{"id":"X48.15","verdict":"pass","command":"git -C __PROJECT_ROOT__ worktree remove .claude/worktrees/x"}
+{"id":"X48.16","verdict":"pass","command":"git -C __PROJECT_ROOT__ worktree list"}
+{"id":"X48.17","verdict":"pass","command":"git worktree remove .claude/worktrees/x"}
+{"id":"X48.18","verdict":"pass","command":"git -C __PROJECT_ROOT__ worktree remove .claude/worktrees/x-f"}
+{"id":"X48.19","verdict":"pass","command":"git -C __PROJECT_ROOT__ worktree remove .claude/worktrees/x && git -C __PROJECT_ROOT__ log -f"}
+{"id":"X48.20","verdict":"deny","command":"git -C $(git rev-parse --show-toplevel) worktree remove --force x","reason":"destroys uncommitted work"}
+{"id":"X48.21","verdict":"deny","command":"git -C \"$(dirname \"$(git rev-parse --git-common-dir)\")\" worktree remove --force x","reason":"destroys uncommitted work"}
+{"id":"X48.22","verdict":"pass","command":"git -C $(git rev-parse --show-toplevel) worktree remove x"}

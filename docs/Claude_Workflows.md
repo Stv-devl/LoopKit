@@ -559,9 +559,9 @@ boucle, mêmes agents, des règles et des commandes en plus :
 ```
 
 L'installation copie les fichiers. Sur une install **neuve**, elle câble en plus
-ce qu'elle peut : `--fastapi` déclare les six hooks Python dans `settings.json`,
-`@07-backend.md` dans l'index de `CLAUDE.md` et `app|alembic` dans
-`protected_dirs` ; `--supabase` pointe `data_client.module` /
+ce qu'elle peut : `--fastapi` déclare les six hooks Python dans `settings.json` et
+`app|alembic` dans `protected_dirs` (`07-backend.md` n'a pas de ligne `@` : son en-tête
+`paths:` la charge dès qu'un fichier Python est touché) ; `--supabase` pointe `data_client.module` /
 `own_path` sur `lib/supabase` et ajoute `supabase` à `protected_dirs`. Les
 valeurs vont dans `.claude/project.json`, jamais dans un hook ; l'installeur ne
 touche pas un `CLAUDE.md` préexistant (il repart en `.new`).

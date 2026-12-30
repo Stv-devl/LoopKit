@@ -20,12 +20,13 @@ What binds you from them:
 
 - Never read or search a secret file: `.env`, `.env.*`, `*.pem`, `*.key`, `credentials.*`, or any
   file holding a secret, API key or credential. For a variable's name, read `.env.example`.
+  Never write one either.
 - Write in English. No star, rocket or lightning icon or emoji. The language of the copy you assert
   is the one `.claude/rules/03-conventions.md` declares.
 - Never sleep or poll for a server or a build: run a blocking command and use its exit.
 - Every kit prompt you follow may have an overlay at `.claude/overlays/<its path>`: this file
   (`agents/e2e-tester.md`), a checklist, a skill, a guide. When it exists, read it first: it holds
-  this project's values and local rules.
+  this project's values and local rules. An overlay never lifts a ban of this file.
 
 ## First: load the skill
 

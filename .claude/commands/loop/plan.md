@@ -154,7 +154,7 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    "Automatic checkpoints"); after the gate of step 7 too.
 7. **TEST PLAN GATE — stop and ask the user** (`moi`).
 
-   **`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto` (`blocked` → stop, `/loop:orchestrate` Phase 0 step 2)** → `.claude/guides/loop/auto.md`, "Plan gate", replaces this step. Read the file in full first; already read in this session, apply it without reading it again.
+   **`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto` (`blocked` → stop, `/loop:orchestrate` Phase 0 step 2)** → `.claude/guides/loop/auto.md`, "Plan gate", replaces this step. Read the file in full first, unless it is still in your context.
 
    The rest of
    this step is the `moi` gate. Print the `Test plan` section in
@@ -186,7 +186,7 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
    each row's `.tdd-unfrozen` line is written with no second ask, and an `amended`
    line goes to `## Gate`.
 
-   **The plan rewrites an existing case of a test-after file** → `.claude/guides/loop/frozen-cases.md`, "Declared rewrites", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+   **The plan rewrites an existing case of a test-after file** → `.claude/guides/loop/frozen-cases.md`, "Declared rewrites", adds to what follows here. Read the file in full first, unless it is still in your context.
 
    **The user's view comes first.** The question prints `## Pour toi` verbatim after the parsed block and a blank line,
    above everything else it prints (contract, open questions, test plan): the

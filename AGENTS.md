@@ -16,6 +16,7 @@ This project uses a disk-backed Claude/Codex workflow.
 - Translate Claude slash-command steps into concrete actions.
 - Never read or expose `.env*`, credentials, private keys, or secrets.
 - Respect `.claude/rules/05-testing.md` when touching test-first layers.
+- Read `.claude/rules/07-backend.md`, when it exists, before your first write to a Python file.
 - Run deterministic gates required by the plan before claiming completion.
 - **Only during a full relay** (Claude hit its limit, `workflow.py` handed you
   the whole rest of the loop, not just `execute-green`/`review-fixes`): match
