@@ -18,7 +18,8 @@ table and the thresholds below with their enforced copies.
 
 Agent `model:`/`effort:` lines are the enforced copy of this table.
 `/database:migration` forks on `opus`: destructive data changes are `critical`
-work. The session runs Opus medium (`./workflow.sh`, `--critical` for high).
+work. The session runs Opus medium (`./workflow.sh`, `--effort high` for high): `--critical`
+raises the gates and `security-auditor`, never the session.
 
 ## Automatic thresholds
 

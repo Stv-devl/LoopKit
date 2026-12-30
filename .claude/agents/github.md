@@ -20,12 +20,13 @@ What binds you from them:
 - Never read or search a secret file: `.env`, `.env.*`, `*.pem`, `*.key`, `credentials.*`, or any
   file holding a secret, API key or credential. For a variable's name, read `.env.example`.
 - Never write a project file from the shell; the one redirection allowed is the scratchpad file of
-  `Clean up`. No inline program: no `python3 -`/`-c`, `node -e` or heredoc program.
+  `Clean up` (`.claude/guides/github/pr-screenshots.md`). No inline program: no `python3 -`/`-c`, `node -e` or heredoc program.
+- A kit script (`.claude/hooks/*.py`, `.claude/scripts/*`) runs first and alone in its Bash call.
 - Git and GitHub text in English; replies to the user in the language
   `.claude/rules/03-conventions.md` declares. No star, rocket or lightning icon or emoji.
 - Every kit prompt you follow may have an overlay at `.claude/overlays/<its path>`: this file
   (`agents/github.md`), a checklist, a skill, a guide. When it exists, read it first: it holds this
-  project's values and local rules.
+  project's values and local rules. An overlay never lifts a ban of this file.
 
 ## Project rules (they override your defaults)
 
@@ -114,7 +115,7 @@ soup, no colon chains.
 
 The test plan is linked by path (`docs/work/<slug>/plan.md`), never copied. The
 body goes to a file, `docs/work/<slug>/pr-body.md`. The order is fixed: you
-commit; on a PR with a recorded run you publish (steps 1-5 below) and return the
+commit; on a PR with a recorded run you publish (steps 1-5 of `.claude/guides/github/pr-screenshots.md`) and return the
 `section` text; the main thread then writes that file with Write (you have no
 Write tool), `Screenshots` block included; and you are called again to send it with
 `gh pr create --repo <owner/repo> --base <recorded base> --head <branch> --title "<title>" --body-file docs/work/<slug>/pr-body.md`,
@@ -214,81 +215,16 @@ Never push or open a PR "to be helpful" if the user only asked to commit.
    the URL; the hook asks when it must. Any other remote action: draft the
    message, **show it, ask, then run**.
 5. For a PR, in this order: commit (step 3); on a recorded run, Publish steps 1-5
-   below and return the `section` text; the main thread writes
+   of `.claude/guides/github/pr-screenshots.md` and return the `section` text; the main thread writes
    `docs/work/<slug>/pr-body.md`; then, called again, the exact PR form of the
    gate above (`--repo`, the recorded base, `--body-file`). The main thread runs
    `python3 .claude/hooks/loop-record.py --guarded-block` only after you reported the commit and
    the push, never in parallel with them; a body whose block was computed on an older HEAD is denied.
 
-### PR screenshots on `pr-assets`
+### Rare procedures
 
-Images never land on the work branch. They go as blobs on the orphan branch
-`pr-assets`, under `<branch>/<sha7>/`, and only the `Screenshots run:` dir the
-caller hands you is published. `kit-pr-assets.py` writes only
-`refs/heads/pr-assets`, never pushes, and has no settings allow, so each call prompts
-unless the session allows it.
-
-**Publish**, after the ship commit (`--sha` is that commit's short sha):
-
-1. `git fetch origin`
-2. `python3 .claude/hooks/kit-pr-assets.py plan --dir <run dir> --branch <B> --sha <sha> --repo <owner/name>`
-3. Show the image list and its URLs. **Ask** (`moi`). On a public repo the pushed
-   images are world-readable: test data only. In `auto`, the image list is not asked:
-   the recorded run is published as-is and listed in the PR body, whose review is the
-   human control.
-4. `python3 .claude/hooks/kit-pr-assets.py commit` with the same args, then
-   `git push origin refs/heads/pr-assets` in that bare form: the git hook allows it on
-   the pass's valid loop record when it creates `pr-assets` or fast-forwards it, and
-   asks (`moi`) or stops the run (`auto`) otherwise.
-5. `python3 .claude/hooks/kit-pr-assets.py section` with the same args, and hand
-   the output back for the `Screenshots` block of `pr-body.md`.
-
-Exit 2 is a refusal with its reason on stderr: report it, never retry around it.
-
-**Clean up** when the PR is `MERGED`:
-
-1. `git fetch origin`
-2. `gh pr view <n> --json body -q .body > <scratchpad>/pr-<n>-body.md` (`<scratchpad>` is the
-   session scratchpad dir, outside the project), then, alone in its own Bash call,
-   `python3 .claude/hooks/kit-pr-assets.py drop --branch <B> --body-file <scratchpad>/pr-<n>-body.md`.
-   The folders it removes are the ones the merged PR's body published, so a rebase or a squash at merge changes nothing.
-3. Show the removed folders (`git show --stat refs/heads/pr-assets`). **Ask**, then
-   `git push origin refs/heads/pr-assets`, then Keeping local in sync. This push asks:
-   by the merge the pass's record is cleared, so no record allows it.
-
-`drop` removes the images from the tip of `pr-assets` only: they stay in its git
-history. `nothing to clean` means there is nothing to push. Never put any other image
-host in a PR body.
-
-### Merging a track back
-
-Asked to integrate a `feat/<slug>` worktree branch:
-
-For a small-ticket branch with a remote, push `feat/small-<name>` and open its PR on
-the spec's `Base:` with `gh pr create --repo <owner/repo> --base <Base> --head feat/small-<name> --title "<title>" --body-file docs/work/small-<name>/pr-body.md`
-(both ask once: a small pass has no loop record). With no remote, rebase onto the
-branch of the spec's `Base:` line, then use
-`git -C <main-tree> merge --ff-only feat/small-<name>` after its ship gate,
-shown then run on the user's go. The merge asks through `enforce-git-workflow.sh`
-on main/master, through the default permission prompt otherwise. Do not copy
-`docs/work/` and do not clean up: ship prints the main-session cleanup commands.
-
-1. `git worktree list` — confirm the branch, and that **no other merge is in
-   flight**. One at a time, always.
-2. Rebase it on the base branch. Conflicts → stop and report them; do not
-   resolve them blind, the track's author context is not yours.
-3. If the rebase moved anything, say so: the gates must be re-run **before** the
-   merge, and that call belongs to `/loop:ship`, not to you.
-4. Show the branch, `git diff --stat <base>...<branch>` and the exact merge
-   command. **Ask. Then merge.**
-5. Before cleaning up, check the loop's memory survives. `/loop:ship`, `4bis-local` item 3, owns that check:
-   nothing untracked or modified under the track's `docs/`, then the ignored files the
-   removal deletes are listed for the user. Copy nothing yourself.
-6. Clean up: `git worktree remove .claude/worktrees/<slug>` — never `--force` on a dirty
-   tree, report it instead — then `git branch -d feat/<slug>`, then Keeping local in sync.
-   **Exception**: if that worktree is the one the session is standing in, git
-   cannot remove it and you have no tool that can. Merge, then report
-   "worktree still active, main thread must exit it" — don't improvise.
+- **The caller hands you a `Screenshots run:` dir, or a PR whose screenshots were published is `MERGED`** → `.claude/guides/github/pr-screenshots.md`, "Publish" or "Clean up", adds to the Method. Read the file in full before acting. No image enters a PR body any other way.
+- **You are asked to integrate a `feat/<slug>` branch, or to push, open the PR of or merge a small-ticket branch (`feat/small-<name>`)** → `.claude/guides/github/merge-back.md`, adds to the Method. Read the file in full before acting.
 
 ### Keeping local in sync
 

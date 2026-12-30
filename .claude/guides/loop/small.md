@@ -46,13 +46,13 @@ For `Pipeline: small`, step 4 runs `small-scope.sh <name>` before the commit; a
 refusal ejects. With a remote, push `feat/small-<name>` and open its PR on the
 spec's `Base:` with `gh pr create --repo <owner/repo> --base <Base> --head feat/small-<name> --title "<title>" --body-file docs/work/small-<name>/pr-body.md`;
 both ask once (a small pass has no loop record), then print the PR URL.
-With no remote: in 4bis.1, rebase onto the spec's `Base:` branch. In 4bis.2,
-confirm `git -C <main-tree> branch --show-current` equals that Base and that no
+With no remote (items 1 and 2 are in `no-remote.md`): in item 1 of `4bis-local`, rebase onto the
+spec's `Base:` branch. In item 2 of `4bis-local`, confirm `git -C <main-tree> branch --show-current` equals that Base and that no
 main-tree loop is active; otherwise print `main tree on <x>, not <base>: merge later`.
 Then merge with `git -C <main-tree> merge --ff-only feat/small-<name>`. The
 `<main-tree>` is the first worktree from `git worktree list --porcelain`; the
 merge asks through `enforce-git-workflow.sh` on main/master, through the default
-permission prompt otherwise. In 4bis.3 print, but do not run here,
+permission prompt otherwise. In item 3 of `4bis-local` print, but do not run here,
 `git worktree remove .claude/worktrees/small-<name>` and `git branch -d feat/small-<name>`.
 
 Step 5 has no board line to move. Step 6 and the closing line print that cleanup,

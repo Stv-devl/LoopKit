@@ -28,7 +28,7 @@ with no user surface invokes nothing here, Impeccable included.
 Skip only when the diff has no user surface — and **announce the skip with its
 reason**.
 
-**The diff holds a `.tsx`, `.jsx`, `.css` or `.html` file, or changes what a user sees** → `.claude/guides/loop/ui-review.md`, "Stage 0", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**The diff holds a `.tsx`, `.jsx`, `.css` or `.html` file, or changes what a user sees** → `.claude/guides/loop/ui-review.md`, "Stage 0", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 ### Stage 0bis — the full set in the background
 
@@ -70,7 +70,7 @@ Launch a tester only when the diff has a user flow that crosses screens or
 depends on a guard. A pure migration, a scheduled job, an isolated component:
 skip and say so.
 
-**The diff has a user flow that crosses screens or depends on a guard** → `.claude/guides/loop/ui-review.md`, "E2E", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**The diff has a user flow that crosses screens or depends on a guard** → `.claude/guides/loop/ui-review.md`, "E2E", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 **PR screenshots (decided on the main thread, before the launch).** `<base>` is
 `git merge-base HEAD <plan Base:, else the default branch>`. The decision reads
@@ -90,7 +90,7 @@ from `.claude/project.json`: `<root>/src/` counts as `src/`.
 - `none`, but the diff plainly holds `*.tsx` under `src/` or an app root's `src/` → decide `ui` anyway.
 - `none` → no capture, and no `Screenshots run:` line.
 
-**The script prints `ui`, or its `none` was overruled** → `.claude/guides/loop/ui-review.md`, "Screenshots", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**The script prints `ui`, or its `none` was overruled** → `.claude/guides/loop/ui-review.md`, "Screenshots", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 Barrier: gather the verdicts and the run outputs.
 
@@ -204,7 +204,7 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a round-1 file with 
 5. Propose the fixes. Don't apply them without agreement, unless the caller
    (e.g. `/loop:orchestrate` Phase 5) already asked for it.
 
-   **`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto` (`blocked` → stop, `/loop:orchestrate` Phase 0 step 2)** → `.claude/guides/loop/auto.md`, "Review", replaces this step. Read the file in full first; already read in this session, apply it without reading it again.
+   **`python3 .claude/hooks/loop-record.py --mode`, alone in its own Bash call, prints `auto` (`blocked` → stop, `/loop:orchestrate` Phase 0 step 2)** → `.claude/guides/loop/auto.md`, "Review", replaces this step. Read the file in full first, unless it is still in your context.
 
 ## Output
 

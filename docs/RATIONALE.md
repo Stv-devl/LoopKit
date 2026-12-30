@@ -236,14 +236,15 @@ The rules live in `.claude/rules/` and are loaded at every session. Whatever is
 **mechanically detectable** is doubled by a hook, because a rule you can check
 beats a rule you re-read.
 
-**The loading mechanism is `CLAUDE.md`'s `@` import list**, and nothing else —
-no `SessionStart` hook loads rules, and no directory is walked on its own. A rule
-dropped into `.claude/rules/` without an `@` line **never reaches a session**;
-`/kit:doctor`'s `rules-loaded` is what says so. A rule you want read on demand is
-**moved** into `.claude/guides/`, which nobody loads and which is cited by path.
+**`CLAUDE.md`'s `@` import list is the index of what every session loads.** Claude Code
+also walks `.claude/rules/` itself: a rule without an `@` line loads at launch all the
+same, unless a `paths:` header makes it load on demand, once a matching file is touched.
+An `@` line cancels that header in silence; `/kit:doctor`'s `rules-loaded` reports both
+mistakes. Text that no file path can announce is **moved** into `.claude/guides/`, which
+nobody loads and which is cited by path.
 
-Those files are re-read in full by every session **and by the agents that write,
-explore or design** (the agents marked `omitClaudeMd` load none of them), so each one declares a `<!-- budget: N lines -->` ceiling that `/kit:doctor`'s
+Those files are re-read in full by every session **and by the agents not marked
+`omitClaudeMd`** (the agents marked `omitClaudeMd` load none of them), so each one declares a `<!-- budget: N lines -->` ceiling that `/kit:doctor`'s
 `rules-budget` enforces, and the run prints the **session floor** — the floor
 is currently 469 lines (ceiling 471), reduced from 1,245 lines by
 routing contextual material through `.claude/skills/project-rules/` while
@@ -357,7 +358,7 @@ loopkit/
 │   └── ADAPTATION.md          # adaptation checklist, in order of importance
 ├── .claude/
 │   ├── settings.json          # hook wiring + the allowlist
-│   ├── rules/                 # 10 rules, loaded at every session
+│   ├── rules/                 # 9 rules, loaded at every session
 │   ├── guides/                # rationale + on-demand rules, never auto-loaded
 │   ├── agents/                # 14 subagents
 │   ├── commands/              # 28 slash commands

@@ -1,0 +1,9 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {"id": "F12", "severity": "Minor", "dimension": "correctness", "class": "maintainability", "path": ".claude/guides/10-worktrees.md", "line": 211, "problem": "stale copy of the kit-local hand-over: names only close, not the merge before it", "scenario": "none", "regression": false, "status": "new", "closure": "the sentence names the merge first, then close, or points to closing.md Clean-up"},
+    {"id": "F13", "severity": "Minor", "dimension": "security", "class": "security", "path": ".claude/hooks/prevent-destructive-commands.sh", "line": 124, "problem": "the sed assignment has no fallback: a failing sed would end the hook under set -e and skip every later deny", "scenario": "none", "regression": false, "status": "new", "closure": "a sed failure leaves GIT_SUBLESS empty and the rule still runs"},
+    {"id": "F14", "severity": "Minor", "dimension": "security", "class": "security", "path": ".claude/hooks/prevent-destructive-commands.sh", "line": 120, "problem": "a backtick value holding a space, or a $(…) nested three levels deep, still escapes the forced-removal rule", "scenario": "none", "regression": false, "status": "new", "closure": "a backtick row in X48, or the limit stated in the comment"}
+  ]
+}

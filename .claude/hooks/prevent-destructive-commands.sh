@@ -114,7 +114,15 @@ guard_ledger_note() {
 # git worktree remove --force: deletes a worktree WITH its uncommitted work.
 # The plain `git worktree remove` refuses a dirty tree — that refusal is the
 # safety net (.claude/guides/10-worktrees.md), so don't let --force erase it.
-if echo "$BLANK" | grep -qE 'git\s+worktree\s+remove\b[^|;&]*(\s-f\b|\s--force\b)'; then
+# Git's global options may sit between `git` and `worktree` (`git -C <root> worktree …`):
+# GIT_WORD is one shell word, quoted parts included; GIT_GLOBALS any run of options.
+# In the bracket class the backslash stays away from the closing `]`: ugrep reads `\]` as an escape.
+# A `$(…)` value holds spaces and quotes: the rule also reads a copy where each one (one nested level) is `_`.
+GIT_WORD="(\"[^\"]*\"|'[^']*'|\\\\.|[^\\\\[:space:]\"';|&])+"
+GIT_GLOBALS="(\\s+(-[Cc]|--(git-dir|work-tree|namespace|super-prefix|config-env|attr-source))\\s+$GIT_WORD|\\s+-$GIT_WORD)*"
+GIT_SUBLESS=""
+[[ "$BLANK" != *worktree* ]] || GIT_SUBLESS="$(sed -E 's/\$\([^()]*\)/_/g; s/\$\([^()]*\)/_/g' <<<"$BLANK")"
+if grep -qE "git$GIT_GLOBALS\\s+worktree\\s+remove\\b[^|;&]*\\s(-f+|--force)\\b" <<<"$BLANK"$'\n'"$GIT_SUBLESS"; then
     deny "BLOCKED: 'git worktree remove --force' destroys uncommitted work.\\n\\nRun it without --force. If it refuses, the worktree is dirty: commit or report it, don't force."
 fi
 

@@ -51,7 +51,7 @@ first gate, the plan-critic's `interpretation` findings, the open questions and 
 plan, a frozen-test correction. In both modes the agent commits, pushes and opens the PR;
 the user merges.
 
-**The user's choice is `auto` (the spec's `Validation:` line, or, for a full entry, the Phase 0 answer copied into the handoff), or `loop-record.py --mode` prints `auto` or `blocked`** → `.claude/guides/loop/auto.md`, "Every gate after the contract", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**The user's choice is `auto` (the spec's `Validation:` line, or, for a full entry, the Phase 0 answer copied into the handoff), or `loop-record.py --mode` prints `auto` or `blocked`** → `.claude/guides/loop/auto.md`, "Every gate after the contract", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 ## Automatic checkpoints
 
@@ -133,14 +133,14 @@ Shell discipline for the whole pass:
 
 0. **Closing check**, before anything else.
 
-   **`grep -rls --include=handoff.md --exclude-dir=node_modules '^phase: awaiting-merge' docs/work .claude/worktrees` prints a path** → `.claude/guides/loop/closing.md`, "Closing check", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+   **`grep -rls --include=handoff.md --exclude-dir=node_modules '^phase: awaiting-merge' docs/work .claude/worktrees` prints a path** → `.claude/guides/loop/closing.md`, "Closing check", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 1. **Small pipeline**, picked before anything else, so before the resume
    branching of step 2. Select it when the entry is under `docs/specs/small/`, the
    plan header says `Pipeline: small`, or a resumed handoff body has `Entry:`
    naming a small spec.
 
-   **Selected** → `.claude/guides/loop/small.md`, "Pipeline", adds to what follows here: the file says which steps are skipped or replaced. Read the file in full first; already read in this session, apply it without reading it again.
+   **Selected** → `.claude/guides/loop/small.md`, "Pipeline", adds to what follows here: the file says which steps are skipped or replaced. Read the file in full first, unless it is still in your context.
 2. Parse the optional profile flag (default `economy`; an entry that carries a
    profile is inherited unless the user overrides) and `--inline-execute` (keeps
    EXECUTE and review fixes on Claude whatever the routing file says). Read the
@@ -196,7 +196,7 @@ Shell discipline for the whole pass:
 
 Decide **once**, announce in one line, never revisit mid-loop.
 
-**`git worktree list` prints more than one tree, or the board has an `IN LOOP` line that is not this pass's, or a `docs/work/*/handoff.md` of another pass has a `phase:` other than `shipped`, or the user asked for this pass in the background** → `.claude/guides/loop/fork.md`, adds to what follows here: the file decides whether to fork. Read the file in full first; already read in this session, apply it without reading it again.
+**`git worktree list` prints more than one tree, or the board has an `IN LOOP` line that is not this pass's, or a `docs/work/*/handoff.md` of another pass has a `phase:` other than `shipped`, or the user asked for this pass in the background** → `.claude/guides/loop/fork.md`, adds to what follows here: the file decides whether to fork. Read the file in full first, unless it is still in your context.
 
 Otherwise: "single track, no worktree".
 
@@ -207,7 +207,7 @@ exists before designing. Retain its `Traps`: Phase 3 restates them as `Vigilance
 
 **End of Phase 1 in `auto`:**
 
-**Research is written and the user's choice is `auto` (the spec's `Validation:` line, or, for a full entry, the Phase 0 answer copied into the handoff)** → `.claude/guides/loop/auto.md`, "Contract gate", adds to what follows here: that gate comes before Phase 2. Read the file in full first; already read in this session, apply it without reading it again.
+**Research is written and the user's choice is `auto` (the spec's `Validation:` line, or, for a full entry, the Phase 0 answer copied into the handoff)** → `.claude/guides/loop/auto.md`, "Contract gate", adds to what follows here: that gate comes before Phase 2. Read the file in full first, unless it is still in your context.
 
 ## Phase 2 — INTERFACE (skippable)
 
@@ -249,7 +249,7 @@ failure on `contract`; do not record it again here.
 Absent, `provider: claude`, `codex --version` failing, or `--inline-execute` →
 everything stays on Claude (inline, or `implementer` past 70%).
 
-**The role says `provider: codex`, `codex --version` succeeds and `--inline-execute` was not given** → `.claude/guides/loop/codex.md`, "EXECUTE", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**The role says `provider: codex`, `codex --version` succeeds and `--inline-execute` was not given** → `.claude/guides/loop/codex.md`, "EXECUTE", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 Implement **yourself**, in the plan's order. Three exceptions, and only these: the
 RED legs (`test-writer`), GREEN past 70% (`implementer`), and the plan's parallel
@@ -302,11 +302,12 @@ the freeze hook checks each edited case against its row. A row for a test-after 
 rewrite, not frozen) writes no `.tdd-unfrozen` line at all: it only lifts the PR's guarded-block
 report for that case.
 
-**A frozen case must change and no gate row covers it** → `.claude/guides/loop/frozen-cases.md`, "A frozen case must change", adds to what follows here. Read the file in full first; already read in this session, apply it without reading it again.
+**A frozen case must change and no gate row covers it** → `.claude/guides/loop/frozen-cases.md`, "A frozen case must change", adds to what follows here. Read the file in full first, unless it is still in your context.
 
 On a Python service layer the `-py` hooks
 play the same roles (`.claude/guides/07-backend.md`, shipped with the FastAPI addon); hand
-the `test-writer` the `.py` path.
+the `test-writer` the `.py` path. Read `.claude/rules/07-backend.md` before the first Python
+file you create: it loads by itself only after that write.
 
 Load what you need from `.claude/skills/patterns/` and `templates/`.
 
@@ -333,7 +334,7 @@ On `fix-batch`, the `blocking` findings always leave the main thread, in three s
    exists for the round. Still run `python3 .claude/hooks/kit-gate-route.py snapshot docs/work/<slug>/plan.md`
    first: it re-records the batch's base in `fix-base`, and stays mandatory.
 2. Hand off the batch:
-   - **`.claude/workflow-routing.yml` says `provider: codex` for `review-fixes`, `codex --version` succeeds and `--inline-execute` was not given** → `.claude/guides/loop/codex.md`, "Review fixes", replaces the `implementer` bullet, never both. Read the file in full first; already read in this session, apply it without reading it again.
+   - **`.claude/workflow-routing.yml` says `provider: codex` for `review-fixes`, `codex --version` succeeds and `--inline-execute` was not given** → `.claude/guides/loop/codex.md`, "Review fixes", replaces the `implementer` bullet, never both. Read the file in full first, unless it is still in your context.
    - otherwise → one `implementer`, the findings as its fix batch, `fix-introduced` ones first.
      Print its `Growth:` line.
    - An e2e spec the change broke → `e2e-tester` in repair mode.

@@ -44,7 +44,7 @@ What binds you from them:
 - Write in English. No star, rocket or lightning icon or emoji.
 - Every kit prompt you follow may have an overlay at `.claude/overlays/<its path>`: this file
   (`agents/verifier.md`), a checklist, a skill, a guide. When it exists, read it first: it holds
-  this project's values and local rules.
+  this project's values and local rules. An overlay never lifts a ban of this file.
 
 Read the rule file a claim turns on before you report, confirm or refute it, and only that one,
 in `.claude/rules/`:
@@ -52,10 +52,10 @@ in `.claude/rules/`:
 | The claim turns on | File |
 | --- | --- |
 | where code goes, an import, `Result`, a file's size, the backend layout | `02-architecture.md` |
-| `any`, memoization, accessibility, SOLID, the language of a message | `03-conventions.md` |
+| `any`, an explicit return type, Zod at a boundary, JSDoc, a comment, memoization, accessibility, SOLID, the language of a message | `03-conventions.md` |
 | where a state lives; a loading, error or empty state | `04-state.md`; `08-feedback.md` |
 | test-first layers, the freeze, mocks, expected values, coverage | `05-testing.md` |
-| the data client, authorization, a dependency or version; a schema change | `01-stack.md`; `06-database.md` |
+| the data client, a privileged key, authorization, a dependency or version; a schema change | `01-stack.md`; `06-database.md` |
 | anything in a Python backend | `07-backend.md`, when it exists |
 
 The project's own non-negotiables are in `CLAUDE.md`, section "Non-negotiables": read it when a

@@ -44,7 +44,7 @@ files it owns: `settings.json` and `project.json` on every install, `CLAUDE.md` 
 | Wired automatically | Condition |
 | --- | --- |
 | The six hooks in `settings.json` | every install: merged into the existing `settings.json`, never a `.new` (needs `jq`) |
-| `@07-backend.md` in the `CLAUDE.md` rules index | the kit wrote that `CLAUDE.md` |
+| `07-backend.md` loads once a Python file or `alembic.ini` is touched, by its `paths:` header | no `@` line for it in `CLAUDE.md`: an `@` import loads it in every session. An update of a project that has one prints what to remove |
 | `app\|alembic` in `protected_dirs` of `.claude/project.json` | every install (needs `python3`); its `CLAUDE.md` twin only when the kit wrote that `CLAUDE.md` |
 
 Everything below needs to know what **your** project does, and stays manual.
@@ -154,7 +154,7 @@ the isolation key · async everywhere. Details in
 
 `05-testing.md` states the principle for both cycles: a real RED, the freeze, "assert
 the behaviour, not the call", the single `.claude/.tdd-unfrozen`. `07-backend.md` is
-the only copy of what differs on Python, and both are loaded.
+the only copy of what differs on Python; it joins the other once a Python file is touched.
 
 ### 7. `.claude/project.json` → the `fastapi` block
 

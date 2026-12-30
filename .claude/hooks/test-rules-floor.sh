@@ -4,9 +4,24 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CORE_CEILING=471
 
-# budget_of <file> / addon_of <file>: the header's `budget: N lines` and `addon +N`.
-budget_of() { sed -n '1s/^<!-- budget: \([0-9][0-9]*\) lines.*/\1/p' "$1"; }
-addon_of() { sed -n '1s/^<!-- budget: [0-9]* lines · addon +\([0-9][0-9]*\) ·.*/\1/p' "$1"; }
+# body_of <file>: the rule without its closed `---` header, which Claude Code removes before loading.
+body_of() {
+    awk 'NR == 1 && $0 == "---" { head = 1 } { line[NR] = $0 } head && !end && NR > 1 && $0 == "---" { end = NR }
+         END { for (i = end + 1; i <= NR; i++) print line[i] }' "$1"
+}
+# is_scoped <file>: a closed header whose `paths:` holds a pattern, the rule kit-doctor.py applies too.
+is_scoped() {
+    awk 'NR == 1 { if ($0 != "---") exit; next }
+         $0 == "---" { closed = 1; exit }
+         /^paths:[ \t]*\[?[ \t]*["'\'']?[^] \t"'\''[#]/ { found = 1 }
+         /^paths:[ \t]*$/ { list = 1; next }
+         list && /^[ \t]*-[ \t]*[^ \t]/ { found = 1 }
+         list && /^[^ \t#-]/ { list = 0 }
+         END { exit !(closed && found) }' "$1"
+}
+# budget_of <file> / addon_of <file>: `budget: N lines` and `addon +N` on the body's first line.
+budget_of() { body_of "$1" | sed -n '1s/^<!-- budget: \([0-9][0-9]*\) lines.*/\1/p'; }
+addon_of() { body_of "$1" | sed -n '1s/^<!-- budget: [0-9]* lines · addon +\([0-9][0-9]*\) ·.*/\1/p'; }
 
 # In the kit, each addon rule's `addon +N` is its budget minus the budget of the
 # core rule it replaces (0 when it replaces none): the allowance cannot drift.
@@ -27,13 +42,41 @@ if [[ -d "$ROOT/addons" ]]; then
     done
 fi
 
-ALLOWANCE=0
-for f in "$ROOT"/.claude/rules/*.md; do
-    extra="$(addon_of "$f")"
-    ALLOWANCE=$(( ALLOWANCE + ${extra:-0} ))
-done
+# floor_of <root>: "<lines every session loads> <addon allowances>".
+floor_of() {
+    local f extra total allowance=0
+    total="$(wc -l < "$1/CLAUDE.md")"
+    for f in "$1"/.claude/rules/*.md; do
+        if is_scoped "$f" && ! grep -Fq "@.claude/rules/${f##*/}" "$1/CLAUDE.md"; then continue; fi
+        extra="$(addon_of "$f")"
+        allowance=$(( allowance + ${extra:-0} ))
+        total=$(( total + $(body_of "$f" | wc -l) ))
+    done
+    printf '%s %s\n' "$total" "$allowance"
+}
+
+# ST17 the budget and the allowance are read after a `paths:` header, and a path-scoped rule counts in
+# neither the total nor the ceiling, unless CLAUDE.md imports it. A header without `paths:` changes nothing.
+ST17="$(mktemp -d)"
+mkdir -p "$ST17/.claude/rules"
+st_rule="$ST17/.claude/rules/07-backend.md"
+st_text='<!-- budget: 3 lines · addon +3 · x -->\n# Backend\nrule\n'
+printf '# Project\n' > "$ST17/CLAUDE.md"
+st_is() { [[ "$2" == "$3" ]] || { echo "ST17 $1: expected '$3', got '$2'" >&2; rm -r "$ST17"; exit 1; }; }
+printf "$st_text" > "$st_rule"
+st_is 'no header' "$(floor_of "$ST17")" '4 3'
+printf -- "---\npaths:\n  - \"**/*.py\"\n---\n$st_text" > "$st_rule"
+st_is 'budget after the header' "$(budget_of "$st_rule") $(addon_of "$st_rule")" '3 3'
+st_is 'path-scoped' "$(floor_of "$ST17")" '1 0'
+printf '# Project @.claude/rules/07-backend.md\n' > "$ST17/CLAUDE.md"
+st_is 'path-scoped and imported' "$(floor_of "$ST17")" '4 3'
+printf '# Project\n' > "$ST17/CLAUDE.md"
+printf -- "---\nname: x\n---\n$st_text" > "$st_rule"
+st_is 'header without paths' "$(floor_of "$ST17")" '4 3'
+rm -r "$ST17"
+
+read -r TOTAL ALLOWANCE <<<"$(floor_of "$ROOT")"
 CEILING=$(( CORE_CEILING + ALLOWANCE ))
-TOTAL="$(wc -l "$ROOT/CLAUDE.md" "$ROOT"/.claude/rules/*.md | tail -1 | awk '{print $1}')"
 [[ "$TOTAL" -le "$CEILING" ]] || {
     echo "session floor regression: $TOTAL lines (ceiling $CEILING = core $CORE_CEILING, ratcheted down from 622 then 520 by the 2026 slimmings, + addon allowances $ALLOWANCE). In a project updated from an older kit, merge the rules' .new files." >&2
     exit 1

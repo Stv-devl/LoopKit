@@ -17,3 +17,5 @@ Via the `github` agent:
    and the exact merge command, and **wait for the go-ahead**. Merging is as gated
    as pushing. A refused amendment first re-adds its
    `.tdd-unfrozen` entry (`<path>  # <id>: <reason>`), then goes back to EXECUTE and `/loop:review`.
+   A **kit-local** worktree session (its `.claude/.kit-snapshot` exists) does not merge: once the gates
+   are green and the above is presented, it goes to item 3 instead.

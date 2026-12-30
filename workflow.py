@@ -458,21 +458,24 @@ def run_codex(artifact: str) -> int:
 
 
 def session_arguments(arguments: list[str]) -> list[str]:
-    """Pin the session to Opus at medium effort, high under `--critical`.
+    """Pin the session to Opus at medium effort.
 
     Nothing else sets the main session's model or effort, and it carries most of
-    the spend. A `--model` or `--effort` the caller passed wins; `--critical` is
-    this launcher's flag and is not forwarded.
+    the spend. A `--model` or `--effort` the caller passed wins. `--critical` is
+    this launcher's flag: accepted, never forwarded, and it changes no effort here.
     """
-    critical = "--critical" in arguments
     rest = [a for a in arguments if a != "--critical"]
-    given = {a.split("=", 1)[0] for a in rest}
     pinned: list[str] = []
-    if "--model" not in given:
+    if not has_flag(rest, "--model"):
         pinned += ["--model", "opus"]
-    if "--effort" not in given:
-        pinned += ["--effort", "high" if critical else "medium"]
+    if not has_flag(rest, "--effort"):
+        pinned += ["--effort", "medium"]
     return [*pinned, *rest]
+
+
+def has_flag(arguments: list[str], flag: str) -> bool:
+    """Whether the caller gave `flag`, as `--flag value` or `--flag=value`."""
+    return any(a.split("=", 1)[0] == flag for a in arguments)
 
 
 RESTART_VARIADIC_FLAGS = ("--add-dir", "--mcp-config", "--allowedTools", "--allowed-tools",
@@ -612,6 +615,9 @@ def main() -> int:
     """Run the sessions. One opened on a blocked record stays alone unless the user
     released it and a phase boundary ended it: no saturation restart, no relay."""
     arguments = session_arguments(sys.argv[1:])
+    if "--critical" in sys.argv[1:] and not has_flag(sys.argv[1:], "--effort"):
+        print("[workflow] --critical ne change plus l'effort de la session (medium) : les gates et "
+              "l'audit de sécurité restent en high. Pour la session : --effort high.", flush=True)
     at = blocked_record()
     if at is not None:
         release = release_arguments(at, arguments)

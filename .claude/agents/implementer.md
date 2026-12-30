@@ -50,6 +50,8 @@ You receive **one** batch and make it pass, nothing more. The batch is one of:
 - Follow `.claude/rules/` and the template or pattern the plan names; read
   `.claude/skills/project-rules/SKILL.md` to find it. The guardrail hooks run on
   every write; a deny is information, never something to work around.
+- Before creating a Python file, read `.claude/rules/07-backend.md` when it exists: it loads
+  by itself only after a first Python file is read or written.
 - Write files with Write/Edit only, never from the shell (`python3 -`/`-c`, `node -e`,
   `perl -i`, heredocs, redirection): a guarded-path ask is the user's to answer, never by switching tools.
   Also: no no-op probe (`python3 - <<EOF print("noop")`, an empty `cat >> x <<EOF`), and never redirect gate output to a file: run the exact gate command and read its output.

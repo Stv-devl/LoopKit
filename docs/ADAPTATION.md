@@ -341,7 +341,8 @@ Laissée vide = projet front-only, et du code backend dans un diff devient
 lui-même un finding. Sinon : structure des handlers, style, validation, forme des
 erreurs. Les addons fournissent le bloc à coller — `addons/supabase/` pour les
 edge functions, `addons/fastapi/` pour un service FastAPI (qui ajoute aussi
-`07-backend.md`, les commandes `/backend:*` et six hooks Python — câblés
+`07-backend.md`, chargée dès qu'un fichier Python est touché et sans ligne `@` dans
+`CLAUDE.md`, les commandes `/backend:*` et six hooks Python — câblés
 à chaque install : voir le README de l'addon, qui liste aussi les gates backend à
 ajouter dans `## extra-gates` de `.claude/overlays/commands/loop/ship.md` et
 `07-backend.md` à ajouter dans `## extra-checks` de

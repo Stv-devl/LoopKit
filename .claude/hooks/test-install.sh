@@ -1866,9 +1866,14 @@ if grep -Fxq "$in118_f" "$IN118/.claude/kit-manifest"; then fail_in "IN118: $in1
 
 # SR16 (slim-rules) a fresh install of each profile loads only rules that exist, all of them, and holds
 # every text that left a rule. The five installs are independent: they run side by side.
-sr_rules_match() { # <project>: the @ lines of CLAUDE.md and the rules on disk are the same list
-    diff <(grep -oE '@\.claude/rules/[A-Za-z0-9.-]+\.md' "$1/CLAUDE.md" | sed 's/^@//' | sort -u) \
-        <(cd "$1" && find .claude/rules -name '*.md' | sort)
+sr_head() { [[ "$(head -n1 "$1")" == --- ]] && sed '1d;/^---$/q' "$1"; }
+sr_scoped() { grep -q '^paths:' <<<"$(sr_head "$1" || true)"; }
+sr_unscoped() { # <project>: its rules with no `paths:` header, the ones every session loads
+    local f
+    (cd "$1" && find .claude/rules -name '*.md' | sort | while IFS= read -r f; do sr_scoped "$f" || printf '%s\n' "$f"; done)
+}
+sr_rules_match() { # <project>: the @ lines of CLAUDE.md and the unscoped rules on disk are the same list
+    diff <(grep -oE '@\.claude/rules/[A-Za-z0-9.-]+\.md' "$1/CLAUDE.md" | sed 's/^@//' | sort -u) <(sr_unscoped "$1")
 }
 sr_holds() { grep -Fq -- "$3" "$2" || fail_in "$1: $2 does not hold '$3'"; }
 SR16="$SCRATCH/sr16"
@@ -1899,14 +1904,46 @@ sr_holds 'SR16 fastapi' "$sr_t/guides/07-backend.md" '## The three Python TDD ho
 sr_holds 'SR16 fastapi' "$sr_t/commands/database/migration.md" 'already agree'
 sr_holds 'SR16 supabase' "$SR16/supabase/.claude/commands/database/migration.md" '## Supabase CLI'
 
+# ST13 the fresh FastAPI install loads its backend rule on demand: both patterns, no @ text, no doctor finding.
+st_b=.claude/rules/07-backend.md
+st_new="$SR16/fastapi"
+for st_n in '  - "**/*.py"' '  - "**/alembic.ini"'; do
+    grep -Fxq -- "$st_n" <<<"$(sr_head "$st_new/$st_b" || true)" || fail_in "ST13: the header of $st_b has no '$st_n'"
+done
+if grep -Fq '07-backend.md' "$st_new/CLAUDE.md"; then fail_in 'ST13: CLAUDE.md still names 07-backend.md'; fi
+grep -Eq 'ok +rules-loaded .*1 loaded on demand' <<<"$(python3 "$st_new/.claude/hooks/kit-doctor.py" || true)" \
+    || fail_in 'ST13: the doctor does not see one rule loaded on demand'
+# ST15 the new form is updated in silence; its @ text put back is the only step named.
+st_said() { sed -n '/^règle chargée à la demande/,/^$/p' <<<"$1"; }
+ST15="$SCRATCH/st15"
+mkdir -p "$ST15"
+cp -r "$st_new" "$ST15/new"
+cp -r "$st_new" "$ST15/both"
+sed 's|^@\.claude/rules/06-database\.md$|& @.claude/rules/07-backend.md|' "$st_new/CLAUDE.md" >"$ST15/both/CLAUDE.md"
+grep -Fq "06-database.md @$st_b" "$ST15/both/CLAUDE.md" || fail_in 'ST15: the fixture has no @ text for 07'
+st_pids=()
+for st_n in new both; do
+    "$ROOT/install.sh" "$ST15/$st_n" --no-ci --fastapi >"$ST15/$st_n.log" 2>&1 &
+    st_pids+=("$!")
+done
+for st_pid in "${st_pids[@]}"; do wait "$st_pid" || fail_in 'ST15: an update failed'; done
+[[ -z "$(st_said "$(cat "$ST15/new.log")")" ]] || fail_in 'ST15: the new form gets a message for nothing'
+st_note="$(st_said "$(cat "$ST15/both.log")")"
+grep -Fq "enlève seulement @$st_b de CLAUDE.md" <<<"$st_note" || fail_in 'ST15: the @ text to remove is not named'
+if grep -Eq '\.new|paths:|AGENTS|^  2\.' <<<"$st_note"; then fail_in 'ST15: a step that is already done is named'; fi
+
 # SR17 an update of a project that still loads 09-icons.md, with its own 07 and 06: nothing of its own
 # moves, no @ line is left without its rule, and the output says what to merge.
+# ST14 its 07 is the old form: no `paths:` header, its @ text beside that of 06, an AGENTS.md that does not name it.
 SR17="$SR16/fastapi"
 printf '# Our icons\n\nNo star, and no crown either.\n' >"$SR17/.claude/rules/09-icons.md"
+sed 's|^@\.claude/rules/06-database\.md$|& @.claude/rules/07-backend.md|' "$ST15/new/CLAUDE.md" >"$SR17/CLAUDE.md"
 printf '@.claude/rules/09-icons.md\n' >>"$SR17/CLAUDE.md"
+sed -n '/^<!-- budget/,$p' "$ST15/new/$st_b" >"$SR17/$st_b"
+grep -Fv '07-backend.md' "$ST15/new/AGENTS.md" >"$SR17/AGENTS.md"
 printf '\n- Our own backend rule.\n' >>"$SR17/.claude/rules/07-backend.md"
 printf '\nPostgreSQL 15, container `db`.\n' >>"$SR17/.claude/rules/06-database.md"
-sr_own=(CLAUDE.md .claude/rules/09-icons.md .claude/rules/07-backend.md .claude/rules/06-database.md)
+sr_own=(CLAUDE.md AGENTS.md .claude/rules/09-icons.md .claude/rules/07-backend.md .claude/rules/06-database.md)
 sr_before="$(cd "$SR17" && cksum "${sr_own[@]}")"
 SR17_OUT="$("$ROOT/install.sh" "$SR17" --no-ci --fastapi 2>&1)" || fail_in 'SR17: the update failed'
 [[ "$(cd "$SR17" && cksum "${sr_own[@]}")" == "$sr_before" ]] || fail_in 'SR17: a file of the project changed'
@@ -1920,6 +1957,15 @@ for sr_n in CLAUDE.md .claude/rules/07-backend.md .claude/rules/06-database.md; 
     grep -Fq "$sr_n" <<<"$sr_skipped" || fail_in "SR17: $sr_n is not listed as a .new to merge"
     [[ -f "$SR17/$sr_n.new" ]] || fail_in "SR17: no $sr_n.new"
 done
+st_note="$(st_said "$SR17_OUT")"
+for st_n in "l'en-tête \`paths:\` de $st_b.new" "enlève seulement @$st_b de CLAUDE.md" 'garde le reste de la ligne' \
+    'depuis AGENTS.md.new' "n'ont pas été touchés"; do
+    grep -Fq -- "$st_n" <<<"$st_note" || fail_in "ST14: the message does not say '$st_n'"
+done
+grep -Fq '07-backend.md' "$SR17/AGENTS.md.new" || fail_in 'ST14: AGENTS.md.new does not hold the line to take'
+# Followed to the letter, the steps end on the new form.
+sed 's| @\.claude/rules/07-backend\.md||' "$SR17/CLAUDE.md" >"$SCRATCH/st14-claude"
+grep -Fxq '@.claude/rules/06-database.md' "$SCRATCH/st14-claude" || fail_in 'ST14: removing the text loses 06'
 
 # SR18 an update of a project without 09-icons.md says nothing about it.
 SR18_OUT="$("$ROOT/install.sh" "$SR16/core" --no-ci 2>&1)" || fail_in 'SR18: the update failed'
@@ -1934,8 +1980,20 @@ ll_delivered() { # <case> <project>: each guide and prompt is the kit's, and the
         grep -Fxq ".claude/$f.md" "$2/.claude/kit-manifest" || fail_in "$1: .claude/$f.md is not in the manifest"
     done
 }
+# ST16 (small-token-pass) the two files of guides/github/ travel with the `github` agent that names them.
+st_delivered() { # <case> <project>
+    local f
+    for f in guides/github/pr-screenshots guides/github/merge-back agents/github; do
+        [[ -s "$ROOT/.claude/$f.md" ]] || fail_in "$1: the kit has no .claude/$f.md"
+        cmp -s "$2/.claude/$f.md" "$ROOT/.claude/$f.md" || fail_in "$1: .claude/$f.md is missing or not the kit's"
+        grep -Fxq ".claude/$f.md" "$2/.claude/kit-manifest" || fail_in "$1: .claude/$f.md is not in the manifest"
+    done
+}
 # LL8 a fresh install of each profile (the five of SR16).
-for sr_p in core react-ts fastapi supabase nextjs; do ll_delivered "LL8 $sr_p" "$SR16/$sr_p"; done
+for sr_p in core react-ts fastapi supabase nextjs; do
+    ll_delivered "LL8 $sr_p" "$SR16/$sr_p"
+    st_delivered "ST16 $sr_p" "$SR16/$sr_p"
+done
 # LL9 a project installed from the last kit without them receives them on update, and keeps its filled ship overlay.
 LL_BASE=768357c656b157cb597db62a9251ce16aeb169ab
 if git -C "$ROOT" cat-file -e "$LL_BASE:install.sh" 2>/dev/null; then
@@ -1944,9 +2002,14 @@ if git -C "$ROOT" cat-file -e "$LL_BASE:install.sh" 2>/dev/null; then
     git -C "$ROOT" archive "$LL_BASE" | tar -x -C "$SCRATCH/ll9-kit"
     "$SCRATCH/ll9-kit/install.sh" "$LL9" --no-ci >/dev/null 2>&1 || fail_in 'LL9: the install from the Base failed'
     [[ ! -e "$LL9/.claude/guides/loop" ]] || fail_in 'LL9: the Base already ships guides/loop/'
+    [[ ! -e "$LL9/.claude/guides/github" ]] || fail_in 'ST16: the Base already ships guides/github/'
+    printf '## branches\nwork/\n' >"$LL9/.claude/overlays/agents/github.md"
     printf '## extra-gates\npnpm test:ll9\n' >"$LL9/.claude/overlays/commands/loop/ship.md"
     "$ROOT/install.sh" "$LL9" --no-ci >/dev/null 2>&1 || fail_in 'LL9: the update failed'
     ll_delivered LL9 "$LL9"
+    st_delivered 'ST16 update' "$LL9"
+    [[ "$(cat "$LL9/.claude/overlays/agents/github.md")" == $'## branches\nwork/' ]] \
+        || fail_in 'ST16: the filled github overlay changed'
     [[ "$(cat "$LL9/.claude/overlays/commands/loop/ship.md")" == $'## extra-gates\npnpm test:ll9' ]] \
         || fail_in 'LL9: the filled ship overlay changed'
 else

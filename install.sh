@@ -638,8 +638,9 @@ install_settings() {
 # d'installer (donc dont le kit est propriétaire). Un fichier préexistant n'est
 # jamais réécrit — il repart en instruction manuelle, comme le reste.
 #
-# Ce qui est câblé ici : les 6 hooks dans settings.json, @07-backend.md dans
-# l'index de CLAUDE.md, app et alembic dans protected_dirs (.claude/project.json).
+# Ce qui est câblé ici : les 6 hooks dans settings.json, app et alembic dans
+# protected_dirs (.claude/project.json). 07-backend.md n'a pas de ligne @ : son en-tête
+# `paths:` la charge dès qu'un fichier Python est touché, et une ligne @ l'annulerait.
 # Ce qui ne peut pas l'être : 01-stack.md, 00-project.md, 02-architecture.md,
 # ship.md, reviewer.md — ils demandent de savoir ce que fait ton projet.
 # add_py_hooks <fichier settings.json>  → déclare les 6 hooks de l'addon.
@@ -699,10 +700,11 @@ wire_fastapi() {
             || echo "  ! échec du câblage jq : déclare les 6 hooks à la main (.claude/skills/patterns/FASTAPI-ADDON.md, § 8)." >&2
     fi
 
-    if $installed_claude && ! grep -q "07-backend.md" "$t/CLAUDE.md"; then
-        perl -0pi -e 's{\@\.claude/rules/06-database\.md\n}{\@.claude/rules/06-database.md \@.claude/rules/07-backend.md\n}' "$t/CLAUDE.md"
-        echo "  câblé : @07-backend.md dans l'index de règles de CLAUDE.md"
-    fi
+    for f in "${INSTALLED[@]:-}"; do
+        if [[ "$f" == "$t/.claude/rules/07-backend.md" ]]; then
+            echo "  règle 07-backend.md : chargée dès qu'un fichier Python est touché, sans ligne @ dans CLAUDE.md"
+        fi
+    done
 
     local wired=""
     if ! command -v python3 &> /dev/null; then
@@ -1181,6 +1183,24 @@ for entry in "${RETIRED_RULES[@]}"; do
     echo "  2. enlève @$rel de CLAUDE.md, puis supprime le fichier."
     echo
 done
+# Une ligne @ charge la règle à chaque session, même avec un en-tête `paths:` : dit, jamais réécrit.
+rel=.claude/rules/07-backend.md
+if $WITH_FASTAPI && grep -Fq "@$rel" "$TARGET/CLAUDE.md"; then
+    n=0
+    echo "règle chargée à la demande : $rel ne se charge plus que lorsqu'un fichier Python est touché. Tes fichiers n'ont pas été touchés. À faire à la main :"
+    if ! awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } /^paths:/ { found = 1 } END { exit !found }' "$TARGET/$rel"; then
+        n=$((n + 1))
+        echo "  $n. reprends l'en-tête \`paths:\` de $rel.new (ses premières lignes, d'un --- à l'autre) tout en haut de ta règle ;"
+    fi
+    n=$((n + 1))
+    echo "  $n. enlève seulement @$rel de CLAUDE.md, garde le reste de la ligne ;"
+    if [[ -f "$TARGET/AGENTS.md.new" ]] && ! grep -Fq 07-backend.md "$TARGET/AGENTS.md"; then
+        n=$((n + 1))
+        echo "  $n. reprends dans AGENTS.md la ligne qui nomme 07-backend.md, depuis AGENTS.md.new."
+    fi
+    echo "  D'ici là, la règle se charge à chaque session, comme avant."
+    echo
+fi
 if [[ ${#PROMPT_KEPT[@]} -gt 0 ]]; then
     echo "prompts laissés en place (deux addons installés, aucun choisi par ce run) : ton fichier est gardé tel quel."
     printf '  %s\n' "${PROMPT_KEPT[@]}"
@@ -1300,9 +1320,9 @@ Addon installé ? Son câblage n'est PAS automatique :
   retry, mutations.retry) : getBrowserQueryClient(userId) pour Providers,
   getQueryClient pour les Server Components seulement ; les hooks (passe 2) et la CI
   (passe 3) ne couvrent pas encore Next)
-  .claude/skills/patterns/FASTAPI-ADDON.md   (les hooks, @07-backend.md et
-  protected_dirs sont câblés automatiquement sur une install neuve ; restent à
-  faire : 01-stack.md, 00-project.md, 02-architecture.md, EXTERNAL_CLIENTS,
+  .claude/skills/patterns/FASTAPI-ADDON.md   (les hooks et protected_dirs sont
+  câblés automatiquement sur une install neuve, et 07-backend.md se charge dès
+  qu'un fichier Python est touché ; restent à faire : 01-stack.md, 00-project.md, 02-architecture.md, EXTERNAL_CLIENTS,
   et surtout les gates backend dans la section extra-gates de
   .claude/overlays/commands/loop/ship.md, et les lignes 07-backend.md dans les
   sections extra-checks de .claude/overlays/guides/review/correctness.md et de
