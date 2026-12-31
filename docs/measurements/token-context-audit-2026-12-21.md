@@ -20,7 +20,7 @@ Coche ce que tu retiens et indique l'ordre (1, 2, 3…).
 | Choix | # | Levier | Gain estimé |
 | --- | --- | --- | ---: |
 | [x] | C1 | Raccourcir `MEMORY.md` — fait le 2026-12-26 (LoopKit et EcoCrew) | ~3 % |
-| [ ] | C4 | Couper skills et connecteurs inutiles au projet | ~2-4 % |
+| [x] | C4 | Couper skills et connecteurs inutiles au projet — fait le 2026-12-31 (LoopKit seul), premier tour mesuré de 51 349 à 41 985 tokens (-18 %) | ~2-4 % |
 | [ ] | L0 | Test : baisser `autoCompactWindow` | à mesurer |
 
 ### Passes kit (moi)
@@ -49,7 +49,7 @@ Notes :
 ### Hors kit
 
 - **C1 — `MEMORY.md`** (LoopKit et EcoCrew) : retirer de l'index les PR fusionnées et closes, garder les fichiers de détail.
-- **C4 — Skills et connecteurs** : `syncClaudeAiSkills: false`, `skillOverrides`, `disableClaudeAiConnectors`. Environ 80 % de la liste des skills ne vient pas du kit.
+- **C4 — Skills et connecteurs** : `skillOverrides`, `disableClaudeAiConnectors`, `deniedMcpServers`, dans `.claude/settings.local.json`. `syncClaudeAiSkills: false` écarté : il peut supprimer les skills synchronisés de tous les projets. Environ 80 % de la liste des skills ne vient pas du kit.
 - **L0 — `autoCompactWindow`** : baisser la valeur (par ex. 250k), mesurer une semaine, revenir en arrière si besoin. Une ligne de réglage, modifiée avec ton accord. La compaction perd des informations : à surveiller.
 
 ### Passes kit
