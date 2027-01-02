@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F8",
+      "severity": "Minor",
+      "claim": "after the D37 close, git branch -d can still be refused from a branch cut before the merge",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F9",
+      "severity": "Minor",
+      "claim": "the migrations globs, an empty --status and an irregular --spec are in Vigilance but not in the contract or the cases",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

@@ -135,6 +135,241 @@ group_paths() {
     cd "$KIT" || return
 }
 
+ROOTS_JQ='.app_roots = ["frontend"] | .server_roots = ["backend/app", "backend/alembic"]'
+
+# paths_err <kit> <path>...: the stderr of that kit's small-paths.sh.
+paths_err() {
+    local kit="$1"
+    shift
+    { "$kit/.claude/scripts/small-paths.sh" "$@" >/dev/null; } 2>&1
+}
+
+# P8-P17 (small-anywhere): every declared source root, its foundations, and nothing else.
+group_roots() {
+    local kit="$SCRATCH/kit-roots" bad="$SCRATCH/kit-roots-bad" none="$SCRATCH/kit-roots-none" chat=frontend/src/features/agent-chat path err
+    kit_variant "$kit" "$ROOTS_JQ"
+
+    run "$kit/.claude/scripts/small-paths.sh" "$chat/components/ChatPanel.tsx" "$chat/components/ChatPanel.test.tsx" \
+        "$chat/utils.ts" "$chat/utils.test.ts"
+    expect small-paths P8 "ok" 0
+
+    for path in frontend/src/lib/x.ts frontend/src/main.tsx frontend/src/routes/x.tsx frontend/src/providers/x.tsx frontend/src/Lib/x.ts; do
+        run "$kit/.claude/scripts/small-paths.sh" "$path"
+        expect small-paths "P9 $path" "foundation: $path" 1
+    done
+
+    run "$kit/.claude/scripts/small-paths.sh" backend/app/services/x.py backend/tests/services/test_x.py
+    expect small-paths P10 "ok" 0
+
+    for path in backend/app/core/x.py backend/app/main.py backend/app/models/x.py backend/app/__init__.py \
+        backend/app/migrations/x.py backend/app/alembic/x.py backend/tests/conftest.py backend/tests/services/conftest.py; do
+        run "$kit/.claude/scripts/small-paths.sh" "$path"
+        expect small-paths "P11 $path" "foundation: $path" 1
+    done
+
+    for path in backend/app/db/migrations/0001.py backend/app/db/alembic/versions/x.py; do
+        run "$kit/.claude/scripts/small-paths.sh" "$path"
+        expect small-paths "P11 $path" "foundation: $path" 1
+    done
+    run "$kit/.claude/scripts/small-paths.sh" backend/app/services/migrations_helper.py
+    expect small-paths "P18 a file named like a migrations folder" "ok" 0
+
+    path=backend/alembic/versions/x.py
+    run "$kit/.claude/scripts/small-paths.sh" "$path"
+    expect small-paths P12 "outside small allowlist: $path" 1
+    err="$(paths_err "$kit" "$path")"
+    check small-paths "P12 message" "got [$err]" grep -Fq 'small never takes it' <<<"$err"
+
+    path=mobile/src/x.ts
+    run "$kit/.claude/scripts/small-paths.sh" "$path"
+    expect small-paths P13 "outside small allowlist: $path" 1
+    err="$(paths_err "$kit" "$path")"
+    check small-paths "P13 names app_roots" "got [$err]" grep -Fq 'app_roots' <<<"$err"
+    check small-paths "P13 names server_roots" "got [$err]" grep -Fq 'server_roots' <<<"$err"
+
+    run "$kit/.claude/scripts/small-paths.sh" src/features/a/x.ts
+    expect small-paths P14 "ok" 0
+
+    for path in frontend/package.json backend/pyproject.toml; do
+        run "$kit/.claude/scripts/small-paths.sh" "$path"
+        expect small-paths "P15 $path" "outside small allowlist: $path" 1
+    done
+
+    kit_variant "$bad" '.app_roots = "bad"'
+    run "$bad/.claude/scripts/small-paths.sh" src/features/a/x.ts
+    expect small-paths P16 "" 3
+    err="$(paths_err "$bad" src/features/a/x.ts)"
+    check small-paths "P16 reason" "got [$err]" grep -Fq 'project.json' <<<"$err"
+
+    kit_variant "$none"
+    run "$none/.claude/scripts/small-paths.sh" src/features/a/x.ts
+    expect small-paths "P17 empty app_roots, src" "ok" 0
+    run "$none/.claude/scripts/small-paths.sh" frontend/src/x.ts
+    expect small-paths "P17 empty app_roots, frontend" "outside small allowlist: frontend/src/x.ts" 1
+    rm "$none/.claude/project.json"
+    run "$none/.claude/scripts/small-paths.sh" src/features/a/x.ts
+    expect small-paths "P17 no project.json, src" "ok" 0
+    run "$none/.claude/scripts/small-paths.sh" frontend/src/x.ts
+    expect small-paths "P17 no project.json, frontend" "outside small allowlist: frontend/src/x.ts" 1
+}
+
+# lib_call <kit> <function> [<arg>...]: one function of that kit's small-lib.sh.
+lib_call() {
+    # shellcheck disable=SC2016  # expanded by the inner bash
+    run bash -c 'source "$1/.claude/scripts/small-lib.sh"; shift; "$@"' _ "$@"
+}
+
+# L1-L5, Q20-Q22 (small-anywhere): the Python layers, their tests, and their place in the plan.
+group_layers() {
+    local kit="$SCRATCH/kit-layers" flat="$SCRATCH/kit-layers-flat" repo sha plan chain first after path want pair addon_lib
+    kit_variant "$kit" "$ROOTS_JQ"
+    kit_variant "$flat" '.server_roots = ["app"]'
+
+    lib_call "$kit" small_layer backend/app/services/a/x.py
+    expect layers "L1 layer" "backend-services" 0
+    lib_call "$kit" small_test_of backend/app/services/a/x.py
+    expect layers "L1 test" "backend/tests/services/a/test_x.py" 0
+    lib_call "$kit" small_needs_test backend-services
+    expect layers "L1 needs a test" "" 0
+    lib_call "$kit" small_layer backend/tests/services/a/test_x.py
+    expect layers "L1 the test's own layer" "test" 0
+
+    for pair in backend/app/schemas/x.py=backend-schemas backend/app/api/x.py=backend-api backend/app/other.py=backend \
+        backend/app/services.py=backend-services; do
+        lib_call "$kit" small_layer "${pair%%=*}"
+        expect layers "L2 ${pair%%=*}" "${pair#*=}" 0
+    done
+    for path in backend-schemas backend-api backend; do
+        lib_call "$kit" small_needs_test "$path"
+        expect layers "L2 $path needs no test" "" 1
+    done
+
+    lib_call "$kit" small_layer backend/app/services/__init__.py
+    expect layers L3 "backend" 0
+
+    lib_call "$flat" small_test_of app/services/x.py
+    expect layers L4 "tests/services/test_x.py" 0
+
+    addon_lib="$KIT/addons/fastapi/hooks"
+    [[ -d "$addon_lib" ]] || addon_lib="$KIT/.claude/hooks"
+    if [[ -f "$addon_lib/tdd_py_lib.py" ]]; then
+        for pair in "$kit=backend/app/services/a/x.py" "$kit=backend/app/services.py" "$kit=backend/app/api/x.py" \
+            "$flat=app/services/x.py" "$flat=app/services.py"; do
+            path="${pair#*=}"
+            want="$(CLAUDE_PROJECT_DIR="${pair%%=*}" python3 -I -B - "$addon_lib" "$path" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import tdd_py_lib
+
+tdd_py_lib.configure()
+print(tdd_py_lib.test_for_impl(sys.argv[2]))
+PY
+)"
+            check layers "L5 addon answer for $path" "the addon's rule gave nothing" test -n "$want"
+            lib_call "${pair%%=*}" small_test_of "$path"
+            expect layers "L5 $path" "$want" 0
+        done
+    fi
+
+    repo="$(make_fixture)"; cd "$repo" || return
+    sha="$(git rev-parse HEAD)"
+    write_small_spec "$repo" py "main $sha" '- backend/app/services/x.py
+- backend/tests/services/test_x.py
+- backend/app/api/x.py
+- backend/tests/api/test_x.py' '#### backend/tests/services/test_x.py
+- [ ] S1 the service sums the amounts
+
+#### backend/tests/api/test_x.py
+- [ ] A1 the route returns the sum'
+    run "$kit/.claude/scripts/small-plan.sh" small-py
+    plan=docs/work/small-py/plan.md
+    expect layers "Q20 exit" "plan: $plan" 0
+    chain="$(sed -n '/^## Write chain/,/^## Parallel/p' "$plan" 2>/dev/null)"
+    check layers "Q20 service leg" "chain: $chain" grep -Fxq -- '- backend-services: backend/app/services/x.py — RED→GREEN' <<<"$chain"
+    check layers "Q20 api leg" "chain: $chain" grep -Fxq -- '- backend-api: backend/app/api/x.py' <<<"$chain"
+    check layers "Q20 no unmapped, no empty backend line" "chain: $chain" \
+        test -n "$chain" -a -z "$(grep -E '^- (unmapped|backend(-schemas)?):' <<<"$chain")"
+    first="$(sed -n '/^### Test-first/,/^### Test-after/p' "$plan" 2>/dev/null)"
+    after="$(sed -n '/^### Test-after/,/^## /p' "$plan" 2>/dev/null)"
+    check layers "Q21 service cases test-first" "test-first: $first" grep -Fxq -- '- [ ] S1 the service sums the amounts' <<<"$first"
+    check layers "Q21 api cases test-after" "test-after: $after" grep -Fxq -- '- [ ] A1 the route returns the sum' <<<"$after"
+
+    write_small_spec "$repo" front "main $sha" '- src/features/a/a.utils.ts
+- src/features/a/a.utils.test.ts
+- src/features/a/Card.tsx' '#### src/features/a/a.utils.test.ts
+- [ ] U1 total sums the item prices'
+    run "$SCRIPTS/small-plan.sh" small-front
+    expect layers "Q22 exit" "plan: docs/work/small-front/plan.md" 0
+    RUN_OUT="$(cat docs/work/small-front/plan.md)"
+    want='# Plan: Show the front card with its total. (entry: docs/specs/small/front.md · research: inline (dispatch) · design: n/a)
+Pipeline: small
+Token profile: economy
+
+## Skips
+- Interface : SKIP — small lane, no new screen.
+- Plan-critic : SKIP — small lane, the committed spec is the validated contract.
+- Research fan-out : SKIP — done inline at dispatch, its traps are the Vigilance.
+
+## Write chain (sequential)
+- DB: SKIP
+- backend: SKIP
+- types: SKIP
+- schemas: SKIP
+- errors: SKIP
+- gateway: SKIP
+- utils: src/features/a/a.utils.ts — RED→GREEN
+- mapper: SKIP
+- repository: SKIP
+- hooks: SKIP
+- store: SKIP
+- components: src/features/a/Card.tsx
+- forms: SKIP
+- wiring: SKIP
+
+## Parallel lots (inside this track, same tree)
+none — fully sequential
+
+## Track isolation
+- Worktree: `.claude/worktrees/small-front` on `feat/small-front`
+- Shared foundations touched: none
+
+## Files
+| Path | Create/Edit | Role |
+| --- | --- | --- |
+| `src/features/a/a.utils.ts` | Edit | small ticket |
+| `src/features/a/a.utils.test.ts` | Create | small ticket |
+| `src/features/a/Card.tsx` | Create | small ticket |
+
+## Contracts
+`total(items: Item[]): number`
+
+## Test plan (gate — validated by the user before EXECUTE)
+
+### Test-first
+
+#### src/features/a/a.utils.test.ts
+- [ ] U1 total sums the item prices
+
+### Test-after
+
+## Vigilance (carried from research)
+- the total ignores negative items
+
+## Acceptance criteria (carried from the entry artifact)
+- [ ] the card shows the total
+
+## Plan critic
+Plan critic: skipped (small lane)
+- surviving blockers: none
+
+## Gate
+- '"$(date +%F)"' go
+- Contract: as written'
+    expect layers Q22 "$want" 0
+    cd "$KIT" || return
+}
+
 write_small_spec() {
     local repo="$1" name="$2" base="$3" files="$4" blocks="$5"
     mkdir -p "$repo/docs/specs/small"
@@ -426,6 +661,13 @@ group_dispatch() {
     dispatch b src/features/b/hooks.ts src/features/b/hooks.test.tsx; expect dispatch "D15 tsx test" "ok" 0
     dispatch b src/features/b/hooks.ts; expect dispatch "D15 no test" "no test file: src/features/b/hooks.ts" 1
 
+    cd "$KIT" || return
+}
+
+group_dispatch2() {
+    local repo A=(src/features/a/a.utils.ts src/features/a/a.utils.test.ts) B=(src/features/b/b.utils.ts src/features/b/b.utils.test.ts)
+    local C=(src/features/c/c.ts) D=(src/features/d/d.ts)
+
     repo="$(make_fixture)"; cd "$repo" || return
     kit_variant "$SCRATCH/kit-d16" "$SELECTORS_SED"
     run "$SCRATCH/kit-d16/.claude/scripts/small-dispatch-check.sh" b src/features/b/selectors.ts
@@ -634,6 +876,52 @@ group_scope() {
     cd "$KIT" || return
 }
 
+# C10-C15 (small-anywhere): the scope of a ticket whose spec git ignores.
+group_sealed() {
+    local repo wt A=(src/features/a/a.utils.ts src/features/a/a.utils.test.ts) SCOPE=.claude/scripts/small-scope.sh
+    repo="$(make_local_fixture)"
+    fork_sealed "$repo" a "${A[@]}"
+    wt="$repo/.claude/worktrees/small-a"; cd "$wt" || return
+    run "$SCOPE" a
+    expect sealed "C15 copied kit and docs" "ok" 0
+    printf 'export const a = 2;\n' >src/features/a/a.utils.ts
+    printf 'test("a", () => {});\n' >src/features/a/a.utils.test.ts
+    run "$SCOPE" a
+    expect sealed C10 "ok" 0
+    git_q add -A
+    git_q commit -q -m work
+    run "$SCOPE" a
+    expect sealed "C10 committed" "ok" 0
+
+    printf 'export const b = 2;\n' >src/features/b/b.utils.ts
+    run "$SCOPE" a
+    expect sealed C11 "scope drift: src/features/b/b.utils.ts" 1
+    git_q checkout -- src/features/b/b.utils.ts
+
+    printf 'export const b = 3;\n' >"$repo/src/features/b/b.utils.ts"
+    git_q -C "$repo" commit -q -am 'the base moves'
+    git_q rebase -q main
+    run "$SCOPE" a
+    expect sealed C14 "ok" 0
+    git_q -C "$repo" checkout -q -b elsewhere
+    git_q -C "$repo" branch -D main
+    printf 'export const a = 4;\n' >src/features/a/a.utils.ts
+    run "$SCOPE" a
+    check sealed "C14 base branch gone" "its own files were reported, or nothing ran: [$RUN_OUT] rc $RUN_RC" \
+        test "$RUN_RC" -eq 1 -a "$RUN_OUT" == "scope drift: src/features/b/b.utils.ts"
+
+    repo="$(make_local_fixture)"
+    fork_sealed "$repo" a "${A[@]}"
+    wt="$repo/.claude/worktrees/small-a"; cd "$wt" || return
+    printf -- '- src/features/b/b.utils.ts\n' >>docs/specs/small/a.md
+    run "$SCOPE" a
+    expect sealed C12 "spec edited" 1
+    rm docs/specs/small/a.md
+    run "$SCOPE" a
+    expect sealed C13 "spec edited" 1
+    cd "$KIT" || return
+}
+
 group_clear() {
     local hook="$KIT/.claude/hooks/next-feature-on-clear.py" small other slug
     small="$SCRATCH/clear/.claude/worktrees/small-a"
@@ -677,15 +965,52 @@ PY
         grep -Fq 'Next feature (topmost READY): feature x' <<<"$RUN_OUT"
 }
 
-# D23 (kit-drift-fixes D8): a project that ignores .claude/ without tracking its kit is refused before
-# the go, naming /loop:spec (no fork unblocks a small ticket); a tracked kit under the same ignore line is not.
+# make_local_fixture [<config jq>]: a project that ignores its kit and its docs, the kit installed in it.
+make_local_fixture() {
+    local dir
+    dir="$(make_fixture)"
+    printf '.claude/\ndocs/\n' >"$dir/.gitignore"
+    git_q -C "$dir" commit -q -am 'ignore the kit and the docs'
+    kit_variant "$dir" "${1:-.}" board
+    cp "$SCRIPTS/kit-track.py" "$dir/.claude/scripts/"
+    printf '%s' "$dir"
+}
+
+# fork_sealed <repo> <name> <path>...: a ticket forked by that repo's own kit-track.py, its spec outside git,
+# with the test cases of $BLOCKS.
+BLOCKS=""
+fork_sealed() {
+    local repo="$1" name="$2" files="" path draft
+    shift 2
+    for path in "$@"; do files+="- $path"$'\n'; done
+    draft="$(mktemp -d "$SCRATCH/draft.XXXXXX")"
+    write_small_spec "$draft" "$name" "$(git -C "$repo" branch --show-current) $(git -C "$repo" rev-parse HEAD)" "${files%$'\n'}" "$BLOCKS"
+    RUN_OUT="$(cd "$repo" && python3 .claude/scripts/kit-track.py fork "small-$name" --spec "$draft/docs/specs/small/$name.md" 2>&1)"
+    RUN_RC=$?
+}
+
+# D23 (small-anywhere): a project that ignores .claude/ and docs/ dispatches a small ticket, as does a
+# tracked kit under the same ignore line.
 group_kitlocal() {
     local repo B=(src/features/b/b.utils.ts src/features/b/b.utils.test.ts)
-    repo="$(make_fixture)"; cd "$repo" || return
-    printf '.claude/\n' >.gitignore
-    git_q commit -q -am 'ignore the kit'
-    dispatch b "${B[@]}"
-    expect kitlocal D23 "kit-local project: a bare worktree would hold no kit, so /loop:small is not available here; go through /loop:spec" 1
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    run .claude/scripts/small-dispatch-check.sh b "${B[@]}"
+    expect kitlocal D23 "ok" 0
+
+    # Q23: the plan is generated inside the forked worktree, by its own copy of the kit.
+    local wt="$repo/.claude/worktrees/small-a"
+    BLOCKS=$'#### src/features/b/b.utils.test.ts\n- [ ] U1 b is one'
+    fork_sealed "$repo" a "${B[@]}"
+    BLOCKS=""
+    check kitlocal "Q23 fork" "no worktree: $RUN_OUT" test -d "$wt"
+    if [[ -d "$wt" ]]; then
+        cd "$wt" || return
+        run .claude/scripts/small-plan.sh small-a
+        expect kitlocal "Q23 plan" "plan: docs/work/small-a/plan.md" 0
+        check kitlocal "Q23 files" "the plan does not list the spec's Files" \
+            test "$(grep -c '^| `src/features/b/b.utils' docs/work/small-a/plan.md)" -eq 2
+        check kitlocal "Q23 clean" "status: $(git status --porcelain)" test -z "$(git status --porcelain)"
+    fi
 
     repo="$(make_fixture)"; cd "$repo" || return
     mkdir -p .claude/hooks
@@ -697,15 +1022,258 @@ group_kitlocal() {
     expect kitlocal D23.2 "ok" 0
 }
 
-group_paths
-group_plan
-group_dispatch
-group_scope
-group_clear
-group_kitlocal
+# ticket_commit <worktree> <path>: one commit on that path, and the ticket's work folder.
+ticket_commit() {
+    local wt="$1" path="$2" slug="${1##*/}"
+    mkdir -p "$wt/$(dirname "$path")" "$wt/docs/work/$slug"
+    printf 'export const changed = "%s";\n' "$slug" >"$wt/$path"
+    git_q -C "$wt" add -- "$path"
+    git_q -C "$wt" commit -q -m "$slug"
+    printf 'plan of %s\n' "$slug" >"$wt/docs/work/$slug/plan.md"
+}
 
-if [[ "$CASES" -lt 94 ]]; then
-    fail harness floor "only $CASES case(s) ran, expected at least 94"
+LOCAL_DISPATCH=.claude/scripts/small-dispatch-check.sh
+
+# tree_listing <dir>...: every file with its size, git's own folder left out.
+tree_listing() {
+    find "$@" -path '*/.git' -prune -o -type f -printf '%p %s\n' | sort
+}
+
+# D24-D29, D34-D36 (small-anywhere): the dispatch in both layouts.
+group_anywhere() {
+    local repo kit="$SCRATCH/kit-any" bad="$SCRATCH/kit-any-bad" path before after
+    local A=(src/features/a/a.utils.ts src/features/a/a.utils.test.ts) B=(src/features/b/b.utils.ts src/features/b/b.utils.test.ts)
+    kit_variant "$kit" "$ROOTS_JQ" board
+
+    repo="$(make_fixture)"; cd "$repo" || return
+    run "$kit/$LOCAL_DISPATCH" b backend/app/services/x.py
+    expect anywhere "D24 no test" "no test file: backend/app/services/x.py" 1
+    run "$kit/$LOCAL_DISPATCH" b backend/app/services/x.py backend/tests/services/test_x.py
+    expect anywhere "D24 with its test" "ok" 0
+
+    for path in frontend/src/x.ts backend/app/x.py backend/tests/x.py backend/alembic/x.py; do
+        mkdir -p "$(dirname "$path")"
+        printf 'x\n' >"$path"
+        run "$kit/$LOCAL_DISPATCH" b "${B[@]}"
+        expect anywhere "D27 $path" "main tree dirty: $path" 1
+        rm "$path"
+    done
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    fork_sealed "$repo" a "${A[@]}"
+    run "$LOCAL_DISPATCH" b "${B[@]}"
+    expect anywhere "D25 other files" "ok" 0
+    run "$LOCAL_DISPATCH" b "${A[@]}"
+    expect anywhere "D25 D26 same file, just forked" "waits behind small-a: src/features/a/a.utils.ts" 1
+    printf '{ "name": "moved" }\n' >package.json
+    git_q commit -q -am 'the base moves'
+    git_q -C .claude/worktrees/small-a rebase -q main
+    run "$LOCAL_DISPATCH" b "${A[@]}"
+    expect anywhere "D26 rebased before its first commit" "waits behind small-a: src/features/a/a.utils.ts" 1
+    rm .claude/worktrees/small-a/docs/specs/small/a.md
+    run "$LOCAL_DISPATCH" b "${B[@]}"
+    expect anywhere "D25 sealed spec gone" "waits behind small-a: its spec is missing" 1
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    fork_sealed "$repo" a "${A[@]}"
+    printf 'export const a = 9;\n' >src/features/a/a.utils.ts
+    git_q commit -q -am 'the base moves on the ticket file'
+    git_q -C .claude/worktrees/small-a rebase -q main
+    run "$LOCAL_DISPATCH" b "${A[@]}"
+    expect anywhere "D39 rebased on a base that touched its file" "waits behind small-a: src/features/a/a.utils.ts" 1
+    run "$LOCAL_DISPATCH" --status
+    expect anywhere "D39 status of that ticket" $'small-a\tin flight\tnot merged into main' 0
+
+    local undone merged wt=.claude/worktrees/small-a
+    merged=$'small-a\tmerged, to clean\tancestor of main\tpython3 .claude/scripts/kit-track.py close small-a\tgit branch -d feat/small-a'
+
+    for undone in "D41 --soft HEAD~1" "D42 --hard main"; do
+        repo="$(make_local_fixture)"; cd "$repo" || return
+        fork_sealed "$repo" a "${A[@]}"
+        ticket_commit "$repo/$wt" src/features/a/a.utils.ts
+        # shellcheck disable=SC2086  # the two words of the reset
+        git_q -C "$wt" reset ${undone#* }
+        run "$LOCAL_DISPATCH" --status
+        expect anywhere "${undone%% *} commit reset away, status" $'small-a\tin flight\tnot merged into main' 0
+        run "$LOCAL_DISPATCH" b "${A[@]}"
+        expect anywhere "${undone%% *} commit reset away, same file" "waits behind small-a: src/features/a/a.utils.ts" 1
+    done
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    fork_sealed "$repo" a "${A[@]}"
+    ticket_commit "$repo/$wt" src/features/a/a.utils.ts
+    ticket_commit "$repo/$wt" src/features/a/a.utils.test.ts
+    git_q -C "$wt" reset --hard HEAD~1
+    git_q merge -q --ff-only feat/small-a
+    run "$LOCAL_DISPATCH" --status
+    expect anywhere "D43 second commit reset away, first one merged" "$merged" 0
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    fork_sealed "$repo" a "${A[@]}"
+    ticket_commit "$repo/$wt" src/features/a/a.utils.ts
+    printf '{ "name": "moved" }\n' >package.json
+    git_q commit -q -am 'the base moves'
+    git_q -C "$wt" rebase -q main
+    git_q merge -q --ff-only feat/small-a
+    run "$LOCAL_DISPATCH" --status
+    expect anywhere "D44 rebased after its commit, then merged" "$merged" 0
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    printf 'x\n' >README.md
+    run "$LOCAL_DISPATCH" b "${B[@]}"
+    expect anywhere "D28 any other file" "main tree dirty: README.md" 1
+    rm README.md
+    mkdir -p docs/specs/small
+    printf 'Base: main\n' >docs/specs/small/b.md
+    run "$LOCAL_DISPATCH" b "${B[@]}"
+    expect anywhere D29 "exists: propose b-2" 1
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    printf '.claude/\n' >.gitignore
+    write_board "$repo" docs/specs/x.md READY
+    git_q add .gitignore docs
+    git_q commit -q -m 'docs versioned'
+    write_board "$repo" docs/specs/y.md READY
+    run "$LOCAL_DISPATCH" b "${B[@]}"
+    expect anywhere "D28 the board" "ok" 0
+    rm docs/product/backlog.md
+    run "$LOCAL_DISPATCH" b "${B[@]}"
+    expect anywhere "D28 a deleted board" "main tree dirty: docs/product/backlog.md" 1
+
+    repo="$(make_fixture)"; cd "$repo" || return
+    printf '.claude/worktrees/\ndocs/\n' >.gitignore
+    git_q commit -q -am 'ignore the docs'
+    dispatch b "${B[@]}"
+    expect anywhere D34 "docs/ is ignored but the kit is versioned: small has nowhere to keep the ticket's spec; go through /loop:spec" 1
+
+    kit_variant "$bad" '.server_roots = "bad"' board
+    run "$bad/$LOCAL_DISPATCH" b "${B[@]}"
+    expect anywhere D35 "" 3
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    fork_sealed "$repo" a "${A[@]}"
+    before="$(tree_listing "$repo")"
+    run "$LOCAL_DISPATCH" b "${B[@]}"
+    expect anywhere "D36 dispatch" "ok" 0
+    run "$LOCAL_DISPATCH" --status
+    after="$(tree_listing "$repo")"
+    check anywhere "D36 untouched" "$(diff <(echo "$before") <(echo "$after"))" test "$before" == "$after"
+    check anywhere "D36 no bytecode" "a __pycache__ appeared" test -z "$(find "$repo" -name __pycache__)"
+    cd "$KIT" || return
+}
+
+# closing_commands <worktree name>: the commands --status offers for it, one per line, from $RUN_OUT.
+closing_commands() {
+    awk -F '\t' -v n="$1" '$1 == n { for (i = 4; i <= NF; i++) print $i }' <<<"$RUN_OUT"
+}
+
+# D30-D33, D37, D38 (small-anywhere): the four states, and the command each one offers.
+group_status() {
+    local repo wt name status cmd failed t=$'\t'
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    run "$LOCAL_DISPATCH" --status
+    expect status D38 "" 0
+
+    for name in a b c d; do fork_sealed "$repo" "$name" "src/features/$name/x.ts"; done
+    for name in a b d; do ticket_commit "$repo/.claude/worktrees/small-$name" "src/features/$name/x.ts"; done
+    printf 'review FAIL\n' >.claude/worktrees/small-b/docs/work/small-b/ejected
+    wt="$repo/.claude/worktrees/small-c"
+    jq 'del(.files["docs/specs/small/c.md"])' "$wt/.claude/.kit-snapshot" >"$SCRATCH/snap-c" && cp "$SCRATCH/snap-c" "$wt/.claude/.kit-snapshot"
+    rm "$wt/docs/specs/small/c.md"
+    mkdir -p "$wt/docs/work/small-c"
+    printf 'plan of small-c\n' >"$wt/docs/work/small-c/plan.md"
+    git_q merge -q --ff-only feat/small-d
+    run "$LOCAL_DISPATCH" --status
+    expect status D30 "small-a${t}in flight${t}not merged into main
+small-b${t}ejected${t}marker${t}python3 .claude/scripts/kit-track.py close small-b --ejected
+small-c${t}failed dispatch${t}no sealed spec${t}python3 .claude/scripts/kit-track.py close small-c${t}git branch -d feat/small-c
+small-d${t}merged, to clean${t}ancestor of main${t}python3 .claude/scripts/kit-track.py close small-d${t}git branch -d feat/small-d" 0
+
+    status="$RUN_OUT"
+    for name in b c d; do
+        RUN_OUT="$status"
+        failed=""
+        while IFS= read -r cmd; do
+            [[ -n "$cmd" ]] && { bash -c "$cmd" >/dev/null 2>&1 || failed+="[$cmd] "; }
+        done < <(closing_commands "small-$name")
+        check status "D32 small-$name commands" "failed: $failed" test -z "$failed"
+        check status "D32 small-$name removed" "the worktree is still there" test ! -e ".claude/worktrees/small-$name"
+        check status "D32 small-$name documents" "its work folder did not come back" \
+            test "$(cat "docs/work/small-$name/plan.md" 2>/dev/null)" == "plan of small-$name"
+    done
+
+    repo="$(make_fixture)"; cd "$repo" || return
+    for name in a b d; do
+        fork_small "$repo" "$name" "src/features/$name/x.ts"
+        ticket_commit "$repo/.claude/worktrees/small-$name" "src/features/$name/x.ts"
+    done
+    printf 'review FAIL\n' >.claude/worktrees/small-b/docs/work/small-b/ejected
+    git_q -C .claude/worktrees/small-b add docs/work/small-b/ejected
+    git_q -C .claude/worktrees/small-b commit -q -m ejected
+    git_q worktree add -q .claude/worktrees/small-c -b feat/small-c
+    git_q merge -q --ff-only feat/small-d
+    run "$SCRIPTS/small-dispatch-check.sh" --status
+    expect status D31 "small-a${t}in flight${t}not merged into main
+small-b${t}ejected${t}marker${t}git worktree remove .claude/worktrees/small-b
+small-c${t}failed dispatch${t}no spec commit${t}git worktree remove .claude/worktrees/small-c${t}git branch -d feat/small-c
+small-d${t}merged, to clean${t}ancestor of main${t}git worktree remove .claude/worktrees/small-d${t}git branch -d feat/small-d" 0
+
+    gh_shim "$SCRATCH/gh-status" MERGED
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    git_q remote add origin "$repo/.origin-unused"
+    fork_sealed "$repo" a src/features/a/x.ts
+    ticket_commit "$repo/.claude/worktrees/small-a" src/features/a/x.ts
+    PATH="$SCRATCH/gh-status:$PATH" run "$LOCAL_DISPATCH" --status
+    expect status D33 "small-a${t}merged, to clean${t}PR MERGED${t}python3 .claude/scripts/kit-track.py close small-a --merged${t}git branch -d feat/small-a" 0
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    fork_sealed "$repo" a src/features/a/x.ts
+    ticket_commit "$repo/.claude/worktrees/small-a" src/features/a/x.ts
+    git_q checkout -q -b side
+    git_q branch -f main feat/small-a
+    run "$LOCAL_DISPATCH" --status
+    cmd="$(closing_commands small-a | head -n 1)"
+    check status "D37 command" "got [$cmd]" test "$cmd" == "python3 .claude/scripts/kit-track.py close small-a"
+    bash -c "$cmd" >/dev/null 2>&1
+    check status "D37 closed" "the worktree is still there" test -n "$cmd" -a ! -e .claude/worktrees/small-a
+    check status "D37 documents" "its work folder did not come back" test "$(cat docs/work/small-a/plan.md 2>/dev/null)" == "plan of small-a"
+
+    repo="$(make_local_fixture)"; cd "$repo" || return
+    git_q worktree add -q .claude/worktrees/small-m -b feat/small-m
+    mkdir -p .claude/worktrees/small-m/docs/work/small-m
+    printf 'plan of small-m\n' >.claude/worktrees/small-m/docs/work/small-m/plan.md
+    run "$LOCAL_DISPATCH" --status
+    expect status "D40 no snapshot, ignored documents, no command" \
+        "small-m${t}failed dispatch${t}no spec commit; no snapshot: save its ignored documents first" 0
+    cd "$KIT" || return
+}
+
+# With arguments, only the named groups run (`test-small-lane.sh paths scope`), without the floor.
+if [[ $# -gt 0 ]]; then
+    for group in "$@"; do
+        if ! declare -F "group_$group" >/dev/null; then
+            fail harness group "unknown group: $group"
+            continue
+        fi
+        "group_$group"
+    done
+else
+    group_paths
+    group_roots
+    group_layers
+    group_plan
+    group_dispatch
+    group_dispatch2
+    group_scope
+    group_sealed
+    group_clear
+    group_kitlocal
+    group_anywhere
+    group_status
+fi
+
+if [[ $# -eq 0 && "$CASES" -lt 215 ]]; then
+    fail harness floor "only $CASES case(s) ran, expected at least 215"
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

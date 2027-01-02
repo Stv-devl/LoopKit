@@ -84,6 +84,16 @@ options `go` / `no`, never pre-filled. Its text opens with exactly `Kit release 
 each widening the spec or research names, one exact entry per line, then one line saying the go lifts the first V8
 stop once and the pass then continues in `moi`, each later kit write asking one click. Only the user's `go` counts.
 
+**A large context, not supervised.** This gate is the user's last stop before `auto`. When `.claude/.token-context` says
+`restart: yes` and `supervised: no`, the same call carries one more question, header `Contexte`, options
+`continuer` and `/clear puis go`; drop it when the call already holds four questions, and never add it on
+an unknown size, below the threshold or when supervised. The answer counts only with `as written`; an amendment ignores it.
+On `/clear puis go`, in this order: the branch, `kit-attempts.py pass`, the record check (each as above), then
+the handoff on the next phase (`phase: interface`, or `plan` when the interface is skipped), then end the turn with
+those two words to type. A fresh session resumes the pass in `auto` and asks no passed gate again.
+`go` finds the pass by its board line. Without an `IN LOOP` board line, or in a worktree, give the full
+`/loop:orchestrate <handoff>` command in its place. A missing `barrier: true` stays a blocked stop, whatever the answer.
+
 ## Plan gate
 
 `/loop:plan` step 7. **In `auto`**

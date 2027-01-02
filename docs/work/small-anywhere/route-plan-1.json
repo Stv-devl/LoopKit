@@ -1,0 +1,97 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "acceptance criterion 2 says the plan is generated in the kit-local worktree, and no case runs small-plan.sh there",
+      "p1_class": "a",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named case forks with kit-track.py fork --spec, runs the worktree's own small-plan.sh, and expects plan: docs/work/small-<name>/plan.md, exit 0, the spec's Files rows and a clean git status",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "SA5 contradicts the existing cases WT25, WT25.2 and WT25.3, which the plan does not list as amended",
+      "p1_class": "c",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the test plan lists WT25, WT25.2 and WT25.3 as replaced by SA5, and says PK43 and PK43.2 are kept",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Major",
+      "claim": "--status judges merged against the ticket's base, close against the main tree's HEAD, so an offered command can be refused",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "a named case passes: ticket merged into its base, main tree on another branch without that merge, the printed close command removes the worktree and brings docs/work/small-<name>/ back",
+      "hook": null,
+      "leg": "codex",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "the flat Python module, an empty --status and a --spec that is not a regular file have no named case",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "a ticket rebased before its first commit reads as merged",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "claim": "the sealed scope check does not say what happens when the base branch is gone",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "claim": "a migrations folder inside the Python root is accepted",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

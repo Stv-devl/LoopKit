@@ -30,7 +30,9 @@ appelable seule si tu veux reprendre au milieu.
 `/loop:small` prépare une modification bornée, hors fondations, dans son propre
 worktree. Une seule validation approuve la spec; le ticket passe ensuite par le
 plan, l'exécution, la revue et le ship normaux. Les tickets disjoints peuvent
-tourner en parallèle, mais sont intégrés un par un par fusion rapide.
+tourner en parallèle, mais sont intégrés un par un par fusion rapide. Elle accepte
+`src/`, le `src/` de chaque entrée d'`app_roots` et chaque racine serveur Python avec
+ses tests (`.claude/project.json`), que le kit soit versionné ou gardé hors de git.
 
 **FEATURE READY, concrètement** : c'est `docs/product/backlog.md`, ouvert par
 `/loop:product`. **Une ligne par unité de boucle** — une spec fait une ligne, un

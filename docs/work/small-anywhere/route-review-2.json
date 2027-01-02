@@ -1,0 +1,58 @@
+{
+  "mode": "review",
+  "round": 2,
+  "findings": [
+    {
+      "id": "N1",
+      "severity": "Major",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/scripts/small-lib.sh",
+      "line": 215,
+      "problem": "small_has_work accepts any commit line of the reflog, even one a later reset took off the branch, so a ticket whose commits were undone reads merged",
+      "scenario": "fork small-a, commit on its file, git reset --soft HEAD~1: --status prints `merged, to clean` with a close command, and the dispatch of another ticket on that file answers ok; same after git reset --hard main",
+      "regression": true,
+      "status": "new",
+      "closure": "two new cases, a sealed ticket committed then reset with --soft HEAD~1 and one reset with --hard onto its base: --status prints `in flight` with no command and the same-file dispatch prints `waits behind small-a`; D30, D33, D37 and D39 stay green"
+    },
+    {
+      "id": "N2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/scripts/small-lib.sh",
+      "line": 214,
+      "problem": "a really merged ticket stays in flight when its reflog has no commit line, and nothing says the merge could not be proved",
+      "scenario": "no remote, core.logAllRefUpdates false before the fork or an expired reflog, fast-forward merge: no closing command is offered",
+      "regression": true,
+      "status": "new",
+      "closure": ""
+    },
+    {
+      "id": "N4",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-small-lane.sh",
+      "line": 1207,
+      "problem": "D40 covers an ignored work file only, not an ignored spec alone",
+      "scenario": "removing the spec path from the ignored-documents check leaves the suite green",
+      "regression": false,
+      "status": "new",
+      "closure": ""
+    },
+    {
+      "id": "N5",
+      "severity": "Minor",
+      "dimension": "security",
+      "class": "data-integrity",
+      "path": ".claude/scripts/small-dispatch-check.sh",
+      "line": 30,
+      "problem": "with a versioned kit and only docs/work/ ignored, a merged ticket is still offered a bare git worktree remove that deletes its ignored plan",
+      "scenario": "versioned kit, .gitignore holds docs/work/ but not docs/specs/: the dispatch accepts, and the printed clean-up loses docs/work/small-<name>/",
+      "regression": false,
+      "status": "new",
+      "closure": ""
+    }
+  ]
+}

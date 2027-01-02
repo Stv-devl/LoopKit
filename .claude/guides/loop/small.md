@@ -11,7 +11,7 @@ honouring `review_status`: `fixes-done`, or a fix batch already landed, re-runs
 only stages 1-2 once on the fixed findings, never a fresh judgment pass and never
 a second fix batch (S7); `ship` → Phase 6). The branch skips Phase 0 steps 3-4, the board (small tickets are
 off-board), Phase 0.5 (the session already runs in its worktree) and Phases 1, 2
-and 3 (the committed spec is the validated contract); it replaces Phase 5 with the
+and 3 (the spec, committed or sealed by its hash, is the validated contract); it replaces Phase 5 with the
 review below. Run `.claude/scripts/small-plan.sh small-<name>` only when
 `docs/work/small-<name>/plan.md` is absent, then execute that plan unchanged
 (Phase 4). Run `kit-attempts.py` by path, without `--board/--unit`: exit 3
@@ -29,11 +29,14 @@ and ejects with `review FAIL: <finding>`. Before ship's commit run
 Ejection triggers: a frozen test-first case that needs correcting, a path outside
 `Files` needed, a size exemption needed, a judged S2 trigger, review `FAIL`, a
 `small-scope.sh` refusal before the commit, a gate failed 3 times. Ejection
-commits `docs/work/small-<name>/ejected` with the one-line reason, stops, and
+commits the work in progress on the branch, then writes `docs/work/small-<name>/ejected` with
+the one-line reason, committed too unless git ignores it, stops, and
 prints the reason, then `re-enter: /loop:spec` in the main tree (the small spec's
-Objective, Files and Done when as the description), then only
-`git worktree remove .claude/worktrees/small-<name>` (the branch stays as a
-reference, never continued).
+Objective, Files and Done when as the description), then only the removal, to run from
+the main tree: `git worktree remove .claude/worktrees/small-<name>` with a versioned kit,
+`python3 .claude/scripts/kit-track.py close small-<name> --ejected` when the worktree holds
+`.claude/.kit-snapshot` (a bare removal would delete its documents). The branch stays as a
+reference, never continued.
 
 Phase 5 of `/loop:orchestrate`: (Small: replaced by the review of Phase 0 step 1.)
 
@@ -52,8 +55,10 @@ main-tree loop is active; otherwise print `main tree on <x>, not <base>: merge l
 Then merge with `git -C <main-tree> merge --ff-only feat/small-<name>`. The
 `<main-tree>` is the first worktree from `git worktree list --porcelain`; the
 merge asks through `enforce-git-workflow.sh` on main/master, through the default
-permission prompt otherwise. In item 3 of `4bis-local` print, but do not run here,
-`git worktree remove .claude/worktrees/small-<name>` and `git branch -d feat/small-<name>`.
+permission prompt otherwise. In item 3 of `4bis-local` print, but do not run here, the cleanup:
+with a versioned kit, `git worktree remove .claude/worktrees/small-<name>` and `git branch -d feat/small-<name>`;
+on a kit-local ticket (the worktree holds `.claude/.kit-snapshot`), `python3 .claude/scripts/kit-track.py close small-<name>`
+(`--merged` added once its PR reads `MERGED`), then the same `git branch -d`, both from the main tree's base branch.
 
 Step 5 has no board line to move. Step 6 and the closing line print that cleanup,
 then `/loop:small --status` to run in the main session, then `close this terminal`.

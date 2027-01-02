@@ -2647,22 +2647,39 @@ pk "PK69 [workflows stash ask]" has "$RC_WORKFLOWS" 'des changements suivis'
 pk "PK69 [PK50 needle kept]" has "$TEST_WRITER" 'import a frozen test case needs'
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'PK61-PK69: failing, see above' >&2; exit 1; }
 
-# PK70, WT25, CW7, HF4 (kit-drift-fixes D6, D8, D10, D11): the prompts say what the hooks accept.
+# PK70, CW7, HF4 (kit-drift-fixes D6, D10, D11), SA1-SA6: the prompts say what the hooks accept.
 pk_dsr='Bash(python3 -I .claude/hooks/project_config.py detect-server-roots .)'
 pk PK70 jq -e --arg a "$pk_dsr" '.permissions.allow | index($a) != null' "$SETTINGS"
 pk PK70.2 lacks "$SETTINGS" 'project_config.py detect-server-roots *'
 pk PK70.3 has "$ROOT/install.sh" "\"$pk_dsr\""
-pk_sm4="$(section "$SMALL" '4. Draft the small spec' '5. Ask exactly one' || true)"
-pk WT25 has_in "$pk_sm4" '`/loop:small` is not available there: go through `/loop:spec`'
-pk WT25.2 in_order "$(cat "$SMALL")" 'is not available there' 'AskUserQuestion'
-pk WT25.3 lacks "$SMALL" 'kit-track.py fork'
+# SA1-SA4 (small-anywhere): the Contract gate offers a fresh session in `auto`, and only there.
+sa_gate="$(section "$G_AUTO" '## Contract gate' '## Plan gate' | pr_flat || true)"
+for n in '`restart: yes` and `supervised: no`' 'header `Contexte`' '`continuer` and `/clear puis go`' \
+    'already holds four questions' 'an unknown size'; do pk "SA1 [$n]" has_in "$sa_gate" "$n"; done
+pk SA2 in_order "$sa_gate" 'On `/clear puis go`, in this order' 'the branch' '`kit-attempts.py pass`' 'the record check' 'the handoff on the next phase' 'end the turn'
+pk SA3 in_order "$sa_gate" 'On `/clear puis go`' 'Without an `IN LOOP` board line' '`/loop:orchestrate <handoff>`'
+pk SA4 has_in "$(section "$ORCHESTRATE" '## Phase boundaries' '## Gate attempt ceiling' | pr_flat || true)" \
+    'Not supervised, `auto`: never request, never stop.** One exception: the Contract gate'
+# SA5-SA6 (small-anywhere): a kit-local project forks and closes its small tickets with kit-track.py.
+sa_small="$(pr_flat <"$SMALL")"
+pk SA5 has_in "$sa_small" 'python3 .claude/scripts/kit-track.py fork small-<name> --spec <file>'
+pk SA5.2 has_in "$sa_small" '.claude/scripts/small-dispatch-check.sh --status'
+pk SA5.3 lacks "$SMALL" 'is not available there'
+pk SA5.4 in_order "$sa_small" 'Versioned kit' 'git worktree add .claude/worktrees/small-<name>' 'Kit-local project' 'kit-track.py fork'
+sa_guide="$(pr_flat <"$G_SMALL")"
+pk SA6 has_in "$sa_guide" 'python3 .claude/scripts/kit-track.py close small-<name> --ejected'
+pk SA6.2 in_order "$(last_section "$G_SMALL" '## Ship' | pr_flat || true)" 'versioned kit' \
+    'git worktree remove .claude/worktrees/small-<name>' 'kit-local' 'kit-track.py close small-<name>'
+sa_local="$(section "$WORKTREES" '## Kit-local projects' '- **Who writes what in a track.**' | pr_flat || true)"
+pk SA6.3 has_in "$sa_local" 'kit-track.py fork small-<name> --spec <file>'
+pk SA6.4 has_in "$sa_local" 'kit-track.py close small-<name>'
 pk CW7 has "$GITHUB_AGENT" 'git -C <absolute tree>'
 pk CW7.2 lacks "$GITHUB_AGENT" 'which the hook cannot place'
 pk CW7.3 has "$GITHUB_AGENT" 'read-only git and `git fetch`'
 pk_hf_tpl="$(section "$ROOT/.claude/commands/handoff/codex.md" '## In progress' '## Remaining' || true)"
 pk HF4 has_in "$pk_hf_tpl" '- Next:'
 pk HF4.2 has "$REVIEW" 'on the `## In progress` `Next:` line'
-[[ "$PK_FAIL" -eq 0 ]] || { echo 'PK70, WT25, CW7, HF4: failing, see above' >&2; exit 1; }
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'PK70, CW7, HF4, SA1-SA6: failing, see above' >&2; exit 1; }
 
 # PK71 (plan-control-view): the user's 3-minute view — plan in moi, spec in auto, small spec, PR link.
 view_of() { awk '/^## Pour toi \(lecture 3 min\)/ { on = 1; next } on && /^## / { exit } on' <<<"$1"; }

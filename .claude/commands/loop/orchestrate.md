@@ -92,7 +92,8 @@ review passed. At each one, first make the handoff name the **next** phase (`pha
 - **Not supervised, `moi`**, `restart: yes`: the plan gate and the interface gate carry one more
   question, header `Contexte` (`/loop:plan` step 7, `/loop:interface` step 5). No question is
   added where the user is not already asked something.
-- **Not supervised, `auto`: never request, never stop.**
+- **Not supervised, `auto`: never request, never stop.** One exception: the Contract gate, where the user
+  is still asked, carries the same `Contexte` question (`.claude/guides/loop/auto.md`, "Contract gate").
 
 After the Contract gate, the branch switch and the record check come first, then the request:
 the fresh session must find the branch and the record that hold `auto`. These restarts do not
