@@ -39,6 +39,8 @@ if [[ "$mode" == "check" && ! -f "$plan" ]]; then
     exit 2
 fi
 
+small_roots_load
+small_tdd_load
 base_sha="$(small_spec_base "$spec" | awk '{ print $2 }')"
 rows=""
 while IFS= read -r path; do
@@ -50,8 +52,8 @@ while IFS= read -r path; do
     rows+="$path"$'\t'"$(small_layer "$path")"$'\t'"$status"$'\n'
 done < <(small_spec_files "$spec")
 
-small_tdd_load
-SMALL_ROWS="$rows" SMALL_RED_GREEN="$CWK_TDD_LAYERS" SMALL_TEST_RE="$CWK_TDD_TEST_RE" SMALL_DATE="$(date +%F)" \
+SMALL_ROWS="$rows" SMALL_RED_GREEN="$CWK_TDD_LAYERS" SMALL_TEST_RE="$CWK_TDD_TEST_RE" SMALL_ROOTS="$SMALL_ROOTS" \
+    SMALL_DATE="$(date +%F)" \
     python3 -I - "$mode" "$spec" "$plan" "$slug" <<'PY'
 import os
 import re
@@ -59,14 +61,21 @@ import sys
 from pathlib import Path
 
 mode, spec_path, plan_path, slug = sys.argv[1:5]
-test_first_re = re.compile(os.environ["SMALL_TEST_RE"])
+TEST_FIRST = [os.environ["SMALL_TEST_RE"]]
+for record in os.environ["SMALL_ROOTS"].splitlines():
+    kind, *fields = record.split("\t")
+    if kind == "python" and fields[2]:
+        tests, dirs = re.escape(fields[1]), "|".join(re.escape(d) for d in fields[2].split(","))
+        TEST_FIRST.append(rf"^{tests}/(?:(?:{dirs})/(?:.*/)?test_[^/]*|test_(?:{dirs}))\.py$")
+test_first_re = re.compile("|".join(TEST_FIRST))
 rows = [line.split("\t") for line in os.environ["SMALL_ROWS"].splitlines() if line]
 CASE_RE = re.compile(r"^- \[ \] ")
 ID_RE = re.compile(r"^- \[ \] ([A-Z][0-9]+) ")
-CHAIN = ["DB", "backend", "types", "schemas", "errors", "gateway", "utils", "mapper",
+BACKEND = ["backend-schemas", "backend-services", "backend-api", "backend"]
+CHAIN = ["DB", *BACKEND, "types", "schemas", "errors", "gateway", "utils", "mapper",
          "repository", "hooks", "store", "components", "forms", "wiring"]
 LAYER_WORDS = ["repository" if word == "services" else word for word in os.environ["SMALL_RED_GREEN"].split("|")]
-RED_GREEN = set(LAYER_WORDS)
+RED_GREEN = {*LAYER_WORDS, "backend-services"}
 CHAIN[CHAIN.index("hooks"):CHAIN.index("hooks")] = [word for word in dict.fromkeys(LAYER_WORDS) if word not in CHAIN]
 
 
@@ -128,10 +137,12 @@ def render() -> str:
            "- Plan-critic : SKIP — small lane, the committed spec is the validated contract.",
            "- Research fan-out : SKIP — done inline at dispatch, its traps are the Vigilance.", "",
            "## Write chain (sequential)"]
+    no_backend = not any(kind in BACKEND for _, kind, _ in rows)
     for layer in CHAIN:
         paths = [path for path, kind, _ in rows if kind == layer]
         if not paths:
-            out.append(f"- {layer}: SKIP")
+            if layer not in BACKEND or (layer == "backend" and no_backend):
+                out.append(f"- {layer}: SKIP")
             continue
         suffix = " — RED→GREEN" if layer in RED_GREEN else ""
         out.append(f"- {layer}: {', '.join(paths)}{suffix}")

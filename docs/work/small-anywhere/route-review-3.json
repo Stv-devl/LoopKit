@@ -1,0 +1,45 @@
+{
+  "mode": "review",
+  "round": 3,
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/scripts/small-lib.sh",
+      "line": 220,
+      "problem": "a really merged ticket stays in flight when its last commit was reset away and it was rebased, in either order: the surviving commit's sha is rewritten and a reset is in the reflog",
+      "scenario": "no remote: commit A, commit B, reset --hard HEAD~1, rebase on a moved base, fast-forward merge: no closing command, though kit-track.py close works by hand",
+      "regression": true,
+      "status": "new",
+      "closure": ""
+    },
+    {
+      "id": "R2",
+      "severity": "Minor",
+      "dimension": "correctness",
+      "class": "correctness",
+      "path": ".claude/scripts/small-lib.sh",
+      "line": 218,
+      "problem": "work removed by something other than a reset still reads merged, and the function's comment does not say so",
+      "scenario": "commit A, then git rebase --onto main HEAD, or git update-ref onto the base: --status offers close and git branch -d",
+      "regression": false,
+      "status": "new",
+      "closure": ""
+    },
+    {
+      "id": "R3",
+      "severity": "Minor",
+      "dimension": "tests",
+      "class": "test-quality",
+      "path": ".claude/hooks/test-small-lane.sh",
+      "line": 1090,
+      "problem": "the `branch: Reset` arm of small_has_work has no case",
+      "scenario": "remove that pattern and every case stays green, while git checkout -B feat/small-a main reads merged again",
+      "regression": false,
+      "status": "new",
+      "closure": ""
+    }
+  ]
+}

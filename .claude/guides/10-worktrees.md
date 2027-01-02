@@ -150,9 +150,11 @@ git branch -d feat/<slug>
   keeps them there. `attempts.json` is versioned and travels with the branch.
 - **Small tickets fork on their own terms.** A `/loop:small` small-ticket
   worktree forks even when it is the only track and with a main tree dirty
-  outside `src/`: condition 1 and the cost step are waived, and condition 4 is
-  narrowed to `small-dispatch-check.sh`'s first check (on a branch, `src/` and the
-  ticket's `Files` clean). The board, the brief and new specs stay uncommitted in
+  outside the source roots (`src/`, the `app_roots` and `server_roots` of `project.json`,
+  the Python tests): condition 1 and the cost step are waived, and condition 4 is
+  narrowed to `small-dispatch-check.sh`'s first check (on a branch, those roots and the
+  ticket's `Files` clean). A kit-local project keeps the whole condition: everything
+  clean but the board, as `kit-track.py fork` requires. The board, the brief and new specs stay uncommitted in
   the main tree on purpose, and the fork starts from `HEAD`, not the working tree.
   The dispatch announces the install, and the user copies the env file per
   ticket: `.worktreeinclude` does not apply to `git worktree add`. An unmerged
@@ -184,7 +186,7 @@ from the main tree's root:
 
 ```bash
 python3 .claude/scripts/kit-track.py fork <slug>            # worktree + branch + kit copy
-python3 .claude/scripts/kit-track.py close <slug> [--merged] # docs back, drift report, remove
+python3 .claude/scripts/kit-track.py close <slug> [--merged | --ejected] # docs back, drift report, remove
 ```
 
 - **`fork`** creates `.claude/worktrees/<slug>` on `feat/<slug>` from the current
@@ -193,6 +195,13 @@ python3 .claude/scripts/kit-track.py close <slug> [--merged] # docs back, drift 
   `docs/` folders. It never copies an env file, a key or a credential, and refuses a
   symlink. It writes `.claude/.kit-snapshot` (a hash per copied file) and prints the
   hand-over, this project's `local-kit-env` lines included.
+- **A small ticket** uses the same two commands. `kit-track.py fork small-<name> --spec <file>`
+  takes the draft spec, writes it in the worktree only, and seals it: its hash joins the
+  snapshot, so an edit after the go is seen without a commit. Where `docs/` is versioned it
+  is not sealed, and the output says to commit it first. `kit-track.py close small-<name>`
+  brings the spec and `docs/work/small-<name>/` back; an ejected ticket closes with
+  `--ejected`, which needs its marker and keeps the branch. Never a bare
+  `git worktree remove` there. `/loop:small --status` gives the exact command.
 - **The track's session is the worktree's own**:
   `cd .claude/worktrees/<slug> && ./workflow.sh "/loop:orchestrate <entry>"`, so hooks,
   markers and the loop record resolve in the worktree. The main tree's session never

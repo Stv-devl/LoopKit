@@ -425,6 +425,22 @@ def records(config):
     return out
 
 
+def source_roots(config):
+    """The source roots of `config`, one tab-separated record each: `front <dir>` for the repo's own
+    `src` then each app root's, `python <root> <tests root> <test-first dirs>` for a server root named
+    like the FastAPI module, `server <root>` for any other."""
+    fastapi = config.fastapi
+    out = ["front\tsrc", *(f"front\t{root}/src" for root in config.app_roots)]
+    for root in config.server_roots:
+        parent, _, name = root.rpartition("/")
+        if name != fastapi["module_root"]:
+            out.append(f"server\t{root}")
+            continue
+        tests = f"{parent}/{fastapi['tests_root']}" if parent else fastapi["tests_root"]
+        out.append(f"python\t{root}\t{tests}\t{','.join(fastapi['test_first_dirs'])}")
+    return out
+
+
 def framed(lines, end):
     """`#status=0`, the records, `#end=<count>`, each followed by `end`."""
     return "".join(line + end for line in ["#status=0", *lines, f"#end={len(lines)}"])
@@ -801,8 +817,8 @@ def main(argv):
     if argv[1:] == ["defaults", "--shell"]:
         sys.stdout.write(framed(records(_parse("/", "defaults", json.loads(serialise(DEFAULTS)))), "\n"))
         return 0
-    if len(argv) != 3 or argv[1] not in ("roots", "check"):
-        print("usage: project_config.py roots|check|shell|migrate|detect-server-roots <project dir>"
+    if len(argv) != 3 or argv[1] not in ("roots", "check", "source-roots"):
+        print("usage: project_config.py roots|source-roots|check|shell|migrate|detect-server-roots <project dir>"
               " | wire <project dir> supabase|fastapi | defaults [--shell]", file=sys.stderr)
         return 2
     try:
@@ -812,6 +828,8 @@ def main(argv):
         return 3
     if argv[1] == "roots":
         sys.stdout.write("".join(f"{root}\n" for root in config.app_roots))
+    if argv[1] == "source-roots":
+        sys.stdout.write("".join(f"{record}\n" for record in source_roots(config)))
     return 0
 
 

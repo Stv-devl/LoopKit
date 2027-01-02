@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Dispatch preconditions of a small ticket (docs/specs/small-lane.md, S4), from any
-# worktree of the repo. Read-only. Prints `ok` and exits 0, or one refusal line and exits 1.
+# worktree of the repo. Read-only. Prints `ok` and exits 0, or one refusal line and exits 1; exits 3
+# when the configuration cannot be read.
 # Usage: small-dispatch-check.sh <name> <repo-relative path>...
+#        small-dispatch-check.sh --status   one tab-separated line per small worktree: its name, its
+#                                           state, the fact that decides it, then each closing command
 
 set -euo pipefail
 
@@ -10,9 +13,48 @@ SMALL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SMALL_DIR/small-lib.sh"
 
 MAX_TRACKS=3
+BOARD=docs/product/backlog.md
+
+# One line per small worktree. A ticket that holds a snapshot is closed by kit-track.py, which brings
+# its ignored documents back; a bare `git worktree remove` would delete them, so on a kit-local
+# project a ticket that holds such documents and no snapshot is offered no command.
+print_status() {
+    local dir track state source branch remove kit_local=0
+    ! small_kit_local || kit_local=1
+    for dir in .claude/worktrees/small-*/; do
+        [[ -d "$dir" ]] || continue
+        dir="${dir%/}"
+        track="${dir##*/}"
+        branch="feat/$track"
+        IFS=$'\t' read -r state source < <(small_state "${track#small-}")
+        if [[ "$kit_local" -eq 1 && ! -f "$dir/$SMALL_SNAPSHOT" ]] \
+            && [[ -n "$(git -C "$dir" ls-files --others --ignored --exclude-standard -- \
+                "$(small_spec_file "${track#small-}")" "docs/work/$track")" ]]; then
+            printf '%s\t%s\t%s; no snapshot: save its ignored documents first\n' "$track" "$state" "$source"
+            continue
+        fi
+        remove="git worktree remove $dir"
+        if [[ -f "$dir/$SMALL_SNAPSHOT" ]]; then
+            remove="python3 .claude/scripts/kit-track.py close $track"
+            [[ "$state" != ejected ]] || remove+=" --ejected"
+            [[ "$source" != "PR MERGED" ]] || remove+=" --merged"
+        fi
+        case "$state" in
+            "in flight") printf '%s\t%s\t%s\n' "$track" "$state" "$source" ;;
+            ejected) printf '%s\t%s\t%s\t%s\n' "$track" "$state" "$source" "$remove" ;;
+            *) printf '%s\t%s\t%s\t%s\tgit branch -d %s\n' "$track" "$state" "$source" "$remove" "$branch" ;;
+        esac
+    done
+}
+
+if [[ $# -eq 1 && "$1" == --status ]]; then
+    cd "$(small_main_tree)"
+    print_status
+    exit 0
+fi
 
 if [[ $# -lt 2 ]]; then
-    echo "usage: small-dispatch-check.sh <name> <path>..." >&2
+    echo "usage: small-dispatch-check.sh <name> <path>... | --status" >&2
     exit 2
 fi
 name="$1"
@@ -28,19 +70,22 @@ refuse() {
     exit 1
 }
 
+small_roots_load
 main_tree="$(small_main_tree)"
 cd "$main_tree"
 
-# A kit-local project (it ignores .claude/ and tracks no kit) cannot take the bare `git worktree add`:
-# refused here, before the go. kit-track.py forks such a project, but nothing below can use that fork.
-if git check-ignore -q .claude/hooks/probe 2>/dev/null \
-    && [[ -z "$(git ls-tree -r --name-only HEAD -- .claude/hooks 2>/dev/null)" ]]; then
-    refuse "kit-local project: a bare worktree would hold no kit, so /loop:small is not available here; go through /loop:spec"
+# A kit-local project is forked by kit-track.py, which seals a spec git ignores. A versioned kit is
+# forked by git alone: there, a spec git ignores would never reach the branch.
+kit_local=0
+if small_kit_local; then
+    kit_local=1
+elif git check-ignore -q "$(small_spec_file probe)" 2>/dev/null; then
+    refuse "docs/ is ignored but the kit is versioned: small has nowhere to keep the ticket's spec; go through /loop:spec"
 fi
 
 in_loop_slugs() {
-    [[ -f docs/product/backlog.md ]] || return 0
-    python3 -I -B - "$SMALL_DIR/../hooks/next-feature-on-clear.py" docs/product/backlog.md "$branch" <<'PY'
+    [[ -f "$BOARD" ]] || return 0
+    python3 -I -B - "$SMALL_DIR/../hooks/next-feature-on-clear.py" "$BOARD" "$branch" <<'PY'
 import importlib.util
 import sys
 from pathlib import Path
@@ -59,13 +104,18 @@ for row in board.board_rows(Path(sys.argv[2])):
 PY
 }
 
-# merged_on_github <branch>: with a remote, the branch's PR reads MERGED (a squash or rebase leaves
-# the branch no ancestor of its base, so ancestry alone never sees it).
-merged_on_github() {
-    local state
-    git remote get-url origin >/dev/null 2>&1 || return 1
-    state="$("$SMALL_DIR/loop-pr-state.sh" "$1" 2>/dev/null)" || return 1
-    [[ "$state" == closable || "$state" == stacked:* ]]
+# The pathspecs whose changes refuse the dispatch: every source root, or on a kit-local project the whole
+# tree but the board, as `kit-track.py fork` does.
+watched_paths() {
+    local kind root tests
+    if [[ "$kit_local" -eq 1 ]]; then
+        printf '%s\n' . ":(exclude)$BOARD"
+        return
+    fi
+    while IFS=$'\t' read -r kind root tests _; do
+        printf '%s/\n' "$root"
+        [[ "$kind" != python ]] || printf '%s/\n' "$tests"
+    done <<<"$SMALL_ROOTS"
 }
 
 plan_files() {
@@ -95,8 +145,12 @@ plan_files() {
 branch="$(git branch --show-current)"
 [[ -n "$branch" ]] || refuse "main tree detached"
 dirty=""
-IFS= read -r -d '' dirty < <(git status --porcelain -z --untracked-files=all -- src/) || true
+mapfile -t watched < <(watched_paths)
+IFS= read -r -d '' dirty < <(git status --porcelain -z --untracked-files=all -- "${watched[@]}") || true
 [[ -z "$dirty" ]] || refuse "main tree dirty: ${dirty:3}"
+if [[ "$kit_local" -eq 1 && "$(git status --porcelain -- "$BOARD" | cut -c1-2)" == *D* ]]; then
+    refuse "main tree dirty: $BOARD"
+fi
 for path in "${files[@]}"; do
     [[ -z "$(git status --porcelain -- "$path")" ]] || refuse "main tree dirty: $path"
 done
@@ -108,7 +162,8 @@ done <<<"$board_slugs"
 
 if git show-ref --verify --quiet "refs/heads/feat/small-$name" \
     || [[ -e ".claude/worktrees/small-$name" ]] \
-    || git cat-file -e "HEAD:$(small_spec_file "$name")" 2>/dev/null; then
+    || git cat-file -e "HEAD:$(small_spec_file "$name")" 2>/dev/null \
+    || { [[ -e "$(small_spec_file "$name")" ]] && git check-ignore -q "$(small_spec_file "$name")"; }; then
     refuse "exists: propose $name-2"
 fi
 
@@ -121,27 +176,18 @@ for dir in .claude/worktrees/*/; do
     if [[ "$track" == small-* ]]; then
         ticket="${track#small-}"
         spec="$(small_spec_file "$ticket")"
-        ref="refs/heads/feat/small-$ticket"
-        spec_commit=""
-        if git show-ref --verify --quiet "$ref"; then
-            spec_commit="$(git log --diff-filter=A --format=%H -n1 "$ref" -- "$spec")"
-        fi
-        if [[ -z "$spec_commit" ]]; then
-            flight_names+=("$track")
-            flight_files+=("!no spec commit (failed dispatch)")
-            continue
-        fi
-        base="$(git show "$ref:$spec" | small_spec_base - | awk '{ print $1 }')"
-        target="refs/heads/$base"
-        git show-ref --verify --quiet "$target" || target="refs/heads/$branch"
-        if [[ -n "$base" ]] && git merge-base --is-ancestor "$ref" "$target" 2>/dev/null; then
-            continue
-        fi
-        if merged_on_github "feat/small-$ticket"; then
-            continue
-        fi
+        IFS=$'\t' read -r state source < <(small_state "$ticket")
+        [[ "$state" != "merged, to clean" ]] || continue
         flight_names+=("$track")
-        flight_files+=("$(git show "$ref:$spec" | small_spec_files -)")
+        if [[ "$state" == "failed dispatch" ]]; then
+            flight_files+=("!$source (failed dispatch)")
+        elif [[ -z "$(small_sealed "$dir" "$ticket")" ]]; then
+            flight_files+=("$(git show "refs/heads/feat/small-$ticket:$spec" | small_spec_files -)")
+        elif [[ -f "$dir/$spec" ]]; then
+            flight_files+=("$(small_spec_files "$dir/$spec")")
+        else
+            flight_files+=("!its spec is missing")
+        fi
     else
         plan="$dir/docs/work/$track/plan.md"
         flight_names+=("$track")

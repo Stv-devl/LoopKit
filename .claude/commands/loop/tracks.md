@@ -235,8 +235,9 @@ rebase, gates re-run in the worktree, go-ahead, merge, remove, then the next.
   Phase 0.5 commits its own spec in the track). A story missing from the base always stops the fork
   here (step 4). Report anything else as a precondition
   failure, do not stash it away yourself. The small-ticket dirty-tree exception: `/loop:small`
-  forks with a main tree dirty outside `src/` (`small-dispatch-check.sh` checks
-  `src/` and the ticket's `Files` only, `10-worktrees.md`). Step 1 counts
+  forks with a main tree dirty outside the source roots (`small-dispatch-check.sh` checks
+  those roots and the ticket's `Files` only; on a kit-local project, everything but the board;
+  `10-worktrees.md`). Step 1 counts
   unmerged `small-*` worktrees as tracks in flight.
 - Never drive more than one track from this session.
 - This command **reads and prepares**. It does not run a loop pass and does not

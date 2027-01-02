@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""kit-track: fork or close a loop track when the project git-ignores the kit.
+"""kit-track: fork or close a loop track, or a small ticket, when the project git-ignores the kit.
 
     python3 .claude/scripts/kit-track.py fork <slug>
-    python3 .claude/scripts/kit-track.py close <slug> [--merged]
+    python3 .claude/scripts/kit-track.py fork small-<name> --spec <file>
+    python3 .claude/scripts/kit-track.py close <slug> [--merged | --ejected]
 
+A small ticket's spec is written into its worktree and, when git ignores it there, sealed: its
+sha256 joins the snapshot. `--ejected` closes an unmerged small ticket that holds its marker.
 Run from the main tree's root. Exit 0 done, 2 refused (stderr `kit-track: <reason>`).
 A fork refusal creates nothing, or rolls back the worktree and branch it had created; a close
 refusal before the copy-back writes nothing, and one during it names the copies that landed.
@@ -25,6 +28,8 @@ from pathlib import Path
 from typing import NoReturn
 
 SLUG_RE = re.compile(r"[a-z0-9][a-z0-9.-]*")
+SMALL_RE = re.compile(r"small-(?P<name>[a-z0-9][a-z0-9-]*)")
+BASE_RE = re.compile(r"^Base: (.*)$", re.M)
 STORY_RE = re.compile(r"(?P<feature>.+)-(?P<story>[0-9]+\.[0-9]+)")
 SNAPSHOT = ".claude/.kit-snapshot"
 OVERLAY = ".claude/overlays/guides/10-worktrees.md"
@@ -222,8 +227,34 @@ def story_file(slug: str) -> list[str]:
     return [f"docs/stories/{story.group('feature')}/{story.group('story')}.md"] if story else []
 
 
-def fork(slug: str) -> None:
+def small_spec(slug: str) -> str | None:
+    """The spec path of a small ticket's slug, None for a loop slug."""
+    small = SMALL_RE.fullmatch(slug)
+    return f"docs/specs/small/{small.group('name')}.md" if small else None
+
+
+def read_spec(source: str, base: str) -> bytes:
+    """The draft spec's bytes, refused unless it is a regular file whose `Base:` line is `base`."""
+    path = Path(source)
+    if path.is_symlink() or not path.is_file():
+        raise Refused(f"--spec {source} is not a regular file")
+    try:
+        data = path.read_bytes()
+        found = BASE_RE.search(data.decode("utf-8"))
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused(f"cannot read --spec {source}: {error}") from error
+    if not found or found.group(1).strip() != base:
+        raise Refused(f"the `Base:` line of {source} is not `{base}`, the main tree's branch and HEAD")
+    return data
+
+
+def fork(slug: str, spec: str | None) -> None:
     check_slug(slug)
+    spec_rel = small_spec(slug)
+    if spec_rel and spec is None:
+        raise Refused(f"{slug} is a small ticket's slug: pass its draft spec with --spec <file>")
+    if spec is not None and not spec_rel:
+        raise Refused(f"--spec is for a small-<name> slug only, not {slug}")
     root = main_root()
     if not kit_local(root):
         raise Refused("not kit-local: .claude/ is versioned here, fork with git worktree add "
@@ -233,7 +264,7 @@ def fork(slug: str) -> None:
         raise Refused("HEAD is detached: check out the base branch first")
     base_name = base.stdout.strip()
     dirty = changed_paths(root)
-    contracts = [f"docs/specs/{slug}.md", *story_file(slug)]
+    contracts = [] if spec_rel else [f"docs/specs/{slug}.md", *story_file(slug)]
     blocking = [rel for rel, deleted in dirty if deleted or (rel != BOARD and rel not in contracts)]
     if blocking:
         raise Refused(f"the main tree is not clean: {blocking[0]}")
@@ -245,6 +276,8 @@ def fork(slug: str) -> None:
         raise Refused(f"branch feat/{slug} already exists")
     files = kit_files(root)
     base_sha = git_out(root, "rev-parse", "HEAD")
+    spec_data = read_spec(spec, f"{base_name} {base_sha}") if spec is not None else b""
+    sealed = bool(spec_rel and ignored_only(root, [spec_rel]))
     added = git(root, "worktree", "add", rel_tree, "-b", f"feat/{slug}", base_name)
     if added.returncode != 0:
         raise Refused(f"git worktree add: {added.stderr.strip()}")
@@ -253,9 +286,14 @@ def fork(slug: str) -> None:
         for rel in files:
             copy(root / rel, tree / rel)
             hashes[rel] = sha256(root / rel)
+        if spec_rel and sealed:
+            hashes[spec_rel] = hashlib.sha256(spec_data).hexdigest()
         snapshot = {"slug": slug, "base": base_name, "base_sha": base_sha, "files": hashes}
         (tree / SNAPSHOT).write_text(json.dumps(snapshot, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         slot = env_slot(root)
+        if spec_rel:
+            (tree / spec_rel).parent.mkdir(parents=True, exist_ok=True)
+            (tree / spec_rel).write_bytes(spec_data)
     except (OSError, ValueError) as error:
         rollback(root, rel_tree, slug, error)
     print(f"forked {rel_tree} on feat/{slug} from {base_name} ({len(files)} kit files copied, git-ignored there)")
@@ -263,10 +301,13 @@ def fork(slug: str) -> None:
     for rel in contracts:
         if rel in changed and git(root, "cat-file", "-e", f"{base_sha}:{rel}").returncode != 0:
             print(f"not in {base_name}: {rel}; write it in {rel_tree}/ and commit it first, before the track starts")
+    if spec_rel and not sealed:
+        print(f"not in {base_name}: {spec_rel}; it is written in {rel_tree}/, commit it first, before the ticket starts")
+    entry = spec_rel or "<entry>"
     print("next, by hand:")
     print(f"  1. copy your env file(s) (.env*) into {rel_tree}/ yourself: the kit never copies them")
     print(f"  2. install the project's dependencies inside {rel_tree}/")
-    print(f"  3. start the track's own session: cd {rel_tree} && ./workflow.sh \"/loop:orchestrate <entry>\"")
+    print(f"  3. start the track's own session: cd {rel_tree} && ./workflow.sh \"/loop:orchestrate {entry}\"")
     print("     (never EnterWorktree: the session must run the worktree's own kit)")
     print(slot)
 
@@ -296,6 +337,21 @@ def read_manifest(snap: Path) -> dict[str, str]:
         if not isinstance(digest, str) or not HEX_RE.fullmatch(digest):
             raise Refused(f"malformed .kit-snapshot: {rel} does not map to a sha256 digest")
     return files
+
+
+def small_base(snap: Path) -> str:
+    """The base branch a small ticket's snapshot names, its manifest already validated."""
+    base = json.loads(snap.read_text(encoding="utf-8")).get("base")
+    if not isinstance(base, str) or not base:
+        raise Refused("malformed .kit-snapshot: `base` is not a branch name")
+    return base
+
+
+def merged_into(root: Path, branch: str, base: str | None) -> bool:
+    """Whether `branch` is an ancestor of the main tree's HEAD or, for a small ticket, of its
+    base branch: the main tree may sit on a branch cut before the merge."""
+    refs = ["HEAD", *([f"refs/heads/{base}"] if base else [])]
+    return any(git(root, "merge-base", "--is-ancestor", branch, ref).returncode == 0 for ref in refs)
 
 
 def registered(root: Path, tree: Path) -> bool:
@@ -390,8 +446,11 @@ def land(root: Path, tree: Path, src: str, dst: str, line: str, landed: int) -> 
     print(line, flush=True)
 
 
-def close(slug: str, merged: bool) -> None:
+def close(slug: str, merged: bool, ejected: bool) -> None:
     check_slug(slug)
+    spec_rel = small_spec(slug)
+    if ejected and not spec_rel:
+        raise Refused(f"--ejected is for a small-<name> slug only, not {slug}")
     root = main_root()
     rel_tree = f".claude/worktrees/{slug}"
     tree = root / rel_tree
@@ -401,15 +460,19 @@ def close(slug: str, merged: bool) -> None:
     if not snap.is_file():
         raise Refused(f"{rel_tree} has no {SNAPSHOT}: it was not forked by kit-track")
     manifest = read_manifest(snap)
+    base = small_base(snap) if spec_rel else None
     branch = f"feat/{slug}"
-    is_merged = git(root, "merge-base", "--is-ancestor", branch, "HEAD").returncode == 0
-    if not is_merged and not merged:
+    marker = f"docs/work/{slug}/ejected"
+    if ejected and not (tree / marker).is_file():
+        raise Refused(f"{rel_tree} has no {marker}: the ticket was not ejected")
+    if not ejected and not merged and not merged_into(root, branch, base):
         raise Refused(f"{branch} is not merged into the main tree's HEAD; pass --merged once its PR reads MERGED")
     dirty = git_out(tree, "status", "--porcelain", "--untracked-files=normal")
     if dirty:
         raise Refused(f"{rel_tree} has uncommitted changes: {dirty.splitlines()[0]}")
     track_files = [rel for rel in kit_files(tree) if rel != SNAPSHOT]
-    owned_walk = [(rel, link) for top in owned_roots(slug) for rel, link in walk(tree, top) if not unsafe_name(rel)]
+    tops = [*owned_roots(slug), *([spec_rel] if spec_rel else [])]
+    owned_walk = [(rel, link) for top in tops for rel, link in walk(tree, top) if not unsafe_name(rel)]
     for rel, link in owned_walk:
         if link:
             raise Refused(f"symlink in the kit: {rel}")
@@ -417,7 +480,10 @@ def close(slug: str, merged: bool) -> None:
     plan = Closing(root, tree, slug, manifest)
     owned_set = set(owned_files)
     for rel in owned_files:
-        plan.owned(rel)
+        if rel == spec_rel:
+            plan.place(rel, plan_hash(tree / rel, rel))
+        else:
+            plan.owned(rel)
     for rel in track_files:
         if rel in owned_set or rel.startswith(".claude/") or rel in ROOT_FILES:
             continue
@@ -443,7 +509,13 @@ def close(slug: str, merged: bool) -> None:
     if removed.returncode != 0:
         raise Refused(f"git worktree remove: {removed.stderr.strip()} (copies landed; rerun close once it is clean)")
     print(f"closed {rel_tree}")
-    print(f"next: /loop:ship step 5, main-tree handoff → phase: shipped, then git branch -d {branch}")
+    if ejected:
+        print(f"{branch} is kept as a reference")
+    elif spec_rel:
+        print(f"delete its branch from {base}, never with -D:")
+        print(f"next: git branch -d {branch}")
+    else:
+        print(f"next: /loop:ship step 5, main-tree handoff → phase: shipped, then git branch -d {branch}")
 
 
 def build_parser() -> Parser:
@@ -451,18 +523,21 @@ def build_parser() -> Parser:
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
     forking = commands.add_parser("fork", help="create the worktree and copy the kit into it")
     forking.add_argument("slug")
+    forking.add_argument("--spec", help="the draft spec of a small-<name> ticket, written into its worktree")
     closing = commands.add_parser("close", help="copy the track's docs back, report drift, remove the worktree")
     closing.add_argument("slug")
-    closing.add_argument("--merged", action="store_true", help="the branch's PR reads MERGED (squash merge)")
+    how = closing.add_mutually_exclusive_group()
+    how.add_argument("--merged", action="store_true", help="the branch's PR reads MERGED (squash merge)")
+    how.add_argument("--ejected", action="store_true", help="a small ticket that holds its ejection marker")
     return parser
 
 
 def run(argv: list[str]) -> None:
     args = build_parser().parse_args(argv)
     if args.command == "fork":
-        fork(args.slug)
+        fork(args.slug, args.spec)
     else:
-        close(args.slug, args.merged)
+        close(args.slug, args.merged, args.ejected)
 
 
 def main(argv: list[str] | None = None) -> int:

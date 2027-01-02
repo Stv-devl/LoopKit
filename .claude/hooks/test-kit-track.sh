@@ -125,12 +125,221 @@ no_fork() {
     ! git -C "$root" rev-parse -q --verify refs/heads/feat/demo-1.1 >/dev/null || fail "$id" "a branch was created"
 }
 
+# mkdocs <dir>: the same project with its loop docs versioned; the board and the stories are committed.
+mkdocs() {
+    mkrepo "$1"
+    grep -v '^docs/' <<<"$GITIGNORE" > "$1/.gitignore"
+    rm "$1/docs/work/old/.env.local" "$1/docs/work/old/credentials.json"
+    git -C "$1" add .gitignore docs
+    git -C "$1" commit -q -m docs
+    [[ -z "$(git -C "$1" status --porcelain)" ]] || fail mkdocs "fixture not clean: $(git -C "$1" status --porcelain | head -3)"
+}
+
+# close_fixture <dir> [merge]: a fork of demo-1.1 whose track commits src/b.txt and
+# writes its own docs; merged with --ff-only into main unless the second arg is "nomerge".
+close_fixture() {
+    local root="$1" merge="${2:-merge}" wt
+    mkrepo "$root"
+    (cd "$root" && python3 .claude/scripts/kit-track.py fork demo-1.1 >/dev/null 2>&1)
+    wt="$root/.claude/worktrees/demo-1.1"
+    printf 'feature\n' > "$wt/src/b.txt"
+    git -C "$wt" add src/b.txt
+    git -C "$wt" commit -q -m feature
+    mkdir -p "$wt/docs/work/demo-1.1"
+    printf 'track research\n' > "$wt/docs/work/demo-1.1/research.md"
+    printf -- '---\nphase: awaiting-merge\n---\n' > "$wt/docs/work/demo-1.1/handoff.md"
+    printf 'Status: InProgress\nDev Agent Record\n' > "$wt/docs/stories/demo/1.1.md"
+    printf 'new topic\n' > "$wt/docs/research-cache/x.md"
+    [[ "$merge" == nomerge ]] || git -C "$root" merge -q --ff-only feat/demo-1.1
+}
+
+registered() {
+    local wl
+    wl="$(git -C "$1" worktree list --porcelain)" || return 1
+    grep -Fqx "worktree $1/.claude/worktrees/demo-1.1" <<<"$wl"
+}
+
+finish() {
+    if [[ "$FAILS" -gt 0 ]]; then
+        echo "kit-track fixtures: $FAILS failure(s) over $CASES cases." >&2
+        exit 1
+    fi
+    echo "kit-track fixtures: green ($CASES cases)."
+}
+
+# ---------------------------------------------------------------- small tickets (small-anywhere)
+SPEC_REL=docs/specs/small/a.md
+
+# small_draft <root> <file> [<base line>]: the draft spec of ticket `a`, outside the repo.
+small_draft() {
+    printf '# Small: a\nPipeline: small\nToken profile: economy\nBase: %s\n\n## Files\n- src/b.txt\n' \
+        "${3:-main $(git -C "$1" rev-parse main)}" > "$2"
+}
+
+# small_fork <root>: a repo with ticket `a` forked from its draft.
+small_fork() {
+    mkrepo "$1"
+    small_draft "$1" "$1.draft.md"
+    run_kt "$1" fork small-a --spec "$1.draft.md"
+}
+
+# small_work <root>: the ticket's commit and its work artifacts.
+small_work() {
+    local wt="$1/.claude/worktrees/small-a"
+    mkdir -p "$wt/docs/work/small-a"
+    printf 'feature\n' > "$wt/src/b.txt"
+    git -C "$wt" add src/b.txt
+    git -C "$wt" commit -q -m feature
+    printf 'the plan\n' > "$wt/docs/work/small-a/plan.md"
+}
+
+no_small() {
+    [[ ! -e "$1/.claude/worktrees/small-a" ]] || fail "$2" "a worktree was created"
+    ! git -C "$1" rev-parse -q --verify refs/heads/feat/small-a >/dev/null || fail "$2" "a branch was created"
+    [[ ! -e "$1/$SPEC_REL" ]] || fail "$2" "the main tree received the spec"
+}
+
+small_open() {
+    [[ -d "$1/.claude/worktrees/small-a" ]] || fail "$2" "the worktree was removed"
+    [[ ! -e "$1/docs/work/small-a" ]] || fail "$2" "the main tree was written"
+}
+
+small_cases() {
+    local r wt want bad
+
+    case_start  # KT51 the worktree holds the kit and the sealed spec; both trees stay clean
+    r="$SCRATCH/kt51"; wt="$r/.claude/worktrees/small-a"
+    small_fork "$r"
+    [[ "$CODE" -eq 0 ]] || fail KT51 "fork exited $CODE: $ERR"
+    cmp -s "$r.draft.md" "$wt/$SPEC_REL" || fail KT51 "the worktree lacks the spec"
+    cmp -s "$r/.claude/hooks/hook-lib.sh" "$wt/.claude/hooks/hook-lib.sh" || fail KT51 "the worktree lacks the kit"
+    want="$(sha256sum "$r.draft.md" | cut -d' ' -f1)"
+    jq -e --arg h "$want" --arg f "$SPEC_REL" '.files[$f] == $h' "$wt/.claude/.kit-snapshot" >/dev/null 2>&1 \
+        || fail KT51 "the spec's hash is not in the snapshot"
+    [[ -d "$wt" && -z "$(git -C "$wt" status --porcelain)" && -z "$(git -C "$r" status --porcelain)" ]] \
+        || fail KT51 "a tree is not clean"
+    [[ "$OUT" == *"/loop:orchestrate $SPEC_REL"* ]] || fail KT51 "the next step does not name the spec: $OUT"
+    [[ "$OUT" != *'commit it first'* ]] || fail KT51 "a commit line for an ignored spec"
+
+    case_start  # KT52 the main tree receives no spec
+    [[ -d "$wt" && ! -e "$r/$SPEC_REL" ]] || fail KT52 "the main tree holds the spec, or nothing was forked"
+
+    case_start  # KT53 a merged ticket closes and brings its documents back
+    small_work "$r"
+    git -C "$r" merge -q --ff-only feat/small-a
+    run_kt "$r" close small-a
+    [[ "$CODE" -eq 0 && ! -e "$wt" ]] || fail KT53 "close exited $CODE: $ERR"
+    [[ "$(cat "$r/docs/work/small-a/plan.md" 2>/dev/null)" == 'the plan' ]] || fail KT53 "the plan did not come back"
+    cmp -s "$r.draft.md" "$r/$SPEC_REL" || fail KT53 "the spec did not come back"
+    [[ "$(tail -n 1 <<<"$OUT")" == 'next: git branch -d feat/small-a' ]] || fail KT53 "last line: $(tail -n 1 <<<"$OUT")"
+    [[ "$OUT" == *'from main'* ]] || fail KT53 "the base branch is not named: $OUT"
+
+    case_start  # KT54 an ejected ticket closes unmerged, and its branch stays
+    r="$SCRATCH/kt54"; wt="$r/.claude/worktrees/small-a"
+    small_fork "$r"
+    small_work "$r"
+    : > "$wt/docs/work/small-a/ejected"
+    run_kt "$r" close small-a --ejected
+    [[ "$CODE" -eq 0 && ! -e "$wt" && -f "$r/docs/work/small-a/plan.md" ]] || fail KT54 "close exited $CODE: $ERR"
+    git -C "$r" rev-parse -q --verify refs/heads/feat/small-a >/dev/null || fail KT54 "the branch is gone"
+    [[ "$(tail -n 1 <<<"$OUT")" == *feat/small-a*reference* ]] || fail KT54 "last line: $(tail -n 1 <<<"$OUT")"
+    [[ "$OUT" != *'branch -d'* ]] || fail KT54 "the branch of an ejected ticket is offered for deletion"
+
+    case_start  # KT55 no marker, no ejected close
+    r="$SCRATCH/kt55"
+    small_fork "$r"
+    small_work "$r"
+    run_kt "$r" close small-a --ejected
+    [[ "$CODE" -eq 2 && "$ERR" == *'docs/work/small-a/ejected'* ]] || fail KT55 "not refused by name ($CODE): $ERR"
+    small_open "$r" KT55
+
+    case_start  # KT56 --spec goes with a small slug, and only with one
+    r="$SCRATCH/kt56"
+    mkrepo "$r"
+    small_draft "$r" "$r.draft.md"
+    run_kt "$r" fork small-a
+    [[ "$CODE" -eq 2 && "$ERR" == *'--spec'* ]] || fail KT56 "a small fork without --spec ($CODE): $ERR"
+    no_small "$r" KT56
+    run_kt "$r" fork demo-1.1 --spec "$r.draft.md"
+    [[ "$CODE" -eq 2 && "$ERR" == *'only'* ]] || fail KT56 "a loop fork with --spec ($CODE): $ERR"
+    no_fork "$r" KT56
+
+    case_start  # KT57 a stale or foreign base
+    for bad in "main 0123456789012345678901234567890123456789" "other $(git -C "$r" rev-parse main)"; do
+        small_draft "$r" "$r.bad.md" "$bad"
+        run_kt "$r" fork small-a --spec "$r.bad.md"
+        [[ "$CODE" -eq 2 && "$ERR" == *'Base:'* ]] || fail KT57 "base '$bad' not refused ($CODE): $ERR"
+        no_small "$r" KT57
+    done
+
+    case_start  # KT58 a fork that fails once the worktree exists leaves nothing
+    if [[ "$(id -u)" -ne 0 ]]; then
+        chmod 000 "$r/.claude/hooks/hook-lib.sh"
+        run_kt "$r" fork small-a --spec "$r.draft.md"
+        chmod 644 "$r/.claude/hooks/hook-lib.sh"
+        [[ "$CODE" -eq 2 && "$ERR" == *'rolled back'* ]] || fail KT58 "expected the rollback refusal ($CODE): ${ERR:0:300}"
+        no_small "$r" KT58
+    fi
+
+    case_start  # KT59 --ejected: small tickets only, and never over uncommitted work
+    close_fixture "$SCRATCH/kt59" nomerge
+    run_kt "$SCRATCH/kt59" close demo-1.1 --ejected
+    [[ "$CODE" -eq 2 && "$ERR" == *'small-'* ]] && registered "$SCRATCH/kt59" || fail KT59 "a loop slug not refused ($CODE): $ERR"
+    r="$SCRATCH/kt59b"; wt="$r/.claude/worktrees/small-a"
+    small_fork "$r"
+    small_work "$r"
+    : > "$wt/docs/work/small-a/ejected"
+    printf 'uncommitted\n' >> "$wt/src/a.txt"
+    run_kt "$r" close small-a --ejected
+    [[ "$CODE" -eq 2 && "$ERR" == *'uncommitted changes'* ]] || fail KT59 "uncommitted work not refused ($CODE): $ERR"
+    small_open "$r" KT59
+
+    case_start  # KT60 docs versioned: the spec is written unsealed, to be committed first
+    r="$SCRATCH/kt60"; wt="$r/.claude/worktrees/small-a"
+    mkdocs "$r"
+    small_draft "$r" "$r.draft.md"
+    run_kt "$r" fork small-a --spec "$r.draft.md"
+    [[ "$CODE" -eq 0 ]] || fail KT60 "fork exited $CODE: $ERR"
+    cmp -s "$r.draft.md" "$wt/$SPEC_REL" || fail KT60 "the worktree lacks the spec"
+    jq -e --arg f "$SPEC_REL" '.files | has($f) | not' "$wt/.claude/.kit-snapshot" >/dev/null 2>&1 || fail KT60 "a versioned spec was sealed"
+    grep -Fq "$SPEC_REL" <<<"$(grep -F 'commit it first' <<<"$OUT")" || fail KT60 "no line asks to commit the spec: $OUT"
+
+    case_start  # KT62 --spec names a regular file
+    r="$SCRATCH/kt56"
+    mkdir -p "$SCRATCH/kt62-dir"
+    ln -s "$r.draft.md" "$SCRATCH/kt62-link.md"
+    for bad in "$SCRATCH/kt62-dir" "$SCRATCH/kt62-link.md" "$SCRATCH/kt62-none.md"; do
+        run_kt "$r" fork small-a --spec "$bad"
+        [[ "$CODE" -eq 2 && "$ERR" == *'not a regular file'* ]] || fail KT62 "$bad not refused ($CODE): $ERR"
+        [[ "$ERR" != *Traceback* ]] || fail KT62 "traceback"
+        no_small "$r" KT62
+    done
+
+    case_start  # KT61 a different spec in the main tree is kept, the ticket's lands beside it
+    r="$SCRATCH/kt61"
+    small_fork "$r"
+    small_work "$r"
+    git -C "$r" merge -q --ff-only feat/small-a
+    mkdir -p "$r/docs/specs/small"
+    printf 'mine\n' > "$r/$SPEC_REL"
+    run_kt "$r" close small-a
+    [[ "$CODE" -eq 0 && "$(cat "$r/$SPEC_REL")" == mine ]] || fail KT61 "the main tree's spec was touched ($CODE): $ERR"
+    cmp -s "$r.draft.md" "$r/$SPEC_REL.from-small-a" || fail KT61 "the ticket's spec is not beside it"
+}
+
 # ---------------------------------------------------------------- fork
-R="$SCRATCH/main"
-mkrepo "$R"
-run_kt "$R" fork demo-1.1
-FORK_OUT="$OUT"
-WT="$R/.claude/worktrees/demo-1.1"
+# main_fork: the repo and the track several parts read, forked once.
+main_fork() {
+    [[ -z "${WT:-}" ]] || return 0
+    R="$SCRATCH/main"
+    mkrepo "$R"
+    run_kt "$R" fork demo-1.1
+    FORK_OUT="$OUT"
+    WT="$R/.claude/worktrees/demo-1.1"
+}
+
+fork_cases() {
+main_fork
 
 case_start  # KT1
 if [[ "$CODE" -ne 0 ]]; then
@@ -216,16 +425,6 @@ printf 'dirty\n' >> "$R9/src/a.txt"
 run_kt "$R9" fork demo-1.1
 [[ "$CODE" -eq 2 ]] || fail KT9 "dirty tree not refused ($CODE)"
 no_fork "$R9" KT9
-
-# mkdocs <dir>: the same project with its loop docs versioned; the board and the stories are committed.
-mkdocs() {
-    mkrepo "$1"
-    grep -v '^docs/' <<<"$GITIGNORE" > "$1/.gitignore"
-    rm "$1/docs/work/old/.env.local" "$1/docs/work/old/credentials.json"
-    git -C "$1" add .gitignore docs
-    git -C "$1" commit -q -m docs
-    [[ -z "$(git -C "$1" status --porcelain)" ]] || fail mkdocs "fixture not clean: $(git -C "$1" status --porcelain | head -3)"
-}
 
 case_start  # KT9.1
 R91="$SCRATCH/kt9-1"
@@ -345,31 +544,10 @@ CODE=$?
 [[ "$CODE" -eq 2 ]] || fail KT13 "run from a subfolder not refused ($CODE)"
 no_fork "$R13" KT13
 
+}
+
 # ---------------------------------------------------------------- close
-# close_fixture <dir> [merge]: a fork of demo-1.1 whose track commits src/b.txt and
-# writes its own docs; merged with --ff-only into main unless the second arg is "nomerge".
-close_fixture() {
-    local root="$1" merge="${2:-merge}" wt
-    mkrepo "$root"
-    (cd "$root" && python3 .claude/scripts/kit-track.py fork demo-1.1 >/dev/null 2>&1)
-    wt="$root/.claude/worktrees/demo-1.1"
-    printf 'feature\n' > "$wt/src/b.txt"
-    git -C "$wt" add src/b.txt
-    git -C "$wt" commit -q -m feature
-    mkdir -p "$wt/docs/work/demo-1.1"
-    printf 'track research\n' > "$wt/docs/work/demo-1.1/research.md"
-    printf -- '---\nphase: awaiting-merge\n---\n' > "$wt/docs/work/demo-1.1/handoff.md"
-    printf 'Status: InProgress\nDev Agent Record\n' > "$wt/docs/stories/demo/1.1.md"
-    printf 'new topic\n' > "$wt/docs/research-cache/x.md"
-    [[ "$merge" == nomerge ]] || git -C "$root" merge -q --ff-only feat/demo-1.1
-}
-
-registered() {
-    local wl
-    wl="$(git -C "$1" worktree list --porcelain)" || return 1
-    grep -Fqx "worktree $1/.claude/worktrees/demo-1.1" <<<"$wl"
-}
-
+close_cases() {
 RA="$SCRATCH/close-a"
 close_fixture "$RA"
 WA="$RA/.claude/worktrees/demo-1.1"
@@ -521,7 +699,11 @@ run_kt "$RN" close demo-1.1
 [[ "$(cat "$RN/docs/work/demo-1.1/research.md.from-demo-1.1" 2>/dev/null)" == 'track research' ]] || fail KT29 "no sidecar with the track's content"
 [[ "$OUT" == *"conflict docs/work/demo-1.1/research.md"* ]] || fail KT29 "conflict not reported"
 
+}
+
 # ---------------------------------------------------------------- kit-track-robustness
+robust_cases() {
+main_fork
 case_start  # KT30 a fork that fails after `git worktree add` rolls back; a second fork works
 R30="$SCRATCH/kt30"
 mkrepo "$R30"
@@ -731,8 +913,15 @@ if [[ "$(id -u)" -ne 0 ]]; then
     registered "$R50" || fail KT50 "worktree removed"
 fi
 
-if [[ "$FAILS" -gt 0 ]]; then
-    echo "kit-track fixtures: $FAILS failure(s) over $CASES cases." >&2
-    exit 1
-fi
-echo "kit-track fixtures: green ($CASES cases)."
+}
+
+# With arguments, only the named parts run: `test-kit-track.sh fork|close|robust|small`.
+[[ $# -gt 0 ]] || set -- fork close robust small
+for part in "$@"; do
+    if declare -F "${part}_cases" >/dev/null; then
+        "${part}_cases"
+    else
+        fail harness "unknown part: $part"
+    fi
+done
+finish
