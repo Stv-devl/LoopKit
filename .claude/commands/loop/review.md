@@ -34,7 +34,9 @@ reason**.
 
 When ship's overlay holds a `background-full-set` command (`/loop:ship`, slot `background-full-set`),
 start it now, before the stage 1 launch: `python3 .claude/hooks/kit-fullset.py run -- <command>` with
-`run_in_background`, alone in its own Bash call. Never wait on it, never poll it, ignore its
+`run_in_background`, alone in its own Bash call. When the section also holds a `Surface:` line, the form is
+`python3 .claude/hooks/kit-fullset.py run --base <the plan's Base> --surface <path> -- <command>`, one `--surface`
+per listed path: the script starts nothing when the diff touches none of them. Never wait on it, never poll it, ignore its
 notification: ship reads its record and reuses a green result on the same tree. No such section →
 nothing to start.
 

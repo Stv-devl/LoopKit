@@ -616,9 +616,11 @@ EXECUTE construit à partir des patterns de l'addon, et les commandes d'audit
   puis 1 réfuteur par finding Critical/Major.
 - **`/loop:ship`** : `typecheck` + `lint` (`--max-warnings=0`) + tests (run-once) +
   `coverage` + `build` + `pnpm audit` + le grep des `VITE_*` / `NEXT_PUBLIC_*`
-  secrets, lancés ensemble (vitest ne tourne qu'une fois ; la commande du slot
+  secrets, lancés ensemble (vitest ne tourne qu'une fois, avec la couverture, y compris
+  quand le script racine la relaie à un paquet ; la commande du slot
   `background-full-set` — absent par défaut, `kit-suites.sh` dans le dépôt du kit — est
-  réutilisée quand elle est verte sur le même arbre). Le `lint` n'est pas décoratif : c'est le seul qui voie un test sans
+  réutilisée quand elle est verte sur le même arbre ; avec une ligne `Surface:`, la review
+  ne la lance que si le diff touche ces dossiers). Le `lint` n'est pas décoratif : c'est le seul qui voie un test sans
   assertion, un `it.only` et un composant que le compilateur React a sauté. Les
   deux dernières lignes non plus : une CVE publiée cette semaine ne change rien
   au diff, donc aucune relecture ne peut la voir (`.claude/rules/00-project.md`).

@@ -1,0 +1,32 @@
+{
+  "mode": "plan",
+  "pass": 2,
+  "findings": [
+    {
+      "id": "F9",
+      "severity": "Minor",
+      "claim": "FS32 is listed as red but already passes on today's code",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F10",
+      "severity": "Minor",
+      "claim": "the tracks.md line of the tree lost its leading spaces",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": true,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

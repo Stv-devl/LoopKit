@@ -12,7 +12,9 @@ project's value for the slot of the same name in the prompt; a section still hol
 ## background-full-set
 
 <!-- Optional: exactly one command, also listed in extra-gates, started in the background at
-     review start and reused at ship when it was green on the same tree. Absent or empty: none. -->
+     review start and reused at ship when it was green on the same tree. Absent or empty: none.
+     Optional second line, outside the fence: `Surface: <path> [<path>…]`, the folders the command
+     covers (e.g. `Surface: backend/`). Review then starts it only when the diff touches one. -->
 
 ## deploy
 

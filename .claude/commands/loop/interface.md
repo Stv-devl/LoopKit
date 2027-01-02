@@ -87,9 +87,11 @@ nothing here calls Impeccable directly, and a skipped step invokes neither.
 
    **On a light pass, the same call also asks the contract** — first round only;
    graft rounds do not re-ask it. A pass is light when research's `(entry: …)`
-   header names `docs/specs/<x>.md`. Before the call, print the spec's
+   header names `docs/specs/<x>.md`. Print in the message, before the call, the spec's
    `Objective`, `Scope` IN/OUT and `Acceptance criteria` verbatim under
-   `Contract (validated by this go)`, then research's `Traps`, one line each. The
+   `Contract (validated by this go)`, then research's `Traps`, one line each. The question holds only a short view:
+   the objective in 300 characters at most, the touched areas in 300 at most, the `majeur` gaps in 500 at most
+   (past it, `+ <n> autres`), the path of the spec. A question never passes 1,800 characters. The
    contract is its own question, never folded into the design answer: picking a
    screen is not consent to the contract. Answers: `as written`, or free text to
    amend (dropping the feature is free text too; the board takes it as

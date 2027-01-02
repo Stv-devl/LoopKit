@@ -1,0 +1,11 @@
+- [correctness] .claude/scripts/coverage-relay.sh:55 — the target check is two independent substrings: vitest run src && vitest --coverage is accepted (minor)
+- [correctness] .claude/scripts/coverage-relay.sh:44 — pnpm workspace membership is never checked (minor)
+- [correctness] .claude/hooks/kit-fullset.py:371 — a surface deeper than a changed submodule is missed (minor)
+- [correctness] .claude/hooks/kit-fullset.py:374 — Surface: ./backend is a usage error that review ignores (minor)
+- [correctness] .claude/commands/loop/orchestrate.md:344 — the restart form omits one --surface per listed path (minor) — fixed in this pass, round 1
+- [correctness] .claude/agents/arbiter.md:132 — the id rule differs from plan.md and frozen-cases.md for a Python test with no id (minor) — fixed in this pass, round 1
+- [correctness] .claude/hooks/kit-doctor.py:672 — a package nested under a declared app root is reported as undeclared (minor)
+- [tests] .claude/hooks/test-hooks.sh:6050 — LP46.14 misses its defect when the random commit id starts with 0 or 1 (minor)
+- [tests] .claude/hooks/test-fullset.sh:520 — no case runs from a subfolder or with a space or an accent in a path (minor)
+- [security] .claude/scripts/coverage-relay.sh:38 — a symlinked relay folder passes the lexical check, and a folder named -n reaches jq as an option (minor)
+- [security] .claude/commands/loop/plan.md:230 — the plan question does not say how many open critic items the go accepts, nor what to do when the parsed rows alone pass the limit (minor)

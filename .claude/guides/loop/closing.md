@@ -35,7 +35,9 @@ For each `docs/work/*/handoff.md` with
   switch/sync when `git merge-base --is-ancestor feat/<slug> HEAD` succeeds: `/loop:ship` step 5,
   the handoff → `phase: shipped`, then `git branch -d feat/<slug>` (no `close`).
 - `closed` → board `BLOCKED` "PR closed unmerged", story `Approved`.
-- `orphaned:<b>` → say the commits never reached the default branch, and stop on it.
+- `orphaned:<b>` → run `git fetch origin` once and ask the script again (it reads the default branch known
+  locally). Still `orphaned` → say the commits never reached the default branch, or reached it rewritten
+  by a squash or a rebase, and stop on it.
 - `open`, `stacked:<b>`, `unknown`, `none` → one line each, nothing moved.
 Then, if HEAD is the branch of a pass still `open` or `stacked`, say in one line that the
 new pass will stack on that branch (its PR targets it): stay on it, switch nothing.
