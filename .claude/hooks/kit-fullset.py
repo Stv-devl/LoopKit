@@ -6,6 +6,9 @@
   kit-fullset.py run -- <cmd> [args]    run the command, record its result and fingerprints
   kit-fullset.py gate -- <cmd> [args]   reuse a green, fingerprint-equal record, else run
 
+`run --base <rev> --surface <path>... -- <cmd>` starts nothing and writes no record when no file changed
+since <rev> (untracked included) is under a surface; a base it cannot read starts the command.
+
 The record lives in <root>/.claude/.fullset-record.json (gitignored), replaced atomically
 under an flock on <root>/.claude/.fullset-record.lock. Plan: docs/work/test-speed/plan.md.
 """
@@ -34,7 +37,8 @@ EXCLUDED_PREFIXES = ("docs/work/", RECORD_PREFIX)
 STOP_GRACE = 20.0
 KILL_GRACE = 5.0
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-USAGE = "usage: kit-fullset.py fingerprint | run -- <cmd> [args...] | gate -- <cmd> [args...]"
+USAGE = ("usage: kit-fullset.py fingerprint | run [--base <rev> --surface <path>...] -- <cmd> [args...]"
+         " | gate -- <cmd> [args...]")
 
 
 class UsageError(Exception):
@@ -349,6 +353,51 @@ def reuse_reason(root: str, cmd: list[str]) -> tuple[str | None, str]:
     return None, current
 
 
+def changed_since(root: str, base: str) -> list[str]:
+    """Every path that differs between base and the work tree, both sides of a move, untracked included."""
+    sha = git(root, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}").decode().strip()
+    tracked = git(root, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", sha, "--")
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z")
+    return [os.fsdecode(raw) for raw in (tracked + untracked).split(b"\0") if raw]
+
+
+def untouched(root: str, base: str, surfaces: list[str]) -> bool:
+    """True only when the diff since base is known and holds no path under a surface."""
+    try:
+        paths = changed_since(root, base)
+    except RuntimeError as error:
+        print(f"kit-fullset: base {base} not read, the command starts: {error}", file=sys.stderr)
+        return False
+    return not any(path == s or path.startswith(s + "/") for path in paths for s in surfaces)
+
+
+def surface_of(value: str) -> str:
+    """A repo-relative folder or file, without its trailing slash."""
+    path = value.rstrip("/")
+    if not path or value.startswith(("/", "-")) or any(part in ("", ".", "..") for part in path.split("/")):
+        raise UsageError(f"--surface needs a path inside the project, got {value!r}")
+    return path
+
+
+def parse_scope(rest: list[str]) -> tuple[str | None, list[str], list[str]]:
+    """(base, surfaces, what follows) of `run`'s options; both are given, or neither."""
+    base: str | None = None
+    surfaces: list[str] = []
+    while rest and rest[0] in ("--base", "--surface"):
+        if len(rest) < 2 or rest[1] == "--":
+            raise UsageError(f"{rest[0]} needs a value")
+        if rest[0] == "--surface":
+            surfaces.append(surface_of(rest[1]))
+        elif base is None:
+            base = rest[1]
+        else:
+            raise UsageError("--base is given twice")
+        rest = rest[2:]
+    if (base is None) != (not surfaces):
+        raise UsageError("--base and --surface go together")
+    return base, surfaces, rest
+
+
 def parse(argv: list[str]) -> tuple[str, list[str]]:
     if not argv:
         raise UsageError("no subcommand")
@@ -367,7 +416,12 @@ def parse(argv: list[str]) -> tuple[str, list[str]]:
 
 
 def main(argv: list[str]) -> int:
+    base: str | None = None
+    surfaces: list[str] = []
     try:
+        if argv[:1] == ["run"]:
+            base, surfaces, rest = parse_scope(argv[1:])
+            argv = ["run", *rest]
         sub, cmd = parse(argv)
     except UsageError as error:
         return usage(str(error))
@@ -379,6 +433,9 @@ def main(argv: list[str]) -> int:
             print(fingerprint(root))
             return 0
         if sub == "run":
+            if base is not None and untouched(root, base, surfaces):
+                print(f"kit-fullset: not started (no change under {', '.join(surfaces)})", flush=True)
+                return 0
             return execute(root, cmd)
         reason, current = reuse_reason(root, cmd)
         if reason is None:

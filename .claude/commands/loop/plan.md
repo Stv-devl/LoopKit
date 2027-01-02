@@ -188,10 +188,9 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
 
    **The plan rewrites an existing case of a test-after file** → `.claude/guides/loop/frozen-cases.md`, "Declared rewrites", adds to what follows here. Read the file in full first, unless it is still in your context.
 
-   **The user's view comes first.** The question prints `## Pour toi` verbatim after the parsed block and a blank line,
-   above everything else it prints (contract, open questions, test plan): the
-   parsed lines stay first for `loop-record.py`, the view is the first thing the
-   user reads. The view is the plan's own `## Pour toi`, written in `moi` only.
+   **The full text goes in the message, a short view in the question.** The gate prints `## Pour toi` verbatim in the message, before the call,
+   above everything else (contract, traps, open questions, `Plan critic, open`, test plan): the view is the first thing the
+   user reads. It is the plan's own `## Pour toi`, written in `moi` only.
 
    **First, clear research's `Open questions`.** That section holds what no probe
    could settle, and this gate is the last moment it is free to settle them: after
@@ -211,8 +210,8 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
      words. An amendment that is
      exactly the user's own words is recorded, not asked again (`amended: … (user's own)`): the go already covers it. Print the spec's `Objective`, `Scope` IN/OUT and `Acceptance criteria`
      verbatim under `Contract (validated by this go)`, research's `Traps` one line
-     each, and ask it as its own question in the same `AskUserQuestion` call as
-     the test plan: `as written` (→ `kit-attempts.py pass` on `contract`) or free
+     each, in the message too, and ask it as its own question, with a short view and the spec's path, in the same
+     `AskUserQuestion` call as the test plan: `as written` (→ `kit-attempts.py pass` on `contract`) or free
      text to amend (→ edit the spec, record a failure on `contract`, hand back to
      `/loop:orchestrate`, "Contract amendment"). Never edit research from here.
    - **A proposed answer per open question**, with the case id(s) it decides, and
@@ -228,10 +227,16 @@ Skeleton (accepted as written by `kit-gate-route.py route`, a pass-1 file with o
      command, before EXECUTE, deletes `## Gate`; a frozen-test amendment during
      EXECUTE appends to it, creating it if absent (`orchestrate.md`, Phase 4).
 
+   **The question holds only** the parsed block, its `Permission widening:` lines, then after a blank line a short view:
+   the objective in 300 characters at most, the touched areas in 300 at most, the `majeur` gaps in 500 at most (the open
+   questions and their proposed answers take that place in `moi`; past it, `+ <n> autres`), the path of the plan.
+   A question never passes 1,800 characters: the tool cuts it near 2,000. The parsed rows and the widening lines are
+   never cut; when they leave no room, the short view is the path alone.
+
    **`Plan critic, open`**, when step 6 routed `arbitrate` (pass 2, every
-   surviving Major an `interpretation`): print each one with the critic's claim
-   and a proposed answer, that answer already written into the printed plan, in
-   the same `AskUserQuestion` call as the test plan. `go` accepts them as printed
+   surviving Major an `interpretation`): print each one in the message, with the critic's claim
+   and a proposed answer, that answer already written into the printed plan; the go
+   of the test plan covers them. `go` accepts them as printed
    and clears the gate (`kit-attempts.py pass` on `plan-critic`); any other reply
    amends and asks step 7 again. Every pipeline takes this, `full` and `BUG`
    included.
@@ -363,7 +368,11 @@ repository/`services.ts`, `B` `tests/services/test_*.py`, numbered per letter
 across the plan in plan order, never reused. A case added after the go (EXECUTE,
 a review fix's reproduction case, a debug plan) takes the next free id of its
 letter. The test title starts with the id (`test-writer`), and `/loop:review`
-matches frozen tests to these lines by id. Test-after cases carry none.>
+matches frozen tests to these lines by id. Test-after cases carry none, except one
+that rewrites an existing case, named by the first form that applies: the full function
+name when several Python tests of the file share the id (`test_b3_x`); its U, M, R or B
+id in capitals (`U2`); the full function name for any other Python test
+(`test_s27_ac5_a`); else the next free `U` id, which the new title starts with.>
 
 <If this plan corrects a defect, the **Reproduction** block below is mandatory and
 comes first — in the block of whatever file owns the defect, test-first or

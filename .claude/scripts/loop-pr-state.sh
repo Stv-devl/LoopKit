@@ -10,10 +10,12 @@
 #   closed            closed unmerged
 #   none              no PR for the branch
 #   unknown           gh missing, unauthenticated or failing
-#   orphaned:<base>   (--chain) merged into <base> after <base> itself had merged: the commits
-#                     never reached the default branch
-# --chain follows each stacked hop and prints `closable` only when every hop merged into the next
-# before that next one merged. Reads only; writes nothing.
+#   orphaned:<base>   (--chain) merged into <base> after <base> itself had merged, and the head of the
+#                     branch's own PR is not found in the default branch known locally
+# --chain follows each stacked hop and prints `closable` when every hop merged into the next before
+# that next one merged, or when the head of the branch's own PR is an ancestor of
+# refs/remotes/origin/<default> (a rescue PR carried it). An ancestry that cannot be checked is never
+# `closable`. Reads only, fetches nothing: a stale remote ref answers `orphaned`.
 
 set -u
 
@@ -50,11 +52,12 @@ command -v gh >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || all_unknown "$
 default="$(gh repo view --json defaultBranchRef 2>/dev/null | jq -r '.defaultBranchRef.name // empty' 2>/dev/null)"
 [[ -n "$default" ]] || all_unknown "$@"
 
-# pr_fields <branch>: "<state>\t<base>\t<mergedAt>", `none`, or `unknown`.
+# pr_fields <branch>: "<state>\t<base>\t<mergedAt>\t<head commit>", `none`, or `unknown`. An absent value
+# is `-`: a tab `read` collapses an empty field and would shift the next one into its place.
 pr_fields() {
     local out err rc
     err="$(mktemp)"
-    out="$(gh pr view "$1" --json state,baseRefName,mergedAt,number 2>"$err")"
+    out="$(gh pr view "$1" --json state,baseRefName,mergedAt,number,headRefOid 2>"$err")"
     rc=$?
     if [[ $rc -ne 0 ]]; then
         if grep -qi 'no pull requests found' "$err"; then echo none; else echo unknown; fi
@@ -63,20 +66,29 @@ pr_fields() {
     fi
     rm -f "$err"
     out="$(jq -r 'select((.state | type) == "string" and (.baseRefName | type) == "string")
-        | [.state, .baseRefName, (.mergedAt // "")] | @tsv' <<<"$out" 2>/dev/null)"
+        | [.state, .baseRefName, .mergedAt, .headRefOid]
+        | map(if type == "string" and . != "" then . else "-" end) | @tsv' <<<"$out" 2>/dev/null)"
     [[ -n "$out" ]] && echo "$out" || echo unknown
+}
+
+# in_default <commit>: the commit is an ancestor of the default branch's remote ref, as known locally.
+in_default() {
+    [[ "$1" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] \
+        && git merge-base --is-ancestor "$1" "refs/remotes/origin/$default" >/dev/null 2>&1
 }
 
 # pr_word <branch>: the one word for this branch, its hop count and merge time starting fresh.
 pr_word() {
-    local branch="$1" merged_at="" hops=0 fields state base at
+    local branch="$1" merged_at="" hops=0 own_head="" fields state base at head
     while :; do
         fields="$(pr_fields "$branch")"
         if [[ "$fields" == none || "$fields" == unknown ]]; then
             [[ $hops -eq 0 ]] && echo "$fields" || echo "stacked:$branch"
             return
         fi
-        IFS=$'\t' read -r state base at <<<"$fields"
+        IFS=$'\t' read -r state base at head <<<"$fields"
+        [[ "$at" != - ]] || at=""
+        [[ $hops -gt 0 ]] || own_head="$head"
         case "$state" in
             OPEN) echo open; return ;;
             CLOSED) echo closed; return ;;
@@ -84,7 +96,7 @@ pr_word() {
             *) echo unknown; return ;;
         esac
         if [[ $hops -gt 0 && ( -z "$at" || -z "$merged_at" || ! "$merged_at" < "$at" ) ]]; then
-            echo "orphaned:$branch"
+            if in_default "$own_head"; then echo closable; else echo "orphaned:$branch"; fi
             return
         fi
         if [[ "$base" == "$default" ]]; then

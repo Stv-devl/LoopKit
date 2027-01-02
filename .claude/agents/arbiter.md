@@ -129,7 +129,11 @@ In a frozen-case block the id is the case id in capitals: B204, never b204, and 
 
 Declared rewrite of a test-after file (plan step 7; the file is not frozen, so this never unfreezes
 anything). Judge the new title against the plan's reason and the spec as for a frozen case, with one
-verdict per (path, case):
+verdict per (path, case). Copy the id from the plan's row, in the first of these forms that applies: a Python
+file where several `def test_` share the id → the full function name (`test_b3_x`); a title whose id has the
+letter U, M, R or B → that id in capitals (`U2`); any other Python test, one with no id included → the full
+function name (`test_s27_ac5_a`); any other title → the next free `U` id the new title starts with. Never a
+bare title:
 
 ```
 ARBITER VERDICT

@@ -28,7 +28,13 @@ the work bends to it; an `amended` line decided by the arbiter says so.
 
 A plan that rewrites existing cases of a test-after file (one the freeze does not cover,
 hooks and components) lists each one in the same `Frozen cases to amend:` block, so the PR's
-guarded block does not report it as an undeclared rewrite. The id is the case id (`U2`) or,
-in a Python file where several `def test_` share an id, the full function name the guarded
-block reports (`test_s27_ac5_a`); the hash is that of the new title.
+guarded block does not report it as an undeclared rewrite. The id is the first of these forms that applies:
+1. a Python file where several `def test_` share the id → the full function name the guarded block
+   reports (`test_b3_x`);
+2. a title whose id has the letter U, M, R or B → that id, in capitals (`U2`);
+3. any other Python test → the full function name (`test_s27_ac5_a`);
+4. any other title → the next free `U` id of the plan, which the new title then starts with.
+
+The hash is that of the new title. Known limit: an id with another letter that the guarded block reports
+in short form (a TypeScript title `S27 …`) stays listed there, even ledgered.
 Such a row writes no `.tdd-unfrozen` line: the file is not frozen.

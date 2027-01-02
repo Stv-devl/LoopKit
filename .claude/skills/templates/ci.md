@@ -57,7 +57,7 @@ listed because they are steps you can delete, not because `00-project.md` counts
 > Add the dependency when you scaffold: `pnpm add -D @vitest/coverage-v8`.
 >
 > `/loop:ship` runs Vitest once locally: `test:coverage` alone when it is a run-once
-> `vitest run --coverage` script, else `test:run`. The CI file keeps both steps.
+> `vitest run --coverage` script, or a plain `pnpm --filter <package>` relay to one, else `test:run`. The CI file keeps both steps.
 
 **No agent runs in CI.** Everything above is deterministic — `11-token-budget.md`
 is explicit that those cost compute, not model context, which is why they are

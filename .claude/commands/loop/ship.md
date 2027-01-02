@@ -29,7 +29,13 @@ form the hook allows.
 
 ### 1. Gates (parallel)
 
-ONE message, the independent commands at once — they read the same tree and write
+First, alone in its own Bash call, run `.claude/scripts/coverage-relay.sh` (no allow entry,
+so it may ask once). It prints `coverage relay: …` (exit 0) → `pnpm test:coverage` replaces
+the whole `if`/`fi` block in the batch. Any other exit, a missing script included, is not a red
+gate → the block runs as written. A `no coverage: <reason>` line goes in the report; `no relay: …`
+does not, the root script runs coverage itself.
+
+Then ONE message, the independent commands at once — they read the same tree and write
 nothing:
 
 ```bash
@@ -40,8 +46,10 @@ pnpm lint               # --max-warnings=0 — rules only ESLint sees (hook rule
                         # The eslint hook is non-blocking; this is where lint
                         # actually gates.
 # Vitest runs ONCE. A run-once coverage script runs every test AND checks the floor;
-# without one, test:run alone (the floor skipped in one line). The jq probe only reads
-# package.json; it is not on the allow list, so it may ask once where nobody allowed it.
+# without one, test:run alone (the floor skipped in one line). A monorepo root script that
+# relays to a package is answered by the relay call above, never from inside this block.
+# The jq probe only reads package.json; it is not on the allow list, so the block may ask
+# once where nobody allowed it.
 if jq -e '(.scripts["test:coverage"] // "") | test("vitest run") and test("--coverage")' package.json >/dev/null 2>&1
 then
   pnpm test:coverage    # run-once with coverage (05-testing.md thresholds) — NEVER watch mode
@@ -78,7 +86,9 @@ alongside vitest and coverage — sharing the machine with them is what makes a 
 flaky (`e2e-playwright` skill, "When it runs").
 
 **Project slot `background-full-set`** — `## background-full-set` in `.claude/overlays/commands/loop/ship.md`; absent → none.
-The section holds exactly one command: one record per tree, and a new run stops the live one. That command, also listed in
+The section holds exactly one command: one record per tree, and a new run stops the live one. It may add one line
+`Surface: <path> [<path>…]`, the folders the command covers: review then starts it only when the diff touches one, and
+here the `extra-gates` rule above still decides whether the diff requires it. That command, also listed in
 `extra-gates`, ran in the background since review start (`/loop:review`); here it runs as
 `python3 .claude/hooks/kit-fullset.py gate -- <command>`, alone in its own Bash call, and its exit is the gate's.
 It reuses the background result only when it was green on this exact tree (`kit-fullset: reused (<fingerprint>)`), else
@@ -319,7 +329,7 @@ is the line staying `READY` below, or `BLOCKED` with its reason.
 
 ```
 ## Ship: <feature>
-- Gates: typecheck ✓ | lint ✓ | <test:coverage or test:run, the one that ran> ✓ (<n> tests; <n>% or "no run-once coverage script") | build ✓ | <background-full-set command>: reused (<fingerprint>) | ran (<reason>)   (only with the slot)
+- Gates: typecheck ✓ | lint ✓ | <test:coverage or test:run, the one that ran> ✓ (<n> tests; <n>% or the `no coverage: <reason>` line printed) | build ✓ | <background-full-set command>: reused (<fingerprint>) | ran (<reason>)   (only with the slot)
 - Security: audit ✓ (<n> advisories, or "<pkg> — no fix published, your call") | bundle secrets ✓ (or "SCAN NOT RUN: <the missing path>")
 - Audit: <surfaces> — <n> Critical / <n> Major / <n> Minor → <k> in docs/work/<slug>/follow-ups.md   (or "not armed — profile <economy|standard>", or "not armed — diff touches no audit surface (<reason>); review security ran")
 - Criteria: <n>/<n> met — <the unmet ones, if any>

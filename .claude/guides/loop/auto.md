@@ -53,22 +53,24 @@ lifted it once, so `retry the same write` (it asks the user one click, as in `mo
 
 ## Contract gate
 
-**End of Phase 1 in `auto`: the one stop after the framing.** Ask one
+**End of Phase 1 in `auto`: the one stop after the framing.** First print the full text
+in the message, before the call: the spec's `## Pour toi` verbatim, then research's `majeur` gaps
+(`## Écarts avec la vue`, one line each, or `Écarts majeurs : aucun`), then the spec's Objective,
+Scope IN/OUT and Acceptance criteria verbatim under `Contract (validated by this go)` (full/BMAD: the
+reviewed stories) and research's `Traps`, one line each. Then ask one
 `AskUserQuestion`, header `Contract gate`, never pre-filled, whose text opens with
-exactly these two lines (the record hook parses them):
+exactly these two lines (the record hook parses them; they stay first and adjacent):
 
 ```
 Contract go — docs/work/<slug>/research.md
 Validation: auto
 ```
 
-then, after a blank line, the spec's `## Pour toi` verbatim, then research's `majeur` gaps
-(`## Écarts avec la vue`, one line each, or `Écarts majeurs : aucun`) — the user's
-3-minute view comes first, the two lines above stay first and adjacent for the hook —
-then the spec's Objective, Scope IN/OUT and Acceptance criteria verbatim under
-`Contract (validated by this go)` (full/BMAD: the reviewed stories) and research's
-`Traps`, one line each; last, unless `.claude/.token-context` says `supervised: yes`, the line
-`Purge automatique : lance ./workflow.sh`. Answers: `as written` (→ `kit-attempts.py pass` on `contract`;
+The question holds only, after them and a blank line, a short view: the objective in 300 characters at most, the
+touched areas in 300 at most, the `majeur` gaps in 500 at most (past it, `+ <n> autres`), the paths of the spec and of
+`research.md`; last, unless `.claude/.token-context` says `supervised: yes`, the line
+`Purge automatique : lance ./workflow.sh`. A question never passes 1,800 characters: the tool cuts it near 2,000, and
+the user would approve a text they cannot read. Answers: `as written` (→ `kit-attempts.py pass` on `contract`;
 the hook writes the auto record) or free text to amend (the "Contract amendment" rules
 of `/loop:orchestrate` Phase 3). Right after `as written`, on the base branch run `git switch -c feat/<slug> <base>`
 alone in its own Bash call (no `cd`, no `&&`, nothing before or after it: any other shape

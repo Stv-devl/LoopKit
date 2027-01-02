@@ -37,8 +37,9 @@ a kit-local worktree handoff at `awaiting-merge` with `pr: none` is closable whe
 a main-tree handoff at `awaiting-merge` with `pr: none` and no `.claude/worktrees/<slug>` left (close already ran) is closable without `loop-pr-state.sh` or the default-branch sync when that same `merge-base --is-ancestor` succeeds: `/loop:ship` step 5, the handoff → `phase: shipped`, then `git branch -d feat/<slug>` (no `close`);
 the count below is computed **after** it, since a
 merged prerequisite unblocks its dependants; `closed` → board `BLOCKED` "PR closed
-unmerged", story `Approved`; `orphaned:<b>` → say the commits never reached the default
-branch, and stop on that track; `open`, `stacked:<b>`, `unknown`, `none` → one line each,
+unmerged", story `Approved`; `orphaned:<b>` → run `git fetch origin` once and ask the script again
+(it reads the default branch known locally). Still `orphaned` → say the commits never reached the default
+branch, or reached it rewritten by a squash or a rebase, and stop on that track; `open`, `stacked:<b>`, `unknown`, `none` → one line each,
 nothing moved. A PR still open is not `Done`.
 
 Stories: the directory passed as argument, else the one named by

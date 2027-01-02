@@ -651,6 +651,30 @@ def check_ci_scripts() -> list[Finding]:
     return [Finding("ci-scripts", OK, fmt(called))]
 
 
+APP_CODE = (".ts", ".tsx", ".js", ".jsx", ".vue", ".svelte")
+
+
+def undeclared_app_folders(config) -> list[str]:
+    """Each `<folder>` with a tracked `package.json` and tracked code in `<folder>/src`, that is no app
+    root and no server folder. The root `src/` is always an app folder, never listed. No git: none."""
+    try:
+        result = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(ROOT), "ls-files", "-z"],
+                                capture_output=True)
+    except OSError:
+        return []
+    if result.returncode != 0:
+        return []
+    tracked = {os.fsdecode(raw) for raw in result.stdout.split(b"\0") if raw}
+    folders = {path.split("/src/", 1)[0] for path in tracked
+               if path.endswith(APP_CODE) and "/src/" in path and not path.startswith("src/")}
+    servers = [root + "/" for root in config.server_roots]
+    return sorted(
+        os.fsencode(folder).decode("utf-8", "backslashreplace") for folder in folders
+        if f"{folder}/package.json" in tracked and folder not in config.app_roots
+        and not any(s.startswith(folder + "/") or f"{folder}/".startswith(s) for s in servers)
+    )
+
+
 def check_project_config() -> list[Finding]:
     """`.claude/project.json` through the hooks' one reader: valid, and every app root exists."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -667,6 +691,11 @@ def check_project_config() -> list[Finding]:
     if missing:
         return [Finding("project-config", DIVERGENCE, "declared app root(s) missing on disk",
                         [f"app_roots: {root}" for root in missing])]
+    undeclared = undeclared_app_folders(config)
+    if undeclared:
+        return [Finding("project-config", INFO, "app code outside the declared app roots",
+                        [f"{folder}: code in {folder}/src under no declared app root  →  add it to app_roots in "
+                         f"{PROJECT_JSON}" for folder in undeclared])]
     return [Finding("project-config", OK,
                     f"{len(config.app_roots)} app root(s), {len(config.codegen_commands)} codegen command(s)")]
 

@@ -526,5 +526,105 @@ jq -e '.run_id == "hand-written-1" and .state == "done"' "$RECORD" >/dev/null \
     || fail FS24 "the late end-write overwrote the hand-written record: $(<"$RECORD")"
 okcase
 
+# FS25-FS32 (trial-false-signals): `run --base <rev> --surface <path>` starts the command only when the
+# diff since the base touches a surface. mksurf: a fixture whose first commit holds both sides; sets BASE.
+mksurf() {
+    mkfix
+    mkdir -p "$REPO/backend/app" "$REPO/backend-old" "$REPO/frontend"
+    printf 'one\n' >"$REPO/backend/app/a.py"
+    printf 'one\n' >"$REPO/backend-old/x.py"
+    printf 'one\n' >"$REPO/frontend/a.ts"
+    git -C "$REPO" add backend backend-old frontend
+    git -C "$REPO" commit -q -m sides
+    BASE="$(git -C "$REPO" rev-parse HEAD)"
+}
+want_idle() {
+    want_rc "$1" 0
+    want_last "$1" "kit-fullset: not started (no change under $2)"
+    want_runs "$1" 0
+    [[ ! -e "$RECORD" ]] || fail "$1" "a skipped run wrote a record: $(<"$RECORD")"
+}
+
+# FS25
+mksurf
+printf 'two\n' >"$REPO/frontend/a.ts"
+cap run --base "$BASE" --surface backend/ -- ./stub.sh
+want_idle FS25 backend
+okcase
+
+# FS26
+mksurf
+printf 'two\n' >"$REPO/backend/app/a.py"
+git -C "$REPO" commit -q -am backend
+printf 'two\n' >"$REPO/frontend/a.ts"
+cap run --base "$BASE" --surface backend/ -- ./stub.sh
+want_rc FS26 0
+want_runs FS26 1
+rec_is "done" || fail FS26 "no done record after a backend change"
+okcase
+
+# FS27
+mksurf
+printf 'new\n' >"$REPO/backend/b.py"
+cap run --base "$BASE" --surface docs --surface backend -- ./stub.sh
+want_rc FS27 0
+want_runs FS27 1
+git -C "$REPO" add backend/b.py
+cap run --base "$BASE" --surface backend -- ./stub.sh
+want_rc FS27 0
+want_runs FS27 2
+okcase
+
+# FS28
+mksurf
+git -C "$REPO" mv backend/app/a.py frontend/a.py
+git -C "$REPO" commit -q -m moved
+cap run --base "$BASE" --surface backend -- ./stub.sh
+want_rc FS28 0
+want_runs FS28 1
+okcase
+
+# FS29
+mksurf
+printf 'two\n' >"$REPO/backend-old/x.py"
+cap run --base "$BASE" --surface backend -- ./stub.sh
+want_idle FS29 backend
+okcase
+
+# FS30
+mksurf
+for base in 1111111111111111111111111111111111111111 --help; do
+    rm -f "$REPO/ran.log"
+    cap run --base "$base" --surface backend -- ./stub.sh
+    want_rc FS30 0
+    want_runs FS30 1
+    [[ "$ERR" == *'base'* ]] || fail FS30 "the unreadable base $base is not named on stderr: [$ERR]"
+done
+okcase
+
+# FS31
+mksurf
+printf 'two\n' >"$REPO/frontend/a.ts"
+cap run --base "$BASE" --surface backend -- ./stub.sh
+want_idle FS31 backend
+cap gate -- ./stub.sh
+want_rc FS31 0
+want_ran FS31 'no record' 0
+want_runs FS31 1
+okcase
+
+# FS32
+mksurf
+usage_refused FS32 run --base "$BASE" -- ./stub.sh
+usage_refused FS32 run --surface backend -- ./stub.sh
+usage_refused FS32 run --base "$BASE" --surface /backend -- ./stub.sh
+usage_refused FS32 run --base "$BASE" --surface ../backend -- ./stub.sh
+usage_refused FS32 run --base "$BASE" --surface . -- ./stub.sh
+usage_refused FS32 run --base "$BASE" --surface -- ./stub.sh
+usage_refused FS32 run --base "$BASE" --base "$BASE" --surface backend -- ./stub.sh
+usage_refused FS32 run --base "$BASE" --surface backend ./stub.sh
+usage_refused FS32 gate --base "$BASE" --surface backend -- ./stub.sh
+okcase
+
 echo "test-fullset: $CASES cases ok"
-[[ "$CASES" -eq 24 ]] || fail FLOOR "expected 24 cases, ran $CASES"
+[[ "$CASES" -eq 32 ]] || fail FLOOR "expected 32 cases, ran $CASES"

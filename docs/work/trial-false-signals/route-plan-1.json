@@ -1,0 +1,110 @@
+{
+  "mode": "plan",
+  "pass": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Major",
+      "claim": "the id rule of a declared rewrite prescribes ids the ledger refuses (S27) and loses the shared-id rule (two test_b3_ functions)",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "the rule gives the full function name for a shared Python id, the U/M/R/B id otherwise, the full name for any other Python test, else the next free U; cases cover test_s27_ac5_a, two test_b3_ functions, a unique test_b517_x and a TypeScript title starting with S27",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F2",
+      "severity": "Major",
+      "claim": "the fetch-and-retry before concluding orphaned is added to closing.md only, tracks.md keeps its own orphaned action",
+      "p1_class": "b",
+      "kind": "demonstrated",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": "tracks.md is in Files and in write step 1 with the same wording, and TF1 asserts it on both files",
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F3",
+      "severity": "Minor",
+      "claim": "an empty mergedAt collapses under the tab read and the commit id lands in the merge date, which can print a wrong closable",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F4",
+      "severity": "Minor",
+      "claim": "patterns/tests.md holds a second copy of: test-after names carry none",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F5",
+      "severity": "Minor",
+      "claim": "the gate text contract does not place the Purge line, the Permission widening block and the open critic items",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F6",
+      "severity": "Minor",
+      "claim": "the character count of TF5 depends on the locale",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F7",
+      "severity": "Minor",
+      "claim": "the record-hook cases and most negative cases pass on the current code, so they are pins and not RED cases",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    },
+    {
+      "id": "F8",
+      "severity": "Minor",
+      "claim": "the two new command shapes have no allow entry and may prompt, the plan does not say so",
+      "p1_class": null,
+      "kind": "vigilance",
+      "status": "new",
+      "in_rewritten_section": false,
+      "closure": null,
+      "hook": null,
+      "leg": "claude",
+      "test_path": null
+    }
+  ]
+}

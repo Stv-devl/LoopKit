@@ -2698,8 +2698,8 @@ pk_small5="$(grep -F '5. Ask exactly one' "$SMALL_CMD" || true)"
 pk PK71 in_order "$pk_plan_tpl" 'Base: <sha>' '## Pour toi (lecture 3 min)' '## Skips'
 pk PK71.2 has "$PLAN" 'written in `moi` only'
 pk PK71.2b has "$PLAN" 'its tree lists exactly the paths of `## Files`'
-pk PK71.3 has_in "$pk_plan7" 'prints `## Pour toi` verbatim after the parsed block and a blank line'
-pk PK71.3b in_order "$pk_plan7" 'Plan go — docs/work/<slug>/plan.md' 'prints `## Pour toi` verbatim' 'Contract (validated by this go)'
+pk PK71.3 has_in "$pk_plan7" 'prints `## Pour toi` verbatim in the message, before the call'
+pk PK71.3b in_order "$pk_plan7" 'prints `## Pour toi` verbatim in the message' 'Contract (validated by this go)'
 pk PK71.4 has_in "$pk_spec_tpl" '## Pour toi (lecture 3 min)'
 pk PK71.4b has "$SPEC_CMD" 'written on `Validation: auto` only'
 pk PK71.4c has_in "$(view_of "$pk_spec_tpl")" 'vérifié'
@@ -2709,7 +2709,7 @@ pk PK71.5 has_in "$pk_res_tpl" '## Écarts avec la vue'
 pk PK71.5b has_in "$pk_res_tpl" 'majeur'
 pk PK71.5c has_in "$pk_res_tpl" 'mineur'
 pk PK71.5d has_in "$pk_res_tpl" 'table/column, route, dependency, destructive migration, rights'
-pk PK71.6 in_order "$pk_cg" 'Validation: auto' '`## Pour toi`' 'Contract (validated by this go)'
+pk PK71.6 in_order "$pk_cg" '`## Pour toi`' 'Contract (validated by this go)' 'Validation: auto'
 pk PK71.6b next_line_is "$pk_cg" 'Contract go — docs/work/<slug>/research.md' 'Validation: auto'
 pk PK71.15 in_order "$pk_small_tpl" 'Base: <branch> <sha>' '## Pour toi (lecture 3 min)' '### Objectif' '### Ce que ça touche' '### Comment tu testes' '## Objective'
 pk PK71.15b lacks_in "$(view_of "$pk_small_tpl")" '### Tables'
@@ -3109,6 +3109,75 @@ ts_vitest() {
     || { echo 'TS3c: a watch-shaped test:coverage did not fall back to test:run' >&2; exit 1; }
 [[ "$(ts_vitest d '')" == 'test:run' ]] \
     || { echo 'TS3d: no package.json did not run test:run alone' >&2; exit 1; }
+# TS3e-TS3p (trial-false-signals) a root test:coverage that relays to a workspace package runs when its
+# target is run-once with coverage. ts_relay <id> <root test:coverage> <target test:coverage> <want> [package
+# name] [package folder]: ship.md's sequence in a fixture monorepo that holds the relay script: the script
+# alone, and on exit 0 `pnpm test:coverage`, else the block.
+ts_relay() {
+    local id="$1" dir="$ts_tmp/$1" want="$4" name="${5:-frontend}" folder="${6:-frontend}" got
+    mkdir -p "$dir/$folder" "$dir/.claude/scripts"
+    [[ ! -f "$ROOT/.claude/scripts/coverage-relay.sh" ]] \
+        || cp "$ROOT/.claude/scripts/coverage-relay.sh" "$dir/.claude/scripts/"
+    jq -n --arg s "$2" '{scripts: {"test:run": "pnpm --filter frontend test:run", "test:coverage": $s}}' >"$dir/package.json"
+    jq -n --arg n "$name" --arg s "$3" '{name: $n, scripts: {"test:run": "vitest run", "test:coverage": $s}}' \
+        >"$dir/$folder/package.json"
+    [[ -z "${TS_EXTRA:-}" ]] || { mkdir -p "$dir/$TS_EXTRA" && cp "$dir/$folder/package.json" "$dir/$TS_EXTRA/"; }
+    : >"$dir/log"
+    if (cd "$dir" && .claude/scripts/coverage-relay.sh) >"$dir/out" 2>&1; then
+        (cd "$dir" && TS_LOG="$dir/log" PATH="$ts_tmp/bin:$PATH" pnpm test:coverage) >>"$dir/out" 2>&1
+    else
+        (cd "$dir" && TS_LOG="$dir/log" PATH="$ts_tmp/bin:$PATH" bash -c "$ts_block") >>"$dir/out" 2>&1
+    fi
+    got="$(<"$dir/log")"
+    [[ "$got" == "$want" ]] || { echo "TS3 $id: expected '$want', ran '$got'" >&2; TS3_FAIL=1; }
+}
+TS3_FAIL=0
+ts_cov='vitest run --coverage'
+ts_relay e 'pnpm --filter frontend test:coverage' "$ts_cov" test:coverage
+grep -Fq 'coverage relay: frontend' "$ts_tmp/e/out" || { echo 'TS3 e: the relay is not named' >&2; TS3_FAIL=1; }
+ts_relay f1 'pnpm -F frontend test:coverage' "$ts_cov" test:coverage
+ts_relay f2 'pnpm --filter=frontend run test:coverage' "$ts_cov" test:coverage
+ts_relay f3 'pnpm --dir apps/web test:coverage' "$ts_cov" test:coverage web apps/web
+ts_relay f4 'pnpm -C apps/web run test:coverage' "$ts_cov" test:coverage web apps/web
+ts_relay f5 'pnpm --filter ./apps/web test:coverage' "$ts_cov" test:coverage web apps/web
+ts_relay f6 'pnpm --filter @acme/web test:coverage' "$ts_cov" test:coverage @acme/web apps/web
+ts_relay g 'pnpm --filter frontend test:coverage' 'vitest --coverage' test:run
+grep -Fq 'no coverage: ' "$ts_tmp/g/out" || { echo 'TS3 g: the reason of the fallback is not printed' >&2; TS3_FAIL=1; }
+ts_relay h 'pnpm --filter frontend test:coverage' 'vitest run' test:run
+ts_relay i1 'pnpm --filter other test:coverage' "$ts_cov" test:run
+ts_relay i2 'pnpm --filter frontend test:cov' "$ts_cov" test:run
+TS_EXTRA=copy ts_relay j 'pnpm --filter frontend test:coverage' "$ts_cov" test:run
+ts_relay k1 'pnpm --filter "./packages/*" test:coverage' "$ts_cov" test:run frontend packages/web
+ts_relay k2 'pnpm --filter frontend... test:coverage' "$ts_cov" test:run
+ts_relay l 'pnpm --filter frontend test:coverage && echo done' "$ts_cov" test:run
+ts_relay m 'pnpm --filter frontend test:coverage' 'pnpm --dir ../other test:coverage' test:run
+ts_relay n 'pnpm --filter frontend test:coverage' "$ts_cov" test:run frontend node_modules/frontend
+mkdir -p "$ts_tmp/other"
+printf '%s\n' '{"name":"other","scripts":{"test:coverage":"vitest run --coverage"}}' >"$ts_tmp/other/package.json"
+ts_relay o 'pnpm --dir ../other test:coverage' "$ts_cov" test:run
+ts_relay p 'pnpm --filter frontend test:coverage' 'vitest run --coverage --watch' test:run
+# TS3q every command ship.md prescribes for the vitest step passes the shell guard at the project root; the
+# control, the script inside an `if`, is denied.
+ts_guard() {
+    jq -n --arg c "$1" --arg d "$ROOT" \
+        '{hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' \
+        | CLAUDE_PROJECT_DIR="$ROOT" CWK_HOOK_TIMING=0 CWK_HEALTH_LOG=0 "$ROOT/.claude/hooks/prevent-destructive-commands.sh" 2>/dev/null \
+        | jq -r '.hookSpecificOutput.permissionDecision // empty'
+}
+ts_script="$(grep -oE '`\.claude/scripts/coverage-relay\.sh[^`]*`' "$SHIP" | tr -d '`' | sort -u || true)"
+[[ -n "$ts_script" ]] || { echo 'TS3 q: ship.md writes no command for the relay script' >&2; TS3_FAIL=1; }
+[[ "$(ts_guard "$ts_block")" != deny ]] || { echo 'TS3 q: the guard denies the vitest block' >&2; TS3_FAIL=1; }
+[[ -z "$ts_script" || "$(ts_guard "$ts_script")" != deny ]] \
+    || { echo "TS3 q: the guard denies: $ts_script" >&2; TS3_FAIL=1; }
+[[ "$(ts_guard 'if true; then .claude/scripts/coverage-relay.sh; fi')" == deny ]] \
+    || { echo 'TS3 q: control, the script inside an if is not denied' >&2; TS3_FAIL=1; }
+# TS3r a copy of the package under an open worktree is not a second package.
+TS_EXTRA=.claude/worktrees/x/frontend ts_relay r 'pnpm --filter frontend test:coverage' "$ts_cov" test:coverage
+# TS3s a root script that runs coverage itself is no relay, and is never reported as having no coverage.
+ts_relay s "$ts_cov" "$ts_cov" test:coverage
+grep -Fq 'no relay: ' "$ts_tmp/s/out" && ! grep -Fq 'no coverage' "$ts_tmp/s/out" \
+    || { echo "TS3 s: a root coverage run is misreported: $(head -n1 "$ts_tmp/s/out")" >&2; TS3_FAIL=1; }
+[[ "$TS3_FAIL" -eq 0 ]] || { echo 'TS3e-TS3s: failing, see above' >&2; exit 1; }
 rm -r "$ts_tmp"
 # TS4 kit-ci.yml: lint, suites, test-hooks.sh in matrix shards, and one aggregate check `kit`.
 ts_job() { awk -v j="  $1:" '$0 == j {on=1; next} on && /^  [a-z][a-z0-9_-]*:$/ {exit} on' "$K2_CI"; }
@@ -5183,5 +5252,83 @@ for st_t in "$(st_flat "$ll_o_p4")" "$(rp_flat "$ROOT/.claude/agents/implementer
     pk "ST25 ${st_t:0:40}" grep -Eiq 'before (creating|the first|your first)[^.]*Python file[^.]*`\.claude/rules/07-backend\.md`|`\.claude/rules/07-backend\.md`[^.]*before (creating|the first|your first)[^.]*Python file' <<<"$st_t"
 done
 [[ "$PK_FAIL" -eq 0 ]] || { echo 'ST18-ST29: failing, see above' >&2; exit 1; }
+
+# TF1-TF7 (trial-false-signals): the prompts give the right answer in the six cases of the EcoCrew trial.
+tf_flat() { tr -s ' \n' '  ' <"$1"; }
+tf_text() { tr -s ' \n' '  ' <<<"$1"; }
+# TF1 a false `orphaned` is retried once on a fresh default branch, in both closing checks.
+for tf_f in "$G_CLOSING" "$TRACKS"; do
+    pk "TF1 $(basename "$tf_f")" in_order "$(tf_flat "$tf_f")" '`orphaned:<b>` → run `git fetch origin` once and ask the script again' \
+        'Still `orphaned` → say the commits never reached the default branch'
+done
+# TF2 the background set has a surface, in the prompts that start it and where it is declared.
+for tf_f in "$REVIEW" "$ORCHESTRATE"; do
+    pk "TF2 $(basename "$tf_f")" has_in "$(tf_flat "$tf_f")" \
+        'python3 .claude/hooks/kit-fullset.py run --base <the plan'"'"'s Base> --surface <path> -- <command>'
+done
+pk 'TF2 ship.md' has_in "$(tf_flat "$SHIP")" '`Surface: <path> [<path>…]`'
+pk 'TF2 overlay template' has_in "$(tf_flat "$ROOT/templates/overlays/commands/loop/ship.md")" '`Surface: <path> [<path>…]`'
+# TF3, TF4, TF6 the full text goes in the message, a bounded view in the question, the parsed lines first.
+tf_budget='the objective in 300 characters at most, the touched areas in 300 at most, the `majeur` gaps in 500 at most'
+tf_ui="$(section "$INTERFACE" '5. **INTERFACE GATE' '6. **Write**' || true)"
+tf_i=0
+for tf_t in "$pk_cg" "$pk_plan7" "$tf_ui"; do
+    tf_i=$((tf_i + 1))
+    tf_t="$(tf_text "$tf_t")"
+    pk "TF3.$tf_i message, then question" in_order "$tf_t" 'in the message, before the call' 'Contract (validated by this go)' 'The question holds only'
+    pk "TF4.$tf_i budgets" has_in "$tf_t" "$tf_budget"
+    pk "TF4.$tf_i limit" has_in "$tf_t" 'A question never passes 1,800 characters'
+done
+pk 'TF6 contract gate' next_line_is "$pk_cg" 'Contract go — docs/work/<slug>/research.md' 'Validation: auto'
+pk 'TF6 plan gate' next_line_is "$pk_plan7" 'Plan go — docs/work/<slug>/plan.md' '   Frozen cases to amend:'
+# TF5 a question filled to its budgets from the longest spec fits; the old form did not. Python counts
+# characters whatever the locale.
+tf_sizes="$(python3 -I - "$ROOT" <<'PY'
+import re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+specs = {p: p.read_text(encoding="utf-8") for p in (root / "docs/specs").glob("*.md")}
+text = max(specs.values(), key=len)
+slug = max((p.stem for p in specs), key=len)
+
+
+def part(title: str) -> str:
+    return re.search(rf"^## {title}.*?\n(.*?)(?=^## |\Z)", text, re.M | re.S).group(1).strip()
+
+
+view = f"{part('Objective')[:300]}\n\n{part('Scope')[:300]}\n\n{part('Acceptance criteria')[:500]}\n+ 99 autres\n\n"
+heads = (
+    f"Contract go — docs/work/{slug}/research.md\nValidation: auto\n\n",
+    f"Plan go — docs/work/{slug}/plan.md\nFrozen cases to amend:\nnone\n\nPermission widening:\nnone\n\n",
+)
+tail = f"docs/work/{slug}/research.md\ndocs/specs/{slug}.md\n\nPurge automatique : lance ./workflow.sh"
+new = max(len(head + view + tail) for head in heads)
+old = len(heads[0] + part("Objective") + part("Scope") + part("Acceptance criteria"))
+print(new, old)
+PY
+)"
+read -r tf_new tf_old <<<"$tf_sizes"
+pk "TF5 bounded question (${tf_new:-none})" test "${tf_new:-9999}" -le 1800
+pk "TF5 old form (${tf_old:-none})" test "${tf_old:-0}" -gt 2000
+# TF7 one id rule for a rewritten test-after case, and its examples are ids the record hook reads.
+for tf_f in "$PLAN" "$G_FROZEN" "$ARBITER"; do
+    tf_t="$(tf_flat "$tf_f")"
+    for tf_n in '`test_b3_x`' '`test_s27_ac5_a`' 'the next free `U` id'; do pk "TF7 $(basename "$tf_f") $tf_n" has_in "$tf_t" "$tf_n"; done
+done
+pk 'TF7 tests.md' has_in "$(tf_flat "$ROOT/.claude/skills/patterns/tests.md")" 'Test-after names carry none, except a rewritten case'
+tf_ids="$(python3 -I - "$ROOT/.claude/hooks/loop-record.py" <<'PY'
+import re, sys
+from pathlib import Path
+
+source = Path(sys.argv[1]).read_text(encoding="utf-8")
+case = re.compile(re.search(r'^REWRITE_CASE_RE = re\.compile\(r"(.+)"\)$', source, re.M).group(1))
+row = re.compile(re.search(r'^ROW_RE = re\.compile\(r"(.+)"\)$', source, re.M).group(1))
+for name in ("test_b3_x", "B517", "test_s27_ac5_a", "U7", "S27"):
+    print(name, bool(case.match(name)), bool(row.match(f"src/a.test.tsx | {name} | {'0' * 64}")))
+PY
+)"
+pk 'TF7 ids' test "$tf_ids" = $'test_b3_x True True\nB517 True True\ntest_s27_ac5_a True True\nU7 True True\nS27 False False'
+[[ "$PK_FAIL" -eq 0 ]] || { echo 'TF1-TF7: failing, see above' >&2; exit 1; }
 
 echo 'workflow contract fixtures: green.'

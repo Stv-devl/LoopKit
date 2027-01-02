@@ -724,6 +724,50 @@ KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" || true)"
 grep -Fq 'records no recognised event yet' <<<"$KD_OUT" && KD_FAIL+=(KD47)
 rm "$KH_LOG"
 
+# KD48-KD54 (trial-false-signals): a tracked app folder (`<folder>/package.json` and code in `<folder>/src`)
+# that `app_roots` does not declare is an INFO row naming it. kf_doctor <app_roots> <server_roots> sets
+# KD_OUT and KD_RC.
+KF_LINE='under no declared app root'
+kf_doctor() {
+    python3 -I -B "$HOOKS_DIR/project_config.py" defaults \
+        | jq --argjson a "$1" --argjson s "$2" '.app_roots = $a | .server_roots = $s' > "$SCRATCH/.claude/project.json"
+    KD_RC=0
+    KD_OUT="$(python3 "$SCRATCH/.claude/hooks/kit-doctor.py" 2>&1)" || KD_RC=$?
+}
+kf_row() { grep -Eq "^ *$1 +project-config" <<<"$KD_OUT"; }
+
+kf_doctor '[]' '[]'
+KF_N="$(kc_count "$KD_OUT")"
+kc_track frontend/package.json frontend/src/a.ts
+kf_doctor '[]' '[]'
+kf_row INFO && ! kf_row ok && grep -F "frontend: " <<<"$KD_OUT" | grep -F "$KF_LINE" | grep -F app_roots >/dev/null \
+    || KD_FAIL+=(KD48)
+[[ "$(kc_count "$KD_OUT")" == "$KF_N" ]] || KD_FAIL+=(KD54)
+kf_doctor '["frontend"]' '[]'
+kf_row ok && ! grep -Fq "$KF_LINE" <<<"$KD_OUT" || KD_FAIL+=(KD50)
+kc_track admin/package.json admin/src/pages/b.tsx
+kf_doctor '["frontend"]' '[]'
+kf_row INFO && grep -Fq "admin: " <<<"$KD_OUT" && ! grep -F "$KF_LINE" <<<"$KD_OUT" | grep -F 'frontend: ' >/dev/null \
+    || KD_FAIL+=(KD51)
+kc_clean frontend admin
+
+kc_track package.json src/a.ts src/features/src/b.ts
+kf_doctor '[]' '[]'
+kf_row ok && ! grep -Fq "$KF_LINE" <<<"$KD_OUT" || KD_FAIL+=(KD49)
+kc_clean package.json src
+
+kc_track server/package.json server/src/a.ts api/package.json api/src/b.ts
+mkdir -p "$SCRATCH/server/src"
+kf_doctor '[]' '["server/src","api"]'
+kf_row ok && ! grep -Fq "$KF_LINE" <<<"$KD_OUT" || KD_FAIL+=(KD52)
+kc_clean server api
+
+kc_track lib/src/a.ts docsite/package.json docsite/src/a.md
+kf_doctor '[]' '[]'
+kf_row ok && ! grep -Fq "$KF_LINE" <<<"$KD_OUT" || KD_FAIL+=(KD53)
+kc_clean lib docsite
+rm "$SCRATCH/.claude/project.json"
+
 KD41_DIR="$(mktemp -d /var/tmp/kd41.XXXXXX)"
 trap 'rm -r "$SCRATCH" "$KD41_DIR"' EXIT
 mkdir -p "$KD41_DIR/.claude/hooks" "$KD41_DIR/.claude/rules" "$KD41_DIR/.claude/skills/patterns" \

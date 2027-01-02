@@ -16,7 +16,8 @@ that is `/loop:review`'s `tests` dimension. Passing it is not an argument agains
 a review finding.
 
 Vitest runs once: `test:coverage` when a run-once coverage script exists (it runs
-every test and checks the floor), else `test:run` — a second run would only
+every test and checks the floor), at the root or in the one package the root script relays to
+(`coverage-relay.sh`), else `test:run` — a second run would only
 repeat the same tests. The background full set is reused at ship only when it was
 green on the same tree fingerprint, so a reused result proves the tree being
 shipped, never an earlier one.

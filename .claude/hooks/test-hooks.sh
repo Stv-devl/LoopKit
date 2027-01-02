@@ -5944,20 +5944,23 @@ SH
     printf '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}\n' >"$1/gh/repo.json"
 }
 
-# lp_pr <shim> <branch> <state> <base> [mergedAt]: one PR fixture.
+# lp_pr <shim> <branch> <state> <base> [mergedAt] [head commit]: one PR fixture.
 lp_pr() {
-    jq -cn --arg s "$3" --arg b "$4" --arg m "${5:-}" \
-        '{state: $s, baseRefName: $b, mergedAt: (if $m == "" then null else $m end), number: 7}' \
+    jq -cn --arg s "$3" --arg b "$4" --arg m "${5:-}" --arg h "${6:-}" \
+        '{state: $s, baseRefName: $b, mergedAt: (if $m == "" then null else $m end), number: 7}
+            + (if $h == "" then {} else {headRefOid: $h} end)' \
         >"$1/gh/pr-${2//\//_}.json"
 }
 
-# lp_state <id> <shim> <want> <args…>: loop-pr-state.sh prints exactly <want> and exits 0.
+# lp_state <id> <shim> <want> <args…>: loop-pr-state.sh prints exactly <want> and exits 0. It runs in
+# $LP_CWD when set, else in the suite's folder.
 lp_state() {
     local id="$1" shim="$2" want="$3" out code
     shift 3
     CASES=$((CASES + 1))
     set +e
-    out="$(LP_SHIM="$shim/gh" PATH="$shim/bin:$PATH" "$PROJECT_ROOT/.claude/scripts/loop-pr-state.sh" "$@" 2>/dev/null)"
+    out="$(cd "${LP_CWD:-.}" && LP_SHIM="$shim/gh" PATH="$shim/bin:$PATH" \
+        "$PROJECT_ROOT/.claude/scripts/loop-pr-state.sh" "$@" 2>/dev/null)"
     code=$?
     set -e
     [[ "$code" -eq 0 && "$out" == "$want" ]] || fail loop-pr-state.sh "$id" "expected '$want' exit 0, got '$out' exit $code"
@@ -6002,6 +6005,62 @@ run_loop_to_pr_step6_cases() {
     CASES=$((CASES + 1))
     s="$(PATH="$tmp/nogh" "$PROJECT_ROOT/.claude/scripts/loop-pr-state.sh" feat/s1 2>/dev/null)" || true
     [[ "$s" == unknown ]] || fail loop-pr-state.sh LP47.6 "gh absent: expected 'unknown', got '$s'"
+    rm -rf "$tmp"
+}
+
+# LP46.7-LP46.14 (trial-false-signals): a stack whose hop merged after its own base is `closable` only
+# when the head of the pass's own PR is in the default branch known locally.
+run_pr_state_rescue_cases() {
+    local tmp r s in_main top lost gone=1111111111111111111111111111111111111111 LP_CWD
+    tmp="$(mktemp -d)"
+    r="$tmp/repo"
+    lp_rescue_git() { git -C "$r" -c user.name=Fixture -c user.email=fixture@loopkit.invalid -c commit.gpgsign=false "$@"; }
+    git init -q -b main "$r"
+    lp_rescue_git commit -q --allow-empty -m base
+    lp_rescue_git switch -q -c rescued
+    lp_rescue_git commit -q --allow-empty -m pass
+    in_main="$(lp_rescue_git rev-parse HEAD)"
+    lp_rescue_git commit -q --allow-empty -m top
+    top="$(lp_rescue_git rev-parse HEAD)"
+    lp_rescue_git switch -q -c lost main
+    lp_rescue_git commit -q --allow-empty -m lost
+    lost="$(lp_rescue_git rev-parse HEAD)"
+    lp_rescue_git switch -q main
+    lp_rescue_git merge -q --no-ff -m rescue rescued
+    lp_rescue_git update-ref refs/remotes/origin/main main
+    LP_CWD="$r"
+
+    s="$tmp/late"; lp_pr_shim "$s"
+    lp_pr "$s" feat/a MERGED main 2026-11-19T09:00:00Z "$top"
+    lp_pr "$s" feat/s1 MERGED feat/a 2026-11-19T10:00:00Z "$in_main"
+    lp_state LP46.7 "$s" closable --chain feat/s1
+    lp_pr "$s" feat/s1 MERGED feat/a 2026-11-19T10:00:00Z "$lost"
+    lp_pr "$s" feat/a MERGED main 2026-11-19T09:00:00Z "$lost"
+    lp_state LP46.8 "$s" orphaned:feat/a --chain feat/s1
+    lp_pr "$s" feat/a MERGED main 2026-11-19T09:00:00Z "$top"
+    lp_state LP46.12 "$s" orphaned:feat/a --chain feat/s1
+    lp_pr "$s" feat/s1 MERGED feat/a 2026-11-19T10:00:00Z "$gone"
+    lp_state LP46.10 "$s" orphaned:feat/a --chain feat/s1
+    lp_pr "$s" feat/s1 MERGED feat/a 2026-11-19T10:00:00Z --help
+    lp_state LP46.13 "$s" orphaned:feat/a --chain feat/s1
+    lp_pr "$s" feat/s1 MERGED feat/a 2026-11-19T10:00:00Z "$lost"
+    lp_pr "$s" feat/a MERGED main '' "$top"
+    lp_state LP46.14 "$s" orphaned:feat/a --chain feat/s1
+
+    s="$tmp/three"; lp_pr_shim "$s"
+    lp_pr "$s" feat/b MERGED main 2026-11-19T09:00:00Z "$top"
+    lp_pr "$s" feat/a MERGED feat/b 2026-11-19T11:00:00Z "$top"
+    lp_pr "$s" feat/s1 MERGED feat/a 2026-11-19T10:00:00Z "$in_main"
+    lp_state LP46.9 "$s" closable --chain feat/s1
+
+    s="$tmp/late"
+    lp_pr "$s" feat/a MERGED main 2026-11-19T09:00:00Z "$top"
+    lp_pr "$s" feat/s1 MERGED feat/a 2026-11-19T10:00:00Z "$in_main"
+    mkdir -p "$tmp/plain"
+    LP_CWD="$tmp/plain" lp_state LP46.13b "$s" orphaned:feat/a --chain feat/s1
+    lp_rescue_git update-ref -d refs/remotes/origin/main
+    lp_state LP46.11 "$s" orphaned:feat/a --chain feat/s1
+    unset -f lp_rescue_git
     rm -rf "$tmp"
 }
 
@@ -6896,6 +6955,12 @@ run_auto_mode_step2_cases() {
         '{slug, plan, branch, base, base_sha, mode, tool: .contract_go.tool_use_id, rows, verdicts, guarded}' "$want"
     git -C "$r" switch -q -c feat/s1 audit/x
 
+    # TF8 (trial-false-signals) the bounded question, a short view and two paths under the parsed lines, is a go.
+    t="$tmp/tf8"; lp_repo "$t"
+    printf 'r\n' >"$t/docs/work/s1/research.md"
+    lp_run "$(lp_ask "$t" 'Contract gate' $'Contract go — docs/work/s1/research.md\nValidation: auto\n\nObjectif : une phrase.\nTouche : deux dossiers.\nÉcarts majeurs : aucun\ndocs/specs/s1.md\ndocs/work/s1/research.md\n\nPurge automatique : lance ./workflow.sh' 'as written')" "$tmp/sh"
+    lp_rec TF8 'bounded contract go' "$t/.claude/.loop-record.json" '{slug, mode}' '{"slug":"s1","mode":"auto"}'
+
     # AM12 --mode reads it.
     CASES=$((CASES + 1)); out="$(am_mode_cli "$r")"
     [[ "$out" == auto ]] || fail loop-record.py "AM12 --mode auto rec" "expected auto, got '$out'"
@@ -7708,6 +7773,17 @@ run_day_ids_cases() {
     lp_run "$(am_stop "$t" arbiter "$(day_block declared-rewrite "$x" b204 accept)" a69)" "$tmp/sh"
     lp_run "$(am_stop "$t" arbiter "$(day_block declared-rewrite "$x" test_s27_ac5_a accept)" a69b)" "$tmp/sh"
     lp_rec AM69 'rewrite ids' "$rec" '[.verdicts[] | .id]' '["B204","test_s27_ac5_a"]'
+    # TF9-TF11 (trial-false-signals) a rewritten test-after case is ledgered under the id the plan template
+    # gives it: a new `U` id, or each full name of a shared Python id; a bare title names no case.
+    t="$tmp/tf"; am_tree "$t" auto; rec="$t/.claude/.loop-record.json"
+    lp_run "$(am_stop "$t" arbiter "$(day_block declared-rewrite src/a/Panel.test.tsx U7 accept)" tf9)" "$tmp/sh"
+    lp_rec TF9 'a new U id' "$rec" '[.verdicts[] | {kind, path, id, verdict}]' \
+        '[{"kind":"declared-rewrite","path":"src/a/Panel.test.tsx","id":"U7","verdict":"accept"}]'
+    lp_run "$(am_stop "$t" arbiter "$(day_block declared-rewrite src/a/Panel.test.tsx 'renders the empty state' accept)" tf10)" "$tmp/sh"
+    lp_rec TF10 'a bare title is refused' "$rec" '[.verdicts[] | .id]' '["U7"]'
+    lp_run "$(am_stop "$t" arbiter "$(day_block declared-rewrite tests/api/test_b.py test_b3_x accept)" tf11)" "$tmp/sh"
+    lp_run "$(am_stop "$t" arbiter "$(day_block declared-rewrite tests/api/test_b.py test_b3_y accept)" tf11b)" "$tmp/sh"
+    lp_rec TF11 'a shared Python id' "$rec" '[.verdicts[] | .id]' '["U7","test_b3_x","test_b3_y"]'
     # AM70 B204 after a ledgered b204 for the same path is a duplicate: the first stays.
     t="$tmp/c"; am_tree "$t" auto; rec="$t/.claude/.loop-record.json"
     lp_run "$(am_stop "$t" arbiter "$(am_block "$x" b204 "$AM_SHA" unfreeze)" a70)" "$tmp/sh"
@@ -9538,7 +9614,7 @@ UNITS=(run_fixture_sweep
     run_kit_prompts_step23_cases run_kit_prompts_step4_cases run_kit_health_cases
     run_ask_journal_cases run_blank_kit_args_cases run_blank_data_args_cases run_blank_kit_am_cases
     run_loop_to_pr_step2_cases run_loop_to_pr_step4_cases run_loop_to_pr_step5_cases
-    run_loop_to_pr_step6_cases run_pr_state_multi_cases run_loop_to_pr_hash_cases
+    run_loop_to_pr_step6_cases run_pr_state_rescue_cases run_pr_state_multi_cases run_loop_to_pr_hash_cases
     run_loop_to_pr_review3_cases run_loop_to_pr_review4_cases run_loop_to_pr_review5_cases
     run_loop_to_pr_review6_cases run_row_fallback_cases run_target_tree_cases
     run_auto_mode_step1_cases run_auto_mode_step2_cases run_auto_mode_step3_cases
@@ -9725,6 +9801,7 @@ if [[ "${1:-}" == --lp-only ]]; then
     run_loop_to_pr_review5_cases
     run_loop_to_pr_review6_cases
     run_loop_to_pr_step6_cases
+    run_pr_state_rescue_cases
     run_pr_state_multi_cases
     run_loop_to_pr_step5_cases
     run_loop_to_pr_step4_cases

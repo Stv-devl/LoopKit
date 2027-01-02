@@ -42,7 +42,8 @@ Two consequences for how you write the code in those three sections:
   padding a name that reads better without it. On a test-first layer the name
   starts with the plan's case id (`it('R1 …')`, `/loop:plan`'s Test plan): the
   freeze forbids renaming it later, and `/loop:review` matches the test to its
-  plan line by that id. Test-after names carry none.
+  plan line by that id. Test-after names carry none, except a rewritten case,
+  whose new name starts with the id its plan line gives.
 - **Order the file business-value first**, edge cases last. Not the reverse,
   however tempting the edge cases are to enumerate.
 
